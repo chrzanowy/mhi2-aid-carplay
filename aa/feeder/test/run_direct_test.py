@@ -22,6 +22,9 @@ OUT = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 else tempfile.mkdtemp(pr
 MOST_TEST = os.path.join(HERE, '..', '..', 'most', 'test')
 PY = [sys.executable, '-I']
 fails = []
+_src = open(os.path.join(HERE, '..', 'aa_most_feeder.c')).read()
+FEEDER_VERSION = re.search(r'#define FEEDER_VERSION "(\d{12})"', _src).group(1)
+FEEDER_REV = re.search(r'#define FEEDER_REV "(\d+)"', _src).group(1)
 
 
 def check(cond, msg):
@@ -250,16 +253,16 @@ STEADY = [(1, 1, 20000, 20000, False), (149, 0, 1500, 6000, False)]
 r = analyse(run('steady', plan_synth(STEADY)))
 common(r, 'steady', 150, lead_min=4500)
 st = r.status
-check(st.startswith('PMCP AA FEEDER v20 mode=most wyjscie=direct'), 'steady: status header %r' % st.split('\n')[0])
-for p in ('kolejka direct:', 'ACK wstrzymane:', 'zapis MOST:', 'czas zapisu bloku:', 'PTS-PCR (90kHz):', 'devctl: interfejs=0 (status 0)',
-          'MOST poczatek 01: ', 'AU direct:'):
+check(st.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most output=direct'), 'steady: status header %r' % st.split('\n')[0])
+for p in ('direct queue:', 'ACK hold:', 'most writes:', 'block write time:', 'PTS-PCR (90kHz):', 'devctl: interface=0 (status 0)',
+          'MOST first 01: ', 'AU direct:'):
     check(any(l.startswith(p) for l in st.split('\n')), 'steady: status line %r' % p)
-check('MOST przejety (direct)' in r.mid.get('status', ''), 'steady: status mid-session says MOST taken (direct)')
-check('devctl start status=0 pakiety=64' in st and 'pierwszy blok zapisany' in st, 'steady: MOST events (devctl, first block)')
-check(num(line(st, 'AU direct:'), 'niezgodne') == 0 and num(line(st, 'AU direct:'), 'wyslane') == 150, 'steady: AU counts %s' % line(st, 'AU direct:'))
+check('MOST taken (direct)' in r.mid.get('status', ''), 'steady: status mid-session says MOST taken (direct)')
+check('devctl start status=0 packets=64' in st and 'first block written' in st, 'steady: MOST events (devctl, first block)')
+check(num(line(st, 'AU direct:'), 'mismatch') == 0 and num(line(st, 'AU direct:'), 'sent') == 150, 'steady: AU counts %s' % line(st, 'AU direct:'))
 check('bridge:' not in st, 'steady: no bridge lines in direct mode')
 sess = open(r.P('pmcp-aa-sessions.txt')).read() if os.path.exists(r.P('pmcp-aa-sessions.txt')) else ''
-check('klatki=150' in sess, 'steady: session line %r' % sess.strip())
+check('frames=150' in sess, 'steady: session line %r' % sess.strip())
 
 # 2. golden replay through the whole feeder: steady and the 48-frame burst (no window: the burst really arrives at once)
 if GOLDEN:
@@ -271,36 +274,36 @@ if GOLDEN:
         check(not other, 'golden-%s: only documented differences from the golden bridge %s' % (gname, other))
         print('   ', [l for l in txt.split('\n') if l.startswith('note lead') or 'discontinuity' in l])
         if gname == 'burst':
-            ql = line(r.status, 'kolejka direct:')
+            ql = line(r.status, 'direct queue:')
             check(num(ql, 'max') > 1024, 'golden-burst: the queue took the whole burst (%s)' % ql)
 
 # 3. burst of 48 frames 6-12 KB with the phone's window of 8: ACKs held, the phone waits, nothing lost
 BURST = [(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False), (48, 0, 6000, 12000, True), (60, 0, 1500, 6000, False)]
 r = analyse(run('burst-window', plan_synth(BURST, seed=5), env_add={'HOST_MLB_BPS': '6000000'}))
 common(r, 'burst-window', 138, lead_min=4500)
-al = line(r.status, 'ACK wstrzymane:')
-check(num(al, 'razy') >= 1 and num(al, 'ACK') >= 1, 'burst-window: ACKs held and released: %s' % al)
+al = line(r.status, 'ACK hold:')
+check(num(al, 'times') >= 1 and num(al, 'ACK') >= 1, 'burst-window: ACKs held and released: %s' % al)
 check(r.wait_window > 0.1, 'burst-window: the phone waited %.2f s for ACKs' % r.wait_window)
 
 # 4. slow device (2 Mbit/s against ~2.9 Mbit/s of frames): the phone slows down to it, nothing lost
 SLOW = [(1, 1, 20000, 20000, False), (119, 0, 11000, 13000, False)]
 r = analyse(run('slow-device', plan_synth(SLOW, seed=6), env_add={'HOST_MLB_BPS': '2000000'}, ack_idle=3.0))
 common(r, 'slow-device', 120, lead_min=0)
-al = line(r.status, 'ACK wstrzymane:')
+al = line(r.status, 'ACK hold:')
 fps = 120 / r.t_send if r.t_send else 0
-check(num(al, 'razy') >= 3 and num(al, 'ACK') > 10, 'slow-device: ACKs held and released repeatedly: %s' % al)
+check(num(al, 'times') >= 3 and num(al, 'ACK') > 10, 'slow-device: ACKs held and released repeatedly: %s' % al)
 check(fps < 25 and r.wait_window > 1.0, 'slow-device: the phone slowed down to %.1f fps, waited %.1f s for ACKs' % (fps, r.wait_window))
-ql = line(r.status, 'kolejka direct:')
+ql = line(r.status, 'direct queue:')
 check(0 < num(ql, 'max') < 1024 + 8 * 80, 'slow-device: queue bounded by the hold + window (%s)' % ql)
 
 # 5. MOST stalls for 2 s mid-stream (EAGAIN): nothing lost, lead stays positive, no failure
 r = analyse(run('stall-2s', plan_synth(STEADY, seed=7), env_add={'HOST_MLB_STALL_AT_BLOCK': '300', 'HOST_MLB_STALL_MS': '2000'},
                 ack_idle=3.0))
 common(r, 'stall-2s', 150, lead_min=4500)
-zl = line(r.status, 'zapis MOST:'); cl = line(r.status, 'czas zapisu bloku:')
+zl = line(r.status, 'most writes:'); cl = line(r.status, 'block write time:')
 check(num(zl, 'EAGAIN') > 100 and num(cl, 'max') >= 1900000, 'stall-2s: EAGAIN while stalled, longest write ~2 s: %s | %s' % (zl, cl))
-check(num(line(r.status, 'ACK wstrzymane:'), 'razy') >= 1, 'stall-2s: ACKs held during the stall')
-check('najdluzszy zapis' in r.status, 'stall-2s: slow write logged in the MOST events')
+check(num(line(r.status, 'ACK hold:'), 'times') >= 1, 'stall-2s: ACKs held during the stall')
+check('longest write' in r.status, 'stall-2s: slow write logged in the MOST events')
 
 # 6. a driver that blocks in write() (stage 0 block mode) with poll, and our blocking open: same result
 r = analyse(run('block-driver', plan_synth(STEADY, seed=8), env_add={'HOST_MLB_MODE': 'block'}))
@@ -308,37 +311,37 @@ common(r, 'block-driver', 150, lead_min=4500)
 r = analyse(run('block-open', plan_synth(STEADY, seed=9), env_add={'PMCP_AA_MOST_WAIT': 'block', 'HOST_MLB_MODE': 'block'}))
 common(r, 'block-open', 150, lead_min=4500)
 log = open(r.P('mlb.ts.log')).read()
-check('nonblock=0' in log and 'oczekiwanie=block' in r.status, 'block-open: device opened without O_NONBLOCK')
+check('nonblock=0' in log and 'wait=block' in r.status, 'block-open: device opened without O_NONBLOCK')
 r = analyse(run('sleep-wait', plan_synth(STEADY, seed=10), env_add={'PMCP_AA_MOST_WAIT': 'sleep'}))
 common(r, 'sleep-wait', 150, lead_min=4500)
-zl = line(r.status, 'zapis MOST:')
-check(num(zl, 'poll') == 0 and num(zl, 'sny') > 0, 'sleep-wait: sleeps, no poll: %s' % zl)
+zl = line(r.status, 'most writes:')
+check(num(zl, 'poll') == 0 and num(zl, 'sleeps') > 0, 'sleep-wait: sleeps, no poll: %s' % zl)
 
 # 7. EIO mid-session: MOST given back at once (device closed, guardian restores), the session goes on with ACKs
 r = analyse(run('eio', plan_synth([(1, 1, 20000, 20000, False), (119, 0, 1500, 6000, False)], seed=12),
                 env_add={'HOST_MLB_FAIL_AT_BLOCK': '150'}))
 check(r.dmdt_before_close == RESTORE, 'eio: MOST given back while the stream still ran %r' % r.dmdt_before_close)
-check('blad: MOST: blad zapisu errno=5' in r.status_before_close and 'MOST oddane (blad zapisu errno=5)' in r.status_before_close,
+check('error: MOST: write error errno=5' in r.status_before_close and 'MOST given back (write error errno=5)' in r.status_before_close,
       'eio: error and state in the status')
 check(r.acks == 120, 'eio: every frame still ACKed (%d)' % r.acks)
 check('close fd' in open(r.P('mlb.ts.log')).read(), 'eio: isoTX2 closed')
 check(r.rc == 0 and r.dmdt == RESTORE, 'eio: exit 0, dmdt %r' % r.dmdt)
-check('MOST oddane: blad zapisu errno=5' in r.status, 'eio: event logged')
+check('MOST given back: write error errno=5' in r.status, 'eio: event logged')
 
 # 7b. v15 (A165): ENOMEM early after boot (the factory encoder took isoTX2): MOST taken back once, the session goes on
 #     with our picture: dmdt release again, the device reopened with the same devctl sequence, SPS/PPS + last IDR again.
 #     The host's uptime is far over 180 s, so the window is set huge here; the eio case above is the "too late" one.
 RECLAIM_ENV = {'HOST_MLB_FAIL_AT_BLOCK': '150', 'HOST_MLB_FAIL_ERRNO': '12', 'PMCP_AA_RECLAIM_S': '4000000000'}
 r = run('reclaim', plan_synth([(1, 1, 20000, 20000, False), (119, 0, 1500, 6000, False)], seed=15), env_add=RECLAIM_ENV)
-rl = line(r.status, 'ponowne przejecie MOST:')
+rl = line(r.status, 'most reclaim:')
 mlog = open(r.P('mlb.ts.log')).read()
 check(r.dmdt_before_close == ['dc 72', 'sc 4 72', 'dc 72', 'sc 4 72'], 'reclaim: dmdt release again, no restore while running %r'
       % r.dmdt_before_close)
 check(r.dmdt == ['dc 72', 'sc 4 72', 'dc 72', 'sc 4 72', 'dc 70 33', 'sc 4 70'], 'reclaim: one restore at the end %r' % r.dmdt)
-check(num(rl, 'proby') == 1 and num(rl, 'nieudane') == 0 and num(rl, 'IDR_ponownie') == 1, 'reclaim: counted %r' % rl)
-check('MOST zabrane (blad zapisu errno=12)' in r.status and 'MOST znowu nasze' in r.status and 'IDR ponownie: powtorka GOP' in r.status,
+check(num(rl, 'attempts') == 1 and num(rl, 'failed') == 0 and num(rl, 'IDR_again') == 1, 'reclaim: counted %r' % rl)
+check('MOST stolen (write error errno=12)' in r.status and 'MOST ours again' in r.status and 'IDR again: gop replay' in r.status,
       'reclaim: events logged')
-check('przejety ponownie (direct)' in r.status_before_close and 'MOST oddane' not in r.status_before_close,
+check('taken again (direct)' in r.status_before_close and 'MOST given back' not in r.status_before_close,
       'reclaim: MOST still ours after it')
 check(mlog.count('open path=') == 2 and mlog.count('code=0x80040509') == 2 and mlog.count('close fd') == 2,
       'reclaim: device reopened with the start devctl, closed twice')
@@ -349,33 +352,33 @@ check(r.acks == 120 and r.other == 0 and r.rc == 0, 'reclaim: every frame ACKed,
 # 7c. the third failure with PMCP_AA_RECLAIM_MAX=2: two reclaims, then MOST given back as before
 r = run('reclaim-max', plan_synth([(1, 1, 20000, 20000, False), (149, 0, 1500, 6000, False)], seed=16),
         env_add=dict(RECLAIM_ENV, HOST_MLB_FAIL_AT_BLOCK='100', HOST_MLB_FAIL_REPEAT='100', PMCP_AA_RECLAIM_MAX='2'))
-rl = line(r.status, 'ponowne przejecie MOST:')
-check(num(rl, 'proby') == 2 and num(rl, 'IDR_ponownie') == 2, 'reclaim-max: two reclaims %r' % rl)
+rl = line(r.status, 'most reclaim:')
+check(num(rl, 'attempts') == 2 and num(rl, 'IDR_again') == 2, 'reclaim-max: two reclaims %r' % rl)
 check(r.dmdt == ['dc 72', 'sc 4 72'] * 3 + ['dc 70 33', 'sc 4 70'], 'reclaim-max: then given back %r' % r.dmdt)
-check('bez ponownego przejecia' in r.status and 'MOST oddane (blad zapisu errno=12)' in r.status,
+check('no reclaim' in r.status and 'MOST given back (write error errno=12)' in r.status,
       'reclaim-max: the third one goes the old way')
 check(r.acks == 150 and r.rc == 0, 'reclaim-max: every frame ACKed, exit 0 (%d %s)' % (r.acks, r.rc))
 
 # 7d. PMCP_AA_RECLAIM_S=0 turns it off; a short write is never reclaimed
 r = run('reclaim-off', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=17),
         env_add=dict(RECLAIM_ENV, PMCP_AA_RECLAIM_S='0'))
-check(r.dmdt_before_close == RESTORE and num(line(r.status, 'ponowne przejecie MOST:'), 'proby') == 0,
+check(r.dmdt_before_close == RESTORE and num(line(r.status, 'most reclaim:'), 'attempts') == 0,
       'reclaim-off: MOST given back at once %r' % r.dmdt_before_close)
 r = run('reclaim-short', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=18),
         env_add={'HOST_MLB_PARTIAL': '1', 'PMCP_AA_RECLAIM_S': '4000000000'})
-check(r.dmdt_before_close == RESTORE and num(line(r.status, 'ponowne przejecie MOST:'), 'proby') == 0,
+check(r.dmdt_before_close == RESTORE and num(line(r.status, 'most reclaim:'), 'attempts') == 0,
       'reclaim-short: a short write is not reclaimed %r' % r.dmdt_before_close)
 
 # 8. short write (the driver takes part of a block): reported, MOST given back
 r = analyse(run('short-write', plan_synth(STEADY, seed=13), env_add={'HOST_MLB_PARTIAL': '1'}))
-check('krotki zapis' in r.status_before_close and r.dmdt_before_close == RESTORE, 'short-write: reported, MOST given back %r'
-      % line(r.status_before_close, 'blad:'))
-check(num(line(r.status, 'zapis MOST:'), 'krotkie') == 1 and r.acks == 150, 'short-write: counted, ACKs go on (%d)' % r.acks)
+check('short write' in r.status_before_close and r.dmdt_before_close == RESTORE, 'short-write: reported, MOST given back %r'
+      % line(r.status_before_close, 'error:'))
+check(num(line(r.status, 'most writes:'), 'short') == 1 and r.acks == 150, 'short-write: counted, ACKs go on (%d)' % r.acks)
 
 # 9. start devctl fails: no MOST, guardian restores, session = analysis
 r = run('start-fail', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=14),
         env_add={'HOST_MLB_START_STATUS': '5'})
-check(r.dmdt_before_close == RESTORE and 'MOST oddawane' in r.status_before_close,
+check(r.dmdt_before_close == RESTORE and 'MOST giving back' in r.status_before_close,
       'start-fail: MOST given back at once, session went on %r' % r.dmdt_before_close)
 check('isoTX2 open errno=0 start=5' in r.status_before_close and 'start=5' in line(r.status, 'devctl:'),
       'start-fail: reason and devctl values in the status')
@@ -385,14 +388,14 @@ check(r.acks == 30, 'start-fail: every frame ACKed (%d)' % r.acks)
 BIG = [(1, 1, 20000, 20000, False), (5, 0, 1500, 3000, False), (2, 0, 300000, 320000, False), (12, 0, 1500, 3000, False)]
 r = analyse(run('big-frames', plan_synth(BIG, seed=15), env_add={'PMCP_AA_ACK_HIGH_PKTS': '1024'}, ack_idle=2.0))
 common(r, 'big-frames', 20, lead_min=4500)
-check('odrzucone duze=0' in r.status, 'big-frames: no frame refused (300 KB > ring slot)')
+check('dropped: large=0' in r.status, 'big-frames: no frame refused (300 KB > ring slot)')
 
 # 11. start sync (v6) in direct mode: the first IDR repeated while its ACK is held, then every frame in order
 r = run('sync', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=16),
         env_add={'PMCP_AA_SYNC_HOLD_MS': '600', 'PMCP_AA_DIRECT_SYNC_HOLD_MS': '600', 'PMCP_AA_SYNC_REPEAT_MS': '200'})
-sl = line(r.status, 'sync startu')
-check('plan 600ms co 200ms' in sl, 'sync: v13 direct hold from PMCP_AA_DIRECT_SYNC_HOLD_MS: %s' % sl)
-rep = num(sl, 'powtorki IDR')
+sl = line(r.status, 'start sync')
+check('plan 600ms every 200ms' in sl, 'sync: v13 direct hold from PMCP_AA_DIRECT_SYNC_HOLD_MS: %s' % sl)
+rep = num(sl, 'IDR_repeats')
 fr = [json.loads(l) for l in open(r.P('input/frames.jsonl'))]
 first = [x for x in fr if x.get('frame_no') == 1][0]
 with open(r.P('input/frames.jsonl'), 'w') as f:   # the repeats are inputs of their own for the analyser
@@ -401,7 +404,7 @@ with open(r.P('input/frames.jsonl'), 'w') as f:   # the repeats are inputs of th
     for k in range(rep):
         f.write(json.dumps(dict(first, frame_no=1 + (k + 1) / 10.0, idx=1000 + k, ring_seq=1000 + k)) + '\n')
 analyse(r)
-check('zrobiony' in sl and rep >= 2, 'sync: done in direct mode %s' % sl)
+check('done' in sl and rep >= 2, 'sync: done in direct mode %s' % sl)
 check(r.analyser_rc == 0 and r.norm['output_aus'] == 60 + rep, 'sync: IDR x %d then 59 frames in the TS (%s AUs)' % (1 + rep, r.norm and r.norm['output_aus']))
 check(r.acks == 60, 'sync: one ACK per frame (%d)' % r.acks)
 
@@ -411,11 +414,11 @@ conf = (s3.replace('SETTLE_MS=5000', 'SETTLE_MS=200').replace('HOLD_MS=3000', 'H
         + '\nPMCP_AA_OUTPUT=direct\n')
 r = run('gamma-direct', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=17), conf=conf,
         env_add={'PMCP_AA_OUTPUT': None})
-check('wyjscie=direct' in r.status.split('\n')[0] and 'dawkowanie: wylaczone (direct' in r.status and 'zrobiony' in r.status,
+check('output=direct' in r.status.split('\n')[0] and 'pacing: off (direct' in r.status and 'start sync: done' in r.status,
       'gamma-direct: output from feeder.conf, v12: pacing off in direct (PACE_KBPS ignored), sync on')
-check(r.acks == 60 and num(line(r.status, 'AU direct:'), 'wyslane') >= 60, 'gamma-direct: every frame (%s)' % line(r.status, 'AU direct:'))
-check('plan 1500ms' in line(r.status, 'sync startu'), 'gamma-direct: v13 direct hold 1500 ms, not feeder.conf\'s: %s' % line(r.status, 'sync startu'))
-check('max 18000' not in line(r.status, 'PTS-PCR') and '(cel 9000 min 4500 max 11700 min_krok 180 lagodnie 0)' in line(r.status, 'PTS-PCR'),
+check(r.acks == 60 and num(line(r.status, 'AU direct:'), 'sent') >= 60, 'gamma-direct: every frame (%s)' % line(r.status, 'AU direct:'))
+check('plan 1500ms' in line(r.status, 'start sync'), 'gamma-direct: v13 direct hold 1500 ms, not feeder.conf\'s: %s' % line(r.status, 'start sync'))
+check('max 18000' not in line(r.status, 'PTS-PCR') and '(target 9000 min 4500 max 11700 min_step 180 slew 0)' in line(r.status, 'PTS-PCR'),
       'gamma-direct: v13 lead max 130 ms: %s' % line(r.status, 'PTS-PCR'))
 
 # 12b. v13 (A152): a 3.5 s phone gap and a 4 s silence before the end are in the MOST events; the full status of the
@@ -425,15 +428,15 @@ shutil.rmtree(os.path.dirname(SPATH), ignore_errors=True); os.makedirs(os.path.d
 for k in range(4):
     r = run('prev%d' % k, plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=40 + k), status=SPATH,
             pause={15: 3.5} if k == 3 else None, ack_idle=4.0 if k == 3 else 1.0)
-check('przerwa od telefonu 3' in r.status or 'przerwa od telefonu 4' in r.status, 'gap: phone gap logged %s' % [l for l in r.status.split('\n') if 'przerwa od' in l])
-bl = [l for l in r.status.split('\n') if 'brak klatek 3 s' in l]
-check(len(bl) == 2 and 'ACK czeka 0 (wstrzymane nie)' in bl[-1] and 'kolejka 0 pakietow/0 AU' in bl[-1], 'gap: stall noted with ACK/queue state %s' % bl)
+check('phone gap 3' in r.status or 'phone gap 4' in r.status, 'gap: phone gap logged %s' % [l for l in r.status.split('\n') if 'phone gap' in l])
+bl = [l for l in r.status.split('\n') if 'no frames 3 s' in l]
+check(len(bl) == 2 and 'ACKs waiting 0 (held no)' in bl[-1] and 'queue 0 packets/0 AU' in bl[-1], 'gap: stall noted with ACK/queue state %s' % bl)
 pv = [open(SPATH + '-prev%d' % k).read() if os.path.exists(SPATH + '-prev%d' % k) else '' for k in (1, 2, 3)]
-check(all(x.startswith('PMCP AA FEEDER v20') for x in pv) and not os.path.exists(SPATH + '-prev4'), 'prev: 3 earlier full statuses kept')
-check([num(line(x, 'klatki='), 'klatki') for x in pv] == [30, 30, 30] and pv[0] != pv[1] != pv[2], 'prev: prev1..3 are separate sessions')
+check(all(x.startswith('PMCP AA FEEDER %s (v%s)' % (FEEDER_VERSION, FEEDER_REV)) for x in pv) and not os.path.exists(SPATH + '-prev4'), 'prev: 3 earlier full statuses kept')
+check([num(line(x, 'frames='), 'frames') for x in pv] == [30, 30, 30] and pv[0] != pv[1] != pv[2], 'prev: prev1..3 are separate sessions')
 sess = [l for l in open(os.path.join(OUT, 'prev3', 'pmcp-aa-sessions.txt')).read().split('\n') if l]
 check(len(sess) == 1 and '>3s=1' in sess[0] and 'ACK=30' in sess[0]
-      and ('ostatnia klatka 4s przed koncem' in sess[0] or 'ostatnia klatka 5s przed koncem' in sess[0]), 'session line: gaps, last frame, ACKs %s' % sess)
+      and ('last frame 4s before the end' in sess[0] or 'last frame 5s before the end' in sess[0]), 'session line: gaps, last frame, ACKs %s' % sess)
 
 # 13. capture: 2 s of a 5 s stream, Annex B with an AUD per AU, replayable; plus the 6 MB limit
 r = run('capture', plan_synth(STEADY, seed=18),
@@ -455,25 +458,25 @@ ok = all([n for n in got if (n[0] & 0x1f) not in (7, 8)] == [n for n in want if 
 check(50 <= len(aus) <= 66 and len(idx) == len(aus) and ok, 'capture: %d AUs (~2 s at 30 fps), same NALs as sent, idx lines %d'
       % (len(aus), len(idx)))
 check(len(aus) and (aus[0][0][0] & 0x1f) == 7 and (aus[0][1][0] & 0x1f) == 8, 'capture: SPS/PPS sent before the first frame kept in front of it')
-check('nagranie: zapisane' in r.status, 'capture: status %s' % line(r.status, 'nagranie:'))
+check('capture: written' in r.status, 'capture: status %s' % line(r.status, 'capture:'))
 r = run('capture-limit', plan_synth([(1, 1, 20000, 20000, False), (79, 0, 95000, 105000, False)], seed=19),
         env_add={'PMCP_AA_CAPTURE_S': '600', 'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'big.h264')}, ack_idle=2.0)
 sz = os.path.getsize(os.path.join(OUT, 'capture-files', 'big.h264')) if os.path.exists(os.path.join(OUT, 'capture-files', 'big.h264')) else 0
-check(5 * 2 ** 20 < sz <= 6 * 2 ** 20 and 'nagranie: zapisane' in r.status, 'capture-limit: stopped at the 6 MB limit (%d bytes)' % sz)
+check(5 * 2 ** 20 < sz <= 6 * 2 ** 20 and 'capture: written' in r.status, 'capture-limit: stopped at the 6 MB limit (%d bytes)' % sz)
 
 # 14. PMCP_AA_OUTPUT=ring explicitly: today's path (fake bridge, ring), no device touched
 r = run('ring-explicit', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6000, False)], seed=20),
         env_add={'PMCP_AA_OUTPUT': 'ring', 'FAKE_BRIDGE_PRINT': '1', 'PMCP_AA_CAPTURE_S': '1',
                  'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'ring.h264')})
 check(not os.path.exists(r.P('mlb.ts')) and os.path.exists(r.P('bridge.jsonl')) and r.acks == 40, 'ring-explicit: ring + bridge, no isoTX2')
-check(r.status.startswith('PMCP AA FEEDER v20 mode=most czas='), 'ring-explicit: header without wyjscie=direct')
+check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most time='), 'ring-explicit: header without output=direct')
 bt = open(r.P('pmcp-aa-bridge.txt')).read() if os.path.exists(r.P('pmcp-aa-bridge.txt')) else ''
-check('bridge poczatek 01: bridge: start status=0 packets=64' in bt and 'bridge poczatek 02: bridge: latency-reset' in bt,
+check('bridge first 01: bridge: start status=0 packets=64' in bt and 'bridge first 02: bridge: latency-reset' in bt,
       'ring-explicit: guardian keeps the first bridge lines')
-check('bridge poczatek 01: ' in r.status, 'ring-explicit: first bridge lines in the status')
+check('bridge first 01: ' in r.status, 'ring-explicit: first bridge lines in the status')
 rc_ = os.path.join(OUT, 'capture-files', 'ring.h264')
 naud = sum(1 for n in split_nals(open(rc_, 'rb').read()) if (n[0] & 0x1f) == 9) if os.path.exists(rc_) else 0
-check(25 <= naud <= 36 and 'nagranie: zapisane' in r.status, 'ring-explicit: capture works with the ring output too (%d AUs in 1 s)' % naud)
+check(25 <= naud <= 36 and 'capture: written' in r.status, 'ring-explicit: capture works with the ring output too (%d AUs in 1 s)' % naud)
 
 # 15. GEM switches (pmcp.sh aa-output / aa-capture) in /mnt/persist/pmcp/aa-extra.conf: output and capture win over the
 # pinned feeder.conf, any other key there is ignored (here PMCP_AA_MODE=analyze would turn MOST off)
@@ -481,14 +484,14 @@ r = run('extra-switch', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=ring\n', env_add={'PMCP_AA_OUTPUT': None, 'PMCP_AA_MODE': None,
         'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'extra.h264')},
         extra='PMCP_AA_OUTPUT=direct\nPMCP_AA_CAPTURE_S=1\nPMCP_AA_MODE=analyze\nPMCP_AA_CAPTURE_PATH=/tmp/x\n')
-check(r.status.startswith('PMCP AA FEEDER v20 mode=most wyjscie=direct'), 'extra-switch: output from aa-extra.conf, MODE there ignored')
-check(os.path.exists(os.path.join(OUT, 'capture-files', 'extra.h264')) and 'nagranie: zapisane' in r.status,
+check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most output=direct'), 'extra-switch: output from aa-extra.conf, MODE there ignored')
+check(os.path.exists(os.path.join(OUT, 'capture-files', 'extra.h264')) and 'capture: written' in r.status,
       'extra-switch: capture switched on there, path key there ignored')
 check(r.acks == 40, 'extra-switch: every frame (%d)' % r.acks)
 r = run('extra-ring', plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=22),
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra='PMCP_AA_OUTPUT=ring\n')
 check(os.path.exists(r.P('bridge.jsonl')) and not os.path.exists(r.P('mlb.ts')), 'extra-ring: switch back to the bridge wins over feeder.conf')
-check('wyjscie: bridge (ring) (z: aa-extra.conf) zignorowane wartosci=0' in r.status, 'extra-ring: status shows the source')
+check('output: bridge (ring) (from: aa-extra.conf) ignored_values=0' in r.status, 'extra-ring: status shows the source')
 
 # 15b. v14 (AA 1.0, A153): the on-unit UI writes the switch without a trial, so a bad value must give the default
 # (feeder.conf: direct), start without an error, and change no file
@@ -499,19 +502,19 @@ for k, ex in enumerate(BAD):
             conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra=ex)
     before = open(r.P('extra.conf')).read()
     check(r.rc == 0 and os.path.exists(r.P('mlb.ts')) and not os.path.exists(r.P('bridge.jsonl')) and r.acks == 10
-          and 'wyjscie: direct (z: feeder.conf) zignorowane wartosci=1' in r.status and 'blad: strumien zamkniety' in r.status
+          and 'output: direct (from: feeder.conf) ignored_values=1' in r.status and 'error: stream closed' in r.status
           and before == ex, 'extra-bad %r: default direct, no error, file unchanged' % ex)
 r = run('extra-crlf', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=70),
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra='PMCP_AA_OUTPUT=ring \r\n')
-check(os.path.exists(r.P('bridge.jsonl')) and 'zignorowane wartosci=0' in r.status, 'extra-crlf: "ring" with a blank and CRLF is ring')
+check(os.path.exists(r.P('bridge.jsonl')) and 'ignored_values=0' in r.status, 'extra-crlf: "ring" with a blank and CRLF is ring')
 r = run('extra-dup', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=71),
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None},
         extra='PMCP_AA_OUTPUT=junk\nPMCP_AA_OUTPUT=ring\nPMCP_AA_OUTPUT=direct\n')
-check(os.path.exists(r.P('bridge.jsonl')) and 'wyjscie: bridge (ring) (z: aa-extra.conf) zignorowane wartosci=1' in r.status,
+check(os.path.exists(r.P('bridge.jsonl')) and 'output: bridge (ring) (from: aa-extra.conf) ignored_values=1' in r.status,
       'extra-dup: the first valid line wins, the junk one is counted')
 r = run('conf-bad', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=72),
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=xyz\n', env_add={'PMCP_AA_OUTPUT': None})
-check(os.path.exists(r.P('bridge.jsonl')) and 'wyjscie: bridge (ring) (z: domyslne)' in r.status,
+check(os.path.exists(r.P('bridge.jsonl')) and 'output: bridge (ring) (from: default)' in r.status,
       'conf-bad: nothing valid anywhere = the built-in ring (feeder.conf is pinned by hash, so only a test case)')
 
 # 16. v16 (A203-AA): priority line; MOST owner file (docs/23 "arbitraz isoTX2" v2)
@@ -520,12 +523,12 @@ o = r.mid.get('owner', '')
 check(o.startswith('v=1 holder=aa pid=') and r.mid.get('guard') and ('pid=%s ' % r.mid['guard']) in o,
       'owner: mid-session the file names the guardian (it gives MOST back): %r guard=%r' % (o, r.mid.get('guard')))
 check(not os.path.exists(r.P('most-src/isotx2')), 'owner: removed after the restore')
-check('wlasciciel isoTX2: przejety (feeder pid=' in r.status_before_close, 'owner: status line')
-check(line(r.status, 'priorytet: glowny przed=') != '' and ' cel=14 ' in line(r.status, 'priorytet:'),
-      'priority: status line, target 14: %r' % line(r.status, 'priorytet:'))
-check(any('priorytet watek=glowny' in x for x in r.status.split('\n')), 'priority: event line for the main thread')
+check('isoTX2 owner: taken (feeder pid=' in r.status_before_close, 'owner: status line')
+check(line(r.status, 'priority: main before=') != '' and ' target=14 ' in line(r.status, 'priority:'),
+      'priority: status line, target 14: %r' % line(r.status, 'priority:'))
+check(any('priority thread=main' in x for x in r.status.split('\n')), 'priority: event line for the main thread')
 r = run('owner-prio-off', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=82), env_add={'PMCP_AA_PRIO': '0'})
-check('priorytet: wylaczone (PMCP_AA_PRIO=0)' in r.status, 'priority: PMCP_AA_PRIO=0 leaves it alone')
+check('priority: off (PMCP_AA_PRIO=0)' in r.status, 'priority: PMCP_AA_PRIO=0 leaves it alone')
 
 cp_live = subprocess.Popen(['sleep', '60'])
 def pre_cp(P, pid=cp_live.pid, body=None):
@@ -533,33 +536,33 @@ def pre_cp(P, pid=cp_live.pid, body=None):
     with open(P('most-src/isotx2'), 'w') as f: f.write(body if body is not None else 'v=1 holder=cp pid=%d since_ms=1\n' % pid)
 r = run('owner-cp-live', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=83),
         env_add={'PMCP_AA_CP_WAIT_MS': '1500'}, pre=pre_cp)
-check(r.dmdt == [] and 'CarPlay (plik isotx2)' in r.status and os.path.exists(r.P('most-src/isotx2'))
+check(r.dmdt == [] and 'CarPlay (isotx2 file)' in r.status and os.path.exists(r.P('most-src/isotx2'))
       and 'holder=cp pid=%d' % cp_live.pid in open(r.P('most-src/isotx2')).read() and r.acks > 0,
       'owner: a live CarPlay holder is waited for, never taken over, no dmdt; the session runs as analysis')
 cp_live.kill(); cp_live.wait()
 dead = subprocess.Popen(['true']); dead.wait()
 r = run('owner-cp-dead', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=84),
         pre=lambda P: pre_cp(P, pid=dead.pid))
-check(len(r.dmdt) >= 4 and 'holder=cp pid=%d nie zyje, usuniety' % dead.pid in r.status and not os.path.exists(r.P('most-src/isotx2')),
+check(len(r.dmdt) >= 4 and 'holder=cp pid=%d dead, removed' % dead.pid in r.status and not os.path.exists(r.P('most-src/isotx2')),
       'owner: a dead holder is removed, MOST taken and given back as usual')
 def pre_garbled(P, age):
     pre_cp(P, body='junk')
     t = time.time() - age; os.utime(P('most-src/isotx2'), (t, t))
 r = run('owner-garbled-old', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=85), pre=lambda P: pre_garbled(P, 60))
-check(len(r.dmdt) >= 4 and 'nieczytelny, starszy niz 5 s, usuniety' in r.status, 'owner: an unreadable file older than 5 s counts as dead')
+check(len(r.dmdt) >= 4 and 'unreadable, older than 5 s, removed' in r.status, 'owner: an unreadable file older than 5 s counts as dead')
 r = run('owner-garbled-new', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=86),
         env_add={'PMCP_AA_CP_WAIT_MS': '9000'}, pre=lambda P: pre_garbled(P, 0))
-check(len(r.dmdt) >= 4 and 'nieczytelny, starszy niz 5 s, usuniety' in r.status,
+check(len(r.dmdt) >= 4 and 'unreadable, older than 5 s, removed' in r.status,
       'owner: a fresh unreadable file is waited for (a writer between create and write) until it is 5 s old')
 r = run('owner-ring', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=87), env_add={'PMCP_AA_OUTPUT': 'ring'})
 o = r.mid.get('owner', '')
 check(o.startswith('v=1 holder=aa') and r.mid.get('guard') and ('pid=%s ' % r.mid['guard']) in o and not os.path.exists(r.P('most-src/isotx2')),
       'owner (ring): the guardian, parent of the bridge, holds the file; removed after the restore')
 r = run('owner-off', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=88), env_add={'PMCP_AA_OWNER': 'off'})
-check(len(r.dmdt) >= 4 and 'wlasciciel isoTX2: wylaczony' in r.status_before_close, 'owner: PMCP_AA_OWNER=off = no file')
+check(len(r.dmdt) >= 4 and 'isoTX2 owner: off' in r.status_before_close, 'owner: PMCP_AA_OWNER=off = no file')
 r = run('owner-nodir', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=89),
         env_add={'PMCP_AA_OWNER': '/nonexistent-pmcp/x/isotx2'})
-check(len(r.dmdt) >= 4 and 'blad open errno=' in r.status_before_close, 'owner: no directory for the file does not stop AA')
+check(len(r.dmdt) >= 4 and 'open error errno=' in r.status_before_close, 'owner: no directory for the file does not stop AA')
 
 # 17. v17 (A215-AA): keep-alive pictures while the phone is silent. A real H.264 stream (libx264 baseline, one
 # reference, ffmpeg needed), a 3.5 s pause before picture 30: the TS on "MOST" must decode without one error, every
@@ -589,23 +592,23 @@ if shutil.which('ffmpeg') and 'libx264' in subprocess.run(['ffmpeg', '-hide_bann
     r = run('keepalive', plan, pause={30: 3.5}, ack_idle=1.5)
     ka = line(r.status, 'keepalive:')
     rc, err, got = framemd5(r.P('mlb.ts'), 'mpegts')
-    n_ka, n_gap = num(ka, 'wyslane'), num(ka, 'w przerwie')   # the gap's, plus any after the last picture (silent too)
+    n_ka, n_gap = num(ka, 'sent'), num(ka, 'max_in_gap')   # the gap's, plus any after the last picture (silent too)
     check(rc0 == 0 and len(orig) == len(plan), 'keepalive: source decodes (%d pictures)' % len(orig))
-    check(2 <= n_gap <= 4 and n_ka - n_gap <= 2 and 'stan=gotowe' in ka and num(ka, 'bledy') == 0 and num(ka, 'przesuniete') == len(plan) - 30,
+    check(2 <= n_gap <= 4 and n_ka - n_gap <= 2 and 'state=ready' in ka and num(ka, 'errors') == 0 and num(ka, 'rewritten') == len(plan) - 30,
           'keepalive: 2-4 pictures in a 3.5 s pause at 1000 ms, the 60 phone pictures after it shifted: %r' % ka)
     check(rc == 0 and err == '', 'keepalive: the TS decodes without an error %s' % err[:200])
     check(len(got) == len(orig) + n_ka, 'keepalive: %d pictures out = %d phone + %d keep-alive' % (len(got), len(orig), n_ka))
     check(got == orig[:30] + [orig[29]] * n_gap + orig[30:] + [orig[-1]] * (n_ka - n_gap),
           'keepalive: phone pictures identical, keep-alive pictures = the picture before the pause')
     check(r.acks == len(plan) and r.other == 0, 'keepalive: one ACK per phone picture only (%d/%d)' % (r.acks, len(plan)))
-    check(any('przerwa od telefonu' in x and 'keepalive=%d' % n_gap in x for x in r.status.split('\n')),
+    check(any('phone gap' in x and 'keepalive=%d' % n_gap in x for x in r.status.split('\n')),
           'keepalive: the gap event names the pictures sent')
     r = run('keepalive-off', plan, pause={30: 3.5}, ack_idle=1.5, extra='PMCP_AA_KEEPALIVE_MS=0\n')
     rc, err, got = framemd5(r.P('mlb.ts'), 'mpegts')
-    check('keepalive: co=0ms wyslane=0' in r.status and 'stan=wylaczone' in r.status and got == orig,
+    check('keepalive: every=0ms sent=0' in r.status and 'state=off' in line(r.status, 'keepalive:') and got == orig,
           'keepalive: PMCP_AA_KEEPALIVE_MS=0 in aa-extra.conf (GEM switch) = the phone stream untouched')
     r = run('keepalive-synth', plan_synth([(1, 1, 20000, 20000, False), (20, 0, 1500, 6000, False)], seed=91), pause={10: 2.5})
-    check('keepalive: co=1000ms wyslane=0' in r.status and 'stan=gotowe' not in line(r.status, 'keepalive:'),
+    check('keepalive: every=1000ms sent=0' in r.status and 'state=ready' not in line(r.status, 'keepalive:'),
           'keepalive: a stream it cannot follow gets none: %r' % line(r.status, 'keepalive:'))
 else:
     check(False, 'keepalive: ffmpeg with libx264 needed for section 17')
@@ -653,7 +656,7 @@ if shutil.which('ffmpeg') and 'libx264' in subprocess.run(['ffmpeg', '-hide_bann
         r = run(case, gplan, env_add=env, ack_idle=6.0, pause=pause)
         aus = ts_video_aus(r.P('mlb.ts'))
         disc = [k for k, a in enumerate(aus) if a[0]]
-        gl = line(r.status, 'powtorka GOP:')
+        gl = line(r.status, 'gop replay:')
         check(rc0 == 0 and len(gorig) == 240 and idr_at == [0, 90, 180] and len(disc) == 2,
               '%s: source 240 pictures, IDRs %r, two discontinuities in the TS %r' % (case, idr_at, disc))
         if len(disc) < 2: continue
@@ -661,7 +664,7 @@ if shutil.which('ffmpeg') and 'libx264' in subprocess.run(['ffmpeg', '-hide_bann
         check(seg[0][1] and b'\x00\x00\x00\x01\x67' in seg[0][2] and b'\x00\x00\x00\x01\x65' in seg[0][2],
               '%s: after the reopen the first AU is SPS/PPS + IDR (flagged)' % case)
         if case != 'gop-keepalive':
-            check(num(gl, 'wyrzucone_z_kolejki') >= 1, '%s: frames were queued at the steal (%r)' % (case, gl))
+            check(num(gl, 'queue_flushed') >= 1, '%s: frames were queued at the steal (%r)' % (case, gl))
         es = r.P('after-reopen.h264')
         open(es, 'wb').write(b''.join(a[2] for a in seg))
         rc, err, got = framemd5(es, 'h264')
@@ -670,21 +673,21 @@ if shutil.which('ffmpeg') and 'libx264' in subprocess.run(['ffmpeg', '-hide_bann
             start = gorig.index(ded[0]) if ded and ded[0] in gorig else -1
             kl = line(r.status, 'keepalive:')
             check(rc == 0 and err == '' and start in idr_at and ded == gorig[start:] and len(got) > len(ded)
-                  and start <= 92 and got.count(gorig[92]) >= 2 and num(kl, 'bledy') == 0,
+                  and start <= 92 and got.count(gorig[92]) >= 2 and num(kl, 'errors') == 0,
                   '%s: replay over keep-alive pictures decodes without an error to the phone pictures from the IDR at %d '
                   '(%d pictures, %d keep-alive) %s' % (case, start, len(got), len(got) - len(ded), err[:150]))
         elif case == 'gop-replay':
             check(rc == 0 and err == '', '%s: the stream after the reopen decodes on its own without an error %s' % (case, err[:200]))
             start = gorig.index(got[0]) if got and got[0] in gorig else -1
             tail = len(got) - (len(gorig) - start)      # keep-alive pictures after the phone's last one (it is silent then)
-            check(start in idr_at and 0 <= tail <= num(line(r.status, 'keepalive:'), 'wyslane') and
+            check(start in idr_at and 0 <= tail <= num(line(r.status, 'keepalive:'), 'sent') and
                   got == gorig[start:] + [gorig[-1]] * tail,
                   '%s: it gives exactly the original pictures from the IDR at %d to the end (%d pictures, %d keep-alive after)'
                   % (case, start, len(got), tail))
-            check(num(gl, 'powtorki') == 1 and num(gl, 'bez_GOP') == 0 and num(gl, 'klatki_powtorzone') >= 1 and 'stan=gotowy' in gl,
+            check(num(gl, 'replays') == 1 and num(gl, 'no_GOP') == 0 and num(gl, 'frames_replayed') >= 1 and 'state=ready' in gl,
                   '%s: replay counted %r' % (case, gl))
         else:
-            check(num(gl, 'bez_GOP') == 1 and num(gl, 'powtorki') == 0 and 'stan=wylaczony' in gl,
+            check(num(gl, 'no_GOP') == 1 and num(gl, 'replays') == 0 and 'state=off' in gl,
                   '%s: PMCP_AA_RECLAIM_GOP_KB=0: last IDR only, as v15 (%r)' % (case, gl))
             wrong = sum(1 for x in got if x not in gorig)
             check(wrong > 0, '%s: control: the v15 way gives %d of %d pictures the phone never had (A234 artifacts)'
@@ -714,15 +717,15 @@ for case, plan, env, kw in (('pts-slow', SLOW20, {'HOST_MLB_BPS': '2000000'}, di
         check(r.analyser_rc == 0 and r.norm and r.norm['output_aus'] == n and not r.norm['missing_frame_nos'],
               '%s: every AU once, in order (%s/%d)' % (name, r.norm and r.norm['output_aus'], n))
         if step is None:
-            check(steps and min(steps) >= 180 and num(pl, 'w dol') >= 1 and 'min_krok 180 lagodnie 0' in pl,
+            check(steps and min(steps) >= 180 and num(pl, 'rebase_down') >= 1 and 'min_step 180 slew 0' in pl,
                   '%s: PTS step never under 2 ms (min %s ticks), rebased down %d times: %s'
-                  % (name, min(steps) if steps else None, num(pl, 'w dol'), pl))
+                  % (name, min(steps) if steps else None, num(pl, 'rebase_down'), pl))
             check(r.timing and r.timing['lead_90k_max'] <= 11700 + 180 and r.timing['lead_90k_min'] >= 4500,
                   '%s: lead stays between 50 and 132 ms (%s..%s)' % (name, r.timing and r.timing['lead_90k_min'],
                                                                       r.timing and r.timing['lead_90k_max']))
         else:
-            check(steps and min(steps) == 1 and num(pl, 'krok+1') >= 1,
-                  '%s: control: the v19 way gives PTS one tick apart (%d forced steps)' % (name, num(pl, 'krok+1')))
+            check(steps and min(steps) == 1 and num(pl, 'forced_step') >= 1,
+                  '%s: control: the v19 way gives PTS one tick apart (%d forced steps)' % (name, num(pl, 'forced_step')))
 
 # 20b. v20 (A246-AA): the reclaim record lives only while a reclaim can come. The window is uptime (CLOCK_MONOTONIC, the
 # same clock here): a session that starts after it takes no record; one that runs into its end frees it; a reclaim that
@@ -730,20 +733,20 @@ for case, plan, env, kw in (('pts-slow', SLOW20, {'HOST_MLB_BPS': '2000000'}, di
 mono = int(time.clock_gettime(time.CLOCK_MONOTONIC))
 r = run('gop-late', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=21),
         env_add={'PMCP_AA_RECLAIM_S': str(max(1, mono - 5))})
-gl = line(r.status, 'powtorka GOP:')
-check('stan=bez zapisu (po oknie)' in gl and num(gl, 'zapis') == 0 and r.acks == 60 and r.rc == 0,
+gl = line(r.status, 'gop replay:')
+check('state=not taken (after window)' in gl and num(gl, 'record') == 0 and r.acks == 60 and r.rc == 0,
       'gop-late: a session after the window takes no record (%r)' % gl)
 mono = int(time.clock_gettime(time.CLOCK_MONOTONIC))
 r = run('gop-window-end', plan_synth([(1, 1, 20000, 20000, False), (179, 0, 1500, 6000, False)], seed=22),
         env_add={'PMCP_AA_RECLAIM_S': str(mono + 3)})
-gl = line(r.status, 'powtorka GOP:')
-check('stan=zwolniony (po oknie)' in gl and 'powtorka GOP: zapis zwolniony' in r.status and r.acks == 180 and r.rc == 0,
+gl = line(r.status, 'gop replay:')
+check('state=freed (after window)' in gl and 'gop replay: record freed' in r.status and r.acks == 180 and r.rc == 0,
       'gop-window-end: freed when the window ended, the session goes on (%r)' % gl)
 r = run('gop-last-attempt', plan_synth([(1, 1, 20000, 20000, False), (119, 0, 1500, 6000, False)], seed=15),
         env_add=dict(RECLAIM_ENV, PMCP_AA_RECLAIM_MAX='1'))
-gl = line(r.status, 'powtorka GOP:')
-check(num(gl, 'powtorki') == 1 and 'stan=zwolniony (po oknie)' in gl and 'zapis zwolniony' in r.status
-      and 'MOST znowu nasze' in r.status and r.acks == 120 and r.rc == 0,
+gl = line(r.status, 'gop replay:')
+check(num(gl, 'replays') == 1 and 'state=freed (after window)' in gl and 'record freed' in r.status
+      and 'MOST ours again' in r.status and r.acks == 120 and r.rc == 0,
       'gop-last-attempt: replayed once, then freed (no attempt left) (%r)' % gl)
 
 # 18. v18 (A235-AA, CP's car simulator): the feeder SIGKILLed right after the dmdt release (gal dying in the first second

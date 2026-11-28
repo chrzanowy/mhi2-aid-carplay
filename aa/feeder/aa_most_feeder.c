@@ -62,7 +62,7 @@
  * 16 MB stay used, the 20 MB /ramdisk has no room for a second ring, and AA had no picture until a restart (the same
  * cause as AA 2's "no MOST after CarPlay"). Now a ring of the right size and magic is reused in place: the header's
  * last sequence and every slot's sequence are set to 0 (so the bridge, starting at 1, replays nothing) and the file
- * stays; only a ring of another size or without magic is unlinked as before. The status line "plik ringu" says which.
+ * stays; only a ring of another size or without magic is unlinked as before. The status line "ring file" says which.
  *
  * v9 (car, A-AA30): the AID also lost the picture in the middle of a drive (loading screen, 199 s session, one IDR, the
  * largest P frame 96 KB, 4.7 Mbit/s in one second, nothing dropped on our side). Two changes:
@@ -123,7 +123,7 @@
  * sends one about every 60 s and asking breaks its session), so the picture comes back with brief artifacts at most.
  * A short write, a write stuck in the driver, a failed reclaim or anything later goes the old way.
  *
- * v16 (A203-AA, user: "AA sie wywala, jak wrzuce wsteczny"; after tomasz-twardzicki MU1367 v1.5.3): the reverse camera
+ * v16 (A203-AA, user: "AA crashes when I put it in reverse"; after tomasz-twardzicki MU1367 v1.5.3): the reverse camera
  * drives the CPU to ~100% for seconds while the VW navigation renderer threads run at priority 10; the feeder inherited
  * 10 from gal, so it starved: frames queue up, the ACK hold stops the phone, MOST writes come late (QNX resource managers
  * serve a write at the client's priority). The main thread is now raised to PMCP_AA_PRIO (default 14, 0 = off) at start,
@@ -202,7 +202,8 @@
 #include "../most/most_writer.h"
 #include "h264_ka.h"
 
-#define FEEDER_VERSION "20"
+#define FEEDER_VERSION "202611282223"   /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
+#define FEEDER_REV "21"            /* the old sequence number, kept for the audit and the READMEs */
 
 #define RING_MAGIC      0x43505247u
 #define RING_VERSION    1u
@@ -363,7 +364,7 @@ static char g_owner_state[96] = "-";
 static void owner_to_guardian(long feeder_pid);
 static void owner_release(long pid);
 static unsigned long g_output_ignored;    /* v14: PMCP_AA_OUTPUT lines with a value other than direct/ring */
-static char g_output_from[16] = "domyslne";
+static char g_output_from[16] = "default";
 
 static void load_keys(const char *path, const char *const *keys, const char *from)
 {
@@ -489,29 +490,29 @@ static void write_status_v9(FILE *f, uint64_t t)
 {
     unsigned long k, first;
     if (g_pace_bps > 0.0 || g_pace_gap_us != 0u)
-        fprintf(f, "dawkowanie: %.0f kbit/s zapas %.0f KB odstep %lums opoznione=%lu czekanie max=%lums kolejka max=%lu/%u "
-                "oproznianie=%lu przepelnienie=%lu\n",
+        fprintf(f, "pacing: %.0f kbit/s burst %.0f KB gap %lums delayed=%lu wait_max=%lums queue_max=%lu/%u "
+                "drained=%lu overflow=%lu\n",
                 g_pace_bps * 8.0 / 1000.0, g_pace_burst / 1000.0, (unsigned long)(g_pace_gap_us / 1000u), S.pace_delayed,
                 S.pace_wait_max_ms, S.pace_q_hi, PACE_MAX, S.pace_drain, S.pace_overflow);
     else
-        fprintf(f, "dawkowanie: wylaczone%s\n", g_direct ? " (direct: kolejka + wstrzymane ACK)" : "");
+        fprintf(f, "pacing: off%s\n", g_direct ? " (direct: queue + ACK hold)" : "");
     if (S.last_frame_us)
-        fprintf(f, "przerwy: ostatnia klatka %lums temu, najdluzsza %lums (%lus po przejeciu) >1s=%lu >3s=%lu\n",
+        fprintf(f, "gaps: last frame %lums ago, longest %lums (%lus after takeover) >1s=%lu >3s=%lu\n",
                 (unsigned long)((t - S.last_frame_us) / 1000u), (unsigned long)(S.gap_max_us / 1000u),
                 since_take_s(S.gap_max_at_us), S.gaps_1s, S.gaps_3s);
     if (S.t_first_frame_us) {
         win_advance(t);
         first = S.win_no + 1u > WIN_N ? (unsigned long)(S.win_no + 1u - WIN_N) : 0ul;
-        fprintf(f, "klatki co 10s (od %lus, najstarsze->teraz):", (unsigned long)(first * 10u));
+        fprintf(f, "frames per 10s (from %lus, oldest->now):", (unsigned long)(first * 10u));
         for (k = first; k <= S.win_no; ++k) fprintf(f, " %lu", S.win[k % WIN_N]);
-        fprintf(f, "\nKB co 10s:");
+        fprintf(f, "\nKB per 10s:");
         for (k = first; k <= S.win_no; ++k) fprintf(f, " %lu", S.win_kb[k % WIN_N]);
         fprintf(f, "\n");
     }
-    fprintf(f, "duze klatki >=%uKB: %lu", BIG_BYTES / 1024u, S.big_n);
+    fprintf(f, "large frames >=%uKB: %lu", BIG_BYTES / 1024u, S.big_n);
     if (S.big_n) {
         unsigned long n = S.big_n < BIG_LOG_MAX ? S.big_n : BIG_LOG_MAX;
-        fprintf(f, " ostatnie (s po przejeciu/KB):");
+        fprintf(f, " last (s after takeover/KB):");
         for (k = S.big_n - n; k < S.big_n; ++k) fprintf(f, " %lu/%lu", S.big_log_s[k % BIG_LOG_MAX], S.big_log_kb[k % BIG_LOG_MAX]);
     }
     fprintf(f, "\n");
@@ -530,50 +531,50 @@ static void write_status(void)
     snprintf(tmp, sizeof tmp, "%s.tmp", g_status_path);
     f = fopen(tmp, "w");
     if (f == NULL) return;
-    fprintf(f, "PMCP AA FEEDER v%s mode=%s%s czas=%.0fs\n", FEEDER_VERSION, g_mode, g_direct ? " wyjscie=direct" : "", secs);
+    fprintf(f, "PMCP AA FEEDER %s (v%s) mode=%s%s time=%.0fs\n", FEEDER_VERSION, FEEDER_REV, g_mode, g_direct ? " output=direct" : "", secs);
     if (strcmp(g_mode, "most") == 0)              /* v14: where the output came from, bad switch values ignored */
-        fprintf(f, "wyjscie: %s (z: %s) zignorowane wartosci=%lu\n", g_direct ? "direct" : "bridge (ring)", g_output_from,
+        fprintf(f, "output: %s (from: %s) ignored_values=%lu\n", g_direct ? "direct" : "bridge (ring)", g_output_from,
                 g_output_ignored);
-    fprintf(f, "klatki=%lu IDR=%lu fps=%.1f B-slice=%lu\n", S.frames, S.idrs,
+    fprintf(f, "frames=%lu IDR=%lu fps=%.1f B-slice=%lu\n", S.frames, S.idrs,
             fsecs > 0.5 ? (double)S.frames / fsecs : 0.0, S.b_slices);
     if (S.sps_ok)
-        fprintf(f, "SPS profil=%d constr=0x%02x poziom=%d %dx%d refs=%d poc=%d progr=%d vui=%d\n",
+        fprintf(f, "SPS profile=%d constr=0x%02x level=%d %dx%d refs=%d poc=%d progressive=%d vui=%d\n",
                 S.profile, S.constraints, S.level, S.width, S.height, S.refs, S.poc_type,
                 S.frame_mbs_only, S.vui);
     else
-        fprintf(f, "SPS brak\n");
-    fprintf(f, "PPS %s\n", S.pps_ok ? (S.cabac ? "CABAC" : "CAVLC") : "brak");
+        fprintf(f, "SPS none\n");
+    fprintf(f, "PPS %s\n", S.pps_ok ? (S.cabac ? "CABAC" : "CAVLC") : "none");
     if (S.idr_gaps)
-        fprintf(f, "IDR co ms: min=%llu sr=%llu max=%llu\n", (unsigned long long)(S.idr_gap_min / 1000u),
+        fprintf(f, "IDR every ms: min=%llu avg=%llu max=%llu\n", (unsigned long long)(S.idr_gap_min / 1000u),
                 (unsigned long long)(S.idr_gap_sum / S.idr_gaps / 1000u),
                 (unsigned long long)(S.idr_gap_max / 1000u));
     else
-        fprintf(f, "IDR co ms: -\n");
-    fprintf(f, "B max IDR=%lu P sr=%lu P max=%lu\n", S.max_idr, S.p_count ? S.sum_p / S.p_count : 0ul, S.max_p);
-    fprintf(f, "kbit/s sr=%.0f max1s=%lu\n", fsecs > 0.5 ? (double)S.bytes_in * 8.0 / fsecs / 1000.0 : 0.0,
+        fprintf(f, "IDR every ms: -\n");
+    fprintf(f, "B max IDR=%lu P avg=%lu P max=%lu\n", S.max_idr, S.p_count ? S.sum_p / S.p_count : 0ul, S.max_p);
+    fprintf(f, "kbit/s avg=%.0f max1s=%lu\n", fsecs > 0.5 ? (double)S.bytes_in * 8.0 / fsecs / 1000.0 : 0.0,
             S.sec_max_bytes * 8ul / 1000ul);
-    fprintf(f, "ack=%lu opoznione=%lu max=%lums\n", S.acks_sent, S.ack_delayed, S.ack_delay_max_ms);
-    fprintf(f, "odrzucone duze=%lu nieparsowalne=%lu\n", S.dropped_big, S.dropped_unparsed);
-    fprintf(f, "MOST %s ring=%lu avcC=%lu straznik=%ld dmdt=%d/%d\n", S.most_state[0] ? S.most_state : "-",
+    fprintf(f, "ack=%lu delayed=%lu max=%lums\n", S.acks_sent, S.ack_delayed, S.ack_delay_max_ms);
+    fprintf(f, "dropped: large=%lu unparsable=%lu\n", S.dropped_big, S.dropped_unparsed);
+    fprintf(f, "MOST %s ring=%lu avcC=%lu guardian=%ld dmdt=%d/%d\n", S.most_state[0] ? S.most_state : "-",
             S.ring_writes, S.avcc_writes, S.bridge_pid, S.dmdt_release_rc, S.dmdt_restore_rc);
-    fprintf(f, "IDR prosby (%s): bridge=%lu start=%lu wyslane=%lu pominiete=%lu bledy=%lu IDR po %lums (max %lums) bez IDR=%lu"
-            " zignorowane=%lu%s\n",
+    fprintf(f, "IDR requests (%s): bridge=%lu start=%lu sent=%lu skipped=%lu errors=%lu IDR after %lums (max %lums) no_IDR=%lu"
+            " ignored=%lu%s\n",
             g_kf_byte == 'C' ? "config" : "focus", S.kf_bridge, S.kf_take, S.kf_sent, S.kf_skipped, S.kf_failed, S.kf_idr_ms_last,
-            S.kf_idr_ms_max, S.kf_no_idr, S.kf_ignored, g_kf_bridge_on ? "" : " (prosby bridge nie ida do telefonu)");
-    fprintf(f, "blad: %s\n", S.last_error[0] ? S.last_error : "-");
-    fprintf(f, "priorytet: glowny przed=%d po=%d cel=%lu status=%d zapis=%d nagrywanie=%d\n", g_prio_before, g_prio_after,
+            S.kf_idr_ms_max, S.kf_no_idr, S.kf_ignored, g_kf_bridge_on ? "" : " (bridge requests do not go to the phone)");
+    fprintf(f, "error: %s\n", S.last_error[0] ? S.last_error : "-");
+    fprintf(f, "priority: main before=%d after=%d target=%lu status=%d writer=%d capture=%d\n", g_prio_before, g_prio_after,
             g_prio_target, g_prio_rc, g_prio_writer, g_prio_cap);
-    fprintf(f, "wlasciciel isoTX2: %s\n", g_owner_state);
-    if (S.ring_file[0]) fprintf(f, "plik ringu: %s\n", S.ring_file);
-    if (S.take_wait_ms) fprintf(f, "czekanie przed przejeciem MOST: %lums (%s)\n", S.take_wait_ms,
+    fprintf(f, "isoTX2 owner: %s\n", g_owner_state);
+    if (S.ring_file[0]) fprintf(f, "ring file: %s\n", S.ring_file);
+    if (S.take_wait_ms) fprintf(f, "wait before MOST takeover: %lums (%s)\n", S.take_wait_ms,
                                 S.take_wait_reason[0] ? S.take_wait_reason : "-");
     if (g_sync_hold_ms)
-        fprintf(f, "sync startu: %s powtorki IDR=%lu wstrzymane klatki=%lu wstrzymanie=%lums przepelnienie=%lu (plan %lums co %lums)\n",
-                S.sync_state == 0 ? "czeka na IDR" : (S.sync_state == 1 ? "TRWA" : "zrobiony"), S.sync_repeats, S.sync_held,
+        fprintf(f, "start sync: %s IDR_repeats=%lu held_frames=%lu hold=%lums overflow=%lu (plan %lums every %lums)\n",
+                S.sync_state == 0 ? "waiting for IDR" : (S.sync_state == 1 ? "RUNNING" : "done"), S.sync_repeats, S.sync_held,
                 S.sync_hold_ms, S.sync_overflow, g_sync_hold_ms, g_sync_repeat_ms);
     if (S.idr_logged) {
         unsigned long k;
-        fprintf(f, "pierwsze IDR (ms po przejeciu/KB):");
+        fprintf(f, "first IDRs (ms after takeover/KB):");
         for (k = 0; k < S.idr_logged && k < IDR_LOG_MAX; ++k)
             fprintf(f, " %lu/%lu", S.idr_log_ms[k], (S.idr_log_bytes[k] + 512ul) / 1024ul);
         fprintf(f, "\n");
@@ -582,13 +583,13 @@ static void write_status(void)
     if (g_direct) write_status_direct(f);         /* v11: no bridge in this mode, its old file is not shown */
     else copy_lines(f, run_path(pb, sizeof pb, "pmcp-aa-bridge.txt"), "");
     if (g_cap_s != 0u)
-        fprintf(f, "nagranie: %s AU=%lu %luKB %lus (limit %lus, 6 MB) plik=%s%s errno=%d wolne=%luKB zapisane=%luKB%s\n",
-                S.cap_state == 1 ? (S.cap_aus ? "TRWA" : "czeka na klatke") : S.cap_state == 2 ? "zapis" :
-                (S.cap_rc == 0 ? "zapisane" : "BLAD"), S.cap_aus, S.cap_bytes / 1024ul, S.cap_s, g_cap_s, g_cap_path,
-                S.cap_state == 3 && S.cap_rc != 0 ? (S.cap_rc == ENOMEM ? " (brak pamieci)" : S.cap_rc == ENOSPC ?
-                " (brak miejsca)" : " (zapis nieudany)") : "", S.cap_rc, S.cap_free_kb, S.cap_written_kb,
-                S.cap_cut ? " (przyciete do wolnego miejsca)" : "");
-    copy_lines(f, run_path(pb, sizeof pb, "pmcp-aa-sessions.txt"), "poprzednia ");
+        fprintf(f, "capture: %s AU=%lu %luKB %lus (limit %lus, 6 MB) file=%s%s errno=%d free=%luKB written=%luKB%s\n",
+                S.cap_state == 1 ? (S.cap_aus ? "RUNNING" : "waiting for a frame") : S.cap_state == 2 ? "writing" :
+                (S.cap_rc == 0 ? "written" : "ERROR"), S.cap_aus, S.cap_bytes / 1024ul, S.cap_s, g_cap_s, g_cap_path,
+                S.cap_state == 3 && S.cap_rc != 0 ? (S.cap_rc == ENOMEM ? " (no memory)" : S.cap_rc == ENOSPC ?
+                " (no space)" : " (write failed)") : "", S.cap_rc, S.cap_free_kb, S.cap_written_kb,
+                S.cap_cut ? " (cut to free space)" : "");
+    copy_lines(f, run_path(pb, sizeof pb, "pmcp-aa-sessions.txt"), "previous ");
     if (fclose(f) == 0) rename(tmp, g_status_path);
 }
 
@@ -749,7 +750,7 @@ static int g_avcc_dirty;
 
 static void keep_param_set(uint8_t *dst, unsigned *dst_len, const uint8_t *nal, unsigned len)
 {
-    if (len > PS_MAX) { set_error("SPS/PPS za dlugi %u", len); return; }
+    if (len > PS_MAX) { set_error("SPS/PPS too long %u", len); return; }
     if (len == *dst_len && memcmp(dst, nal, len) == 0) return;
     memcpy(dst, nal, len); *dst_len = len; g_avcc_dirty = 1;
 }
@@ -987,14 +988,14 @@ static void bo_write(bridge_out_t *o)
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     f = fopen(tmp, "w");
     if (f == NULL) return;
-    fprintf(f, "bridge: reset_opoznienia=%lu prosba_idr=%lu wznow_po_idr=%lu czeka_na_zapis=%lu blad_MOST=%lu linie=%lu\n",
+    fprintf(f, "bridge: latency_resets=%lu idr_requests=%lu idr_resumes=%lu writer_waits=%lu MOST_errors=%lu lines=%lu\n",
             o->resets, o->idr_req, o->idr_resume, o->wait_writer, o->most_fail, o->lines);
-    if (o->metrics[0]) fprintf(f, "bridge metryki: %s\n", o->metrics);
+    if (o->metrics[0]) fprintf(f, "bridge metrics: %s\n", o->metrics);
     if (o->last[0][0]) fprintf(f, "bridge: %s\n", o->last[0]);
     if (o->last[1][0]) fprintf(f, "bridge: %s\n", o->last[1]);
     {
         unsigned k;
-        for (k = 0; k < o->nfirst; ++k) fprintf(f, "bridge poczatek %02u: %s\n", k + 1u, o->first[k]);
+        for (k = 0; k < o->nfirst; ++k) fprintf(f, "bridge first %02u: %s\n", k + 1u, o->first[k]);
     }
     if (fclose(f) == 0) rename(tmp, path);
     o->dirty = 0;
@@ -1115,7 +1116,7 @@ static void most_restore(void)
     if (g_guard_pid > 0) {                       /* short wait only: the guardian finishes on its own */
         for (i = 0; i < 10 && waitpid(g_guard_pid, &st, WNOHANG) == 0; ++i) sleep_ms(10);
         g_guard_pid = -1;
-        snprintf(S.most_state, sizeof S.most_state, "oddawane (straznik)");
+        snprintf(S.most_state, sizeof S.most_state, "giving back (guardian)");
     }
 }
 
@@ -1136,20 +1137,20 @@ static void prio_raise(void)
 {
     struct sched_param sp;
     int pol = -1;
-    if (g_prio_target == 0u) { ev_log("priorytet: wylaczone (PMCP_AA_PRIO=0)"); return; }
+    if (g_prio_target == 0u) { ev_log("priority: off (PMCP_AA_PRIO=0)"); return; }
     g_prio_before = prio_of(pthread_self(), &pol);
     g_prio_policy = pol;
-    if (g_prio_before < 0) { g_prio_rc = errno ? errno : -1; ev_log("priorytet watek=glowny odczyt blad"); return; }
+    if (g_prio_before < 0) { g_prio_rc = errno ? errno : -1; ev_log("priority thread=main read error"); return; }
     if (g_prio_before >= (int)g_prio_target) {
         g_prio_rc = 0; g_prio_after = g_prio_before;
-        ev_log("priorytet watek=glowny przed=%d cel=%lu status=bez-zmian", g_prio_before, g_prio_target);
+        ev_log("priority thread=main before=%d target=%lu status=unchanged", g_prio_before, g_prio_target);
         return;
     }
     memset(&sp, 0, sizeof sp);
     sp.sched_priority = (int)g_prio_target;
     g_prio_rc = pthread_setschedparam(pthread_self(), pol, &sp);
     g_prio_after = prio_of(pthread_self(), NULL);
-    ev_log("priorytet watek=glowny przed=%d cel=%lu status=%d po=%d", g_prio_before, g_prio_target, g_prio_rc, g_prio_after);
+    ev_log("priority thread=main before=%d target=%lu status=%d after=%d", g_prio_before, g_prio_target, g_prio_rc, g_prio_after);
 }
 
 /* A thread that must not run above the old priority (capture: file I/O). */
@@ -1206,10 +1207,10 @@ static const char *owner_busy(void)
     int r = owner_read(holder, sizeof holder, &pid, &age);
     if (r == 0) return NULL;
     if (r < 0) {
-        if (age <= 5) return "plik isotx2 (nieczytelny)";
+        if (age <= 5) return "isotx2 file (unreadable)";
         if (owner_read(h2, sizeof h2, &pid2, &age) < 0 && age > 5) {
             (void)unlink(g_owner_path);
-            ev_log("plik isotx2: nieczytelny, starszy niz 5 s, usuniety");
+            ev_log("isotx2 file: unreadable, older than 5 s, removed");
         }
         return NULL;
     }
@@ -1219,7 +1220,7 @@ static const char *owner_busy(void)
     }
     if (owner_read(h2, sizeof h2, &pid2, &age) == 1 && pid2 == pid && !pid_live(pid2)) {
         (void)unlink(g_owner_path);
-        ev_log("plik isotx2: holder=%s pid=%ld nie zyje, usuniety", holder, pid);
+        ev_log("isotx2 file: holder=%s pid=%ld dead, removed", holder, pid);
     }
     return NULL;
 }
@@ -1230,7 +1231,7 @@ static int owner_claim(void)
     char buf[128], holder[16], dir[256], *sl;
     long pid, age;
     int fd, len, tries;
-    if (g_owner_path == NULL || !g_owner_path[0]) { snprintf(g_owner_state, sizeof g_owner_state, "wylaczony"); return 0; }
+    if (g_owner_path == NULL || !g_owner_path[0]) { snprintf(g_owner_state, sizeof g_owner_state, "off"); return 0; }
     snprintf(dir, sizeof dir, "%s", g_owner_path);
     sl = strrchr(dir, '/');
     if (sl != NULL && sl != dir) { *sl = '\0'; (void)mkdir(dir, 0755); }
@@ -1242,21 +1243,21 @@ static int owner_claim(void)
             close(fd);
             if (w != len) { (void)unlink(g_owner_path); break; }
             if (owner_read(holder, sizeof holder, &pid, &age) == 1 && pid == (long)getpid() && strcmp(holder, "aa") == 0) {
-                snprintf(g_owner_state, sizeof g_owner_state, "przejety (feeder pid=%ld)", pid);
+                snprintf(g_owner_state, sizeof g_owner_state, "taken (feeder pid=%ld)", pid);
                 return 0;
             }
             break;
         }
         if (errno != EEXIST) {
-            snprintf(g_owner_state, sizeof g_owner_state, "blad open errno=%d", errno);
-            ev_log("plik isotx2: open errno=%d, przejmuje bez pliku", errno);
+            snprintf(g_owner_state, sizeof g_owner_state, "open error errno=%d", errno);
+            ev_log("isotx2 file: open errno=%d, taking over without the file", errno);
             return 0;                             /* the file is advisory: no /ramdisk dir must not stop AA */
         }
         if (owner_busy() != NULL) break;          /* live holder: never taken over */
     }
     {
         const char *b = owner_busy();
-        snprintf(g_owner_state, sizeof g_owner_state, "zajety (%s)", b ? b : "?");
+        snprintf(g_owner_state, sizeof g_owner_state, "busy (%s)", b ? b : "?");
     }
     return -1;
 }
@@ -1291,10 +1292,10 @@ static const char *busy_reason(void)
 {
     char pb[256];
     const char *o;
-    if (access(g_cp_ready_path, F_OK) == 0 && other_bridge_alive(-1) != 0) return "bridge CarPlay";
-    if ((o = owner_busy()) != NULL) return strcmp(o, "aa") == 0 ? "poprzednia sesja AA" : "CarPlay (plik isotx2)";
+    if (access(g_cp_ready_path, F_OK) == 0 && other_bridge_alive(-1) != 0) return "CarPlay bridge";
+    if ((o = owner_busy()) != NULL) return strcmp(o, "aa") == 0 ? "previous AA session" : "CarPlay (isotx2 file)";
     if (pid_alive(run_path(pb, sizeof pb, "pmcp-aa-guard.pid")) || pid_alive(run_path(pb, sizeof pb, "pmcp-aa-bridge.pid")))
-        return "poprzednia sesja AA";
+        return "previous AA session";
     return NULL;
 }
 
@@ -1306,7 +1307,7 @@ static int ring_prepare(void)
     struct stat sb;
     int fd = open(g_ring_path, O_RDWR);
     if (fd < 0) {
-        if (errno == ENOENT) { snprintf(S.ring_file, sizeof S.ring_file, "nowy"); return 0; }
+        if (errno == ENOENT) { snprintf(S.ring_file, sizeof S.ring_file, "new"); return 0; }
         set_error("open ring errno=%d", errno); return -1;
     }
     if (fstat(fd, &sb) == 0 && (unsigned long)sb.st_size == RING_FILE_SIZE) {
@@ -1320,7 +1321,7 @@ static int ring_prepare(void)
                 (void)msync(m, RING_FILE_SIZE, MS_SYNC);
                 munmap(m, RING_FILE_SIZE);
                 close(fd);
-                snprintf(S.ring_file, sizeof S.ring_file, "uzyty ponownie (wyzerowany, bez usuwania)");
+                snprintf(S.ring_file, sizeof S.ring_file, "reused (zeroed, not removed)");
                 return 0;
             }
             munmap(m, RING_FILE_SIZE);
@@ -1328,7 +1329,7 @@ static int ring_prepare(void)
     }
     close(fd);
     if (unlink(g_ring_path) != 0 && errno != ENOENT) { set_error("unlink ring errno=%d", errno); return -1; }
-    snprintf(S.ring_file, sizeof S.ring_file, "inny rozmiar/magic: usuniety");
+    snprintf(S.ring_file, sizeof S.ring_file, "other size/magic: removed");
     return 0;
 }
 
@@ -1343,30 +1344,30 @@ static int most_take(void)
      * before we connect, so nothing streams meanwhile. */
     uint64_t last_st = 0;
     while ((busy = busy_reason()) != NULL && !g_stop) {
-        unsigned long lim = strcmp(busy, "poprzednia sesja AA") == 0 ? g_wait_ms : g_cp_wait_ms;
+        unsigned long lim = strcmp(busy, "previous AA session") == 0 ? g_wait_ms : g_cp_wait_ms;
         uint64_t t = now_us();
         if (t - t0 >= (uint64_t)lim * 1000u) break;
         snprintf(S.take_wait_reason, sizeof S.take_wait_reason, "%s", busy);
         if (t - last_st >= 1000000u) {
             S.take_wait_ms = (unsigned long)((t - t0) / 1000u);
-            snprintf(S.most_state, sizeof S.most_state, "czeka (%s)", busy);
+            snprintf(S.most_state, sizeof S.most_state, "waiting (%s)", busy);
             write_status(); last_st = t;
         }
         sleep_ms(100);
     }
     S.take_wait_ms = (unsigned long)((now_us() - t0) / 1000u);
     if (busy != NULL) {
-        snprintf(S.most_state, sizeof S.most_state, "zajety (%s)", busy);
+        snprintf(S.most_state, sizeof S.most_state, "busy (%s)", busy);
         return -1;
     }
     if (!g_direct) {                            /* v11: direct output needs no bridge and no ring */
-        if (access(g_bridge_path, X_OK) != 0) { set_error("brak bridge %s", g_bridge_path); return -1; }
+        if (access(g_bridge_path, X_OK) != 0) { set_error("no bridge %s", g_bridge_path); return -1; }
         /* A ring left by an earlier session (ours or CarPlay's) is reset in place, never unlinked while it may be mapped (v8). */
         if (ring_prepare() != 0) return -1;
         (void)unlink(g_kf_req_path);            /* a request left by an earlier bridge is not ours */
     }
     if (owner_claim() != 0) {                     /* v16: someone took MOST between the wait and now */
-        snprintf(S.most_state, sizeof S.most_state, "zajety (plik isotx2)");   /* details: wlasciciel isoTX2 line */
+        snprintf(S.most_state, sizeof S.most_state, "busy (isotx2 file)");   /* details: isoTX2 owner line */
         return -1;
     }
     if (pipe(p) != 0) { set_error("pipe errno=%d", errno); owner_release((long)getpid()); return -1; }
@@ -1376,7 +1377,7 @@ static int most_take(void)
     if (g_guard_pid == 0) { close(p[1]); guardian(p[0]); }
     close(p[0]);
     if (g_guard_pid < 0) {                        /* nothing released yet: only the claim to undo */
-        set_error("fork straznik errno=%d", errno); close(p[1]); owner_release((long)getpid()); return -1;
+        set_error("fork guardian errno=%d", errno); close(p[1]); owner_release((long)getpid()); return -1;
     }
     g_guard_fd = p[1];
     (void)fcntl(g_guard_fd, F_SETFD, FD_CLOEXEC);
@@ -1391,13 +1392,13 @@ static int most_take(void)
     }
     sleep_ms(500);
     if (!g_direct && write(g_guard_fd, "G", 1) != 1) {   /* ring: the guardian starts the bridge only now */
-        set_error("straznik pipe errno=%d", errno); most_restore(); return -1;
+        set_error("guardian pipe errno=%d", errno); most_restore(); return -1;
     }
     if (g_direct) return direct_start();        /* v11: open isoTX2 here, the guardian holds no device */
     for (i = 0; i < 300 && !g_stop; ++i) {     /* the bridge creates and initialises the ring */
         int st;
         if (waitpid(g_guard_pid, &st, WNOHANG) == g_guard_pid) {
-            g_guard_pid = -1; set_error("bridge wyszedl przy starcie"); most_restore(); return -1;
+            g_guard_pid = -1; set_error("bridge exited at start"); most_restore(); return -1;
         }
         fd = open(g_ring_path, O_RDWR);
         if (fd >= 0) {
@@ -1410,7 +1411,7 @@ static int most_take(void)
                         g_ring = (volatile uint8_t *)m;
                         g_seq = rd32(g_ring + 0x0c);
                         g_avcc_dirty = 1;
-                        snprintf(S.most_state, sizeof S.most_state, "przejety gen=%u", (unsigned)rd32(g_ring + 8));
+                        snprintf(S.most_state, sizeof S.most_state, "taken gen=%u", (unsigned)rd32(g_ring + 8));
                         S.t_taken_us = now_us();
                         if (g_kf_take_ms != 0u) g_kf_take_due = now_us() + (uint64_t)g_kf_take_ms * 1000u;
                         return 0;
@@ -1422,7 +1423,7 @@ static int most_take(void)
         }
         sleep_ms(10);
     }
-    set_error("ring bridge nie gotowy");
+    set_error("bridge ring not ready");
     most_restore();
     return -1;
 }
@@ -1514,13 +1515,13 @@ static void direct_hold_update(uint64_t t)
         g_hold_t0 = t;
         S.hold_n++;
         S.acks_held += g_ack_count;               /* the ACKs already waiting now wait for the drain too */
-        ev_log("ACK wstrzymane: kolejka %u pakietow > %lu, ACK czeka %u", (unsigned)pk, g_ack_high, (unsigned)g_ack_count);
+        ev_log("ACK held: queue %u packets > %lu, ACKs waiting %u", (unsigned)pk, g_ack_high, (unsigned)g_ack_count);
     } else if (g_ack_hold && (!g_direct_on || pk < g_ack_low)) {
         unsigned long ms = (unsigned long)((t - g_hold_t0) / 1000u);
         g_ack_hold = 0;
         S.hold_ms_sum += ms;
         if (ms > S.hold_ms_max) S.hold_ms_max = ms;
-        ev_log("ACK puszczone po %lums (kolejka %u pakietow)", ms, (unsigned)pk);
+        ev_log("ACK released after %lums (queue %u packets)", ms, (unsigned)pk);
     }
 }
 
@@ -1540,7 +1541,7 @@ static void direct_put_params(void)
     int r;
     while ((r = ts_mux_put_params(&g_mux, g_sps, g_sps_len, g_pps, g_pps_len)) == -1 && direct_wait_room()) {}
     if (r == 0) S.avcc_writes++;
-    else { S.put_err++; set_error("SPS/PPS do kolejki r=%d", r); }
+    else { S.put_err++; set_error("SPS/PPS to queue r=%d", r); }
 }
 
 /* One AU into the TS queue, whole (waits for room). 0 = queued. */
@@ -1557,7 +1558,7 @@ static int direct_put_raw(const uint8_t *au, unsigned len, uint32_t frame_no)
         if (ms > S.put_wait_ms_max) S.put_wait_ms_max = ms;
     }
     if (r == 0) S.ring_writes++;
-    else { S.put_err++; set_error("klatka do kolejki r=%d len=%u", r, len); }
+    else { S.put_err++; set_error("frame to queue r=%d len=%u", r, len); }
     return r;
 }
 
@@ -1600,7 +1601,7 @@ static void gop_expire(uint64_t t)
     g_gop = NULL; g_gop_e = NULL;
     g_gop_len = 0u; g_gop_n = 0u; g_gop_ok = 0; g_gop_cur = 0u;
     g_gop_life = 2;
-    ev_log("powtorka GOP: zapis zwolniony (%lus od startu radia, proby %lu/%lu)", up_s, S.reclaims, g_reclaim_max);
+    ev_log("gop replay: record freed (%lus since radio start, attempts %lu/%lu)", up_s, S.reclaims, g_reclaim_max);
 }
 
 /* v19: the rest of the record into the queue now (it is full, or the replay must end). */
@@ -1623,7 +1624,7 @@ static void direct_put(const uint8_t *au, unsigned len, uint32_t frame_no)
         if (g_gop_ok) { direct_hold_update(now_us()); return; }
         replay_rest();                            /* the record is full: what it holds goes now, then this AU */
         S.gop_cut++;
-        ev_log("powtorka GOP skrocona: zapis pelny");
+        ev_log("gop replay cut: record full");
     } else {
         gop_note(au, len);
     }
@@ -1650,7 +1651,7 @@ static void replay_poll(uint64_t t)
     }
     if (g_gop_cur == g_gop_n) {
         g_replay = 0;
-        ev_log("powtorka GOP zakonczona: %u klatek", g_gop_n);
+        ev_log("gop replay done: %u frames", g_gop_n);
     }
     direct_hold_update(t);
 }
@@ -1670,35 +1671,35 @@ static void out_frame(const uint8_t *au, unsigned len, uint32_t frame_no)
 /* Called by most_take after dmdt released MOST and the guardian runs: queue, isoTX2, writer thread. */
 static int direct_start(void)
 {
-    if (g_au == g_au_ring) { set_error("brak pamieci na klatki"); most_restore(); return -1; }
+    if (g_au == g_au_ring) { set_error("no memory for frames"); most_restore(); return -1; }
     if (ts_mux_init(&g_mux, (uint32_t)(g_queue_kb * 1024u), MUX_ENTRIES, &g_mux_cfg) != 0) {
-        set_error("brak pamieci na kolejke %luKB", g_queue_kb); most_restore(); return -1;
+        set_error("no memory for the queue %luKB", g_queue_kb); most_restore(); return -1;
     }
     if (most_open(&g_mw, &g_mw_cfg) != 0) {
-        if (g_mw.dev.open_errno) ev_log("open %s blad errno=%d", g_mw_cfg.dev, g_mw.dev.open_errno);
-        else ev_log("start status=%d: MOST nie ruszyl", g_mw.dev.start_rc);
+        if (g_mw.dev.open_errno) ev_log("open %s error errno=%d", g_mw_cfg.dev, g_mw.dev.open_errno);
+        else ev_log("start status=%d: MOST did not start", g_mw.dev.start_rc);
         set_error("isoTX2 open errno=%d start=%d", g_mw.dev.open_errno, g_mw.dev.start_rc);
         most_restore();
         return -1;
     }
-    ev_log("open %s ok (oczekiwanie %s)", g_mw_cfg.dev, most_wait_name(g_mw_cfg.wait));
-    ev_log("devctl interfejs status=%d wartosc=%u", g_mw.dev.iface_rc, (unsigned)g_mw.dev.iface);
-    ev_log("devctl rozmiar-pakietu status=%d wartosc=%u", g_mw.dev.packet_rc, (unsigned)g_mw.dev.packet_size);
-    ev_log("devctl liczba-blokow status=%d wartosc=%u", g_mw.dev.block_rc, (unsigned)g_mw.dev.block_count);
+    ev_log("open %s ok (wait %s)", g_mw_cfg.dev, most_wait_name(g_mw_cfg.wait));
+    ev_log("devctl interface status=%d value=%u", g_mw.dev.iface_rc, (unsigned)g_mw.dev.iface);
+    ev_log("devctl packet-size status=%d value=%u", g_mw.dev.packet_rc, (unsigned)g_mw.dev.packet_size);
+    ev_log("devctl block-count status=%d value=%u", g_mw.dev.block_rc, (unsigned)g_mw.dev.block_count);
     ev_log("devctl flush status=%d", g_mw.dev.flush_rc);
-    ev_log("devctl start status=%d pakiety=64", g_mw.dev.start_rc);
+    ev_log("devctl start status=%d packets=64", g_mw.dev.start_rc);
     if (most_start(&g_mw, &g_mux) != 0) {
         most_stop(&g_mw, 0u);
-        set_error("watek zapisu errno=%d", errno);
+        set_error("writer thread errno=%d", errno);
         most_restore();
         return -1;
     }
     g_direct_on = 1;
     g_prio_writer = g_mw.thread_on ? prio_of(g_mw.th, NULL) : -1;     /* v16: inherited from the main thread */
-    ev_log("priorytet watek=zapis %d", g_prio_writer);
+    ev_log("priority thread=writer %d", g_prio_writer);
     g_au_limit = AU_BUF_MAX;
     g_avcc_dirty = 1;
-    snprintf(S.most_state, sizeof S.most_state, "przejety (direct)");
+    snprintf(S.most_state, sizeof S.most_state, "taken (direct)");
     S.t_taken_us = now_us();
     return 0;
 }
@@ -1707,14 +1708,14 @@ static int direct_start(void)
  * goes on as analysis (every ACK at once from now on). */
 static void direct_lost(const char *why)
 {
-    ev_log("MOST oddane: %s", why);
+    ev_log("MOST given back: %s", why);
     most_stop(&g_mw, 0u);
     g_direct_on = 0;
     g_replay = 0;
     direct_hold_update(now_us());
     most_restore();
     set_error("MOST: %s", why);
-    snprintf(S.most_state, sizeof S.most_state, "oddane (%s)", why);
+    snprintf(S.most_state, sizeof S.most_state, "given back (%s)", why);
     g_most_failed = 1;
 }
 
@@ -1728,32 +1729,32 @@ static void direct_check(uint64_t t)
     most_snapshot(&g_mw, &ms);
     if (ms.blocks && !S.first_block_logged) {
         S.first_block_logged = 1;
-        ev_log("pierwszy blok zapisany %llums po starcie", (unsigned long long)(ms.first_block_us / 1000u));
+        ev_log("first block written %llums after start", (unsigned long long)(ms.first_block_us / 1000u));
     }
-    if (ms.poll_off && !S.poll_off_logged) { S.poll_off_logged = 1; ev_log("poll() nic nie daje: czekanie 1 ms"); }
+    if (ms.poll_off && !S.poll_off_logged) { S.poll_off_logged = 1; ev_log("poll() gives nothing: waiting 1 ms"); }
     if (S.last_frame_us != 0u && !S.stall_logged && t > S.last_frame_us && t - S.last_frame_us >= 3000000u) {
         uint32_t pk = 0, aus = 0;                 /* v13 (A152): what was waiting while the phone sent nothing */
         S.stall_logged = 1;
         ts_mux_depth(&g_mux, &pk, &aus);
-        ev_log("brak klatek 3 s: ACK czeka %u (wstrzymane %s) kolejka %u pakietow/%u AU bloki=%llu",
-               (unsigned)g_ack_count, g_ack_hold ? "TAK" : "nie", (unsigned)pk, (unsigned)aus,
+        ev_log("no frames 3 s: ACKs waiting %u (held %s) queue %u packets/%u AU blocks=%llu",
+               (unsigned)g_ack_count, g_ack_hold ? "YES" : "no", (unsigned)pk, (unsigned)aus,
                (unsigned long long)ms.blocks);
     }
     if (ms.write_us_max >= 10000u && ms.write_us_max >= 2u * S.wr_max_logged) {
         S.wr_max_logged = ms.write_us_max;
-        ev_log("najdluzszy zapis %llums (blok %llu)", (unsigned long long)(ms.write_us_max / 1000u),
+        ev_log("longest write %llums (block %llu)", (unsigned long long)(ms.write_us_max / 1000u),
                (unsigned long long)ms.blocks);
     }
     if (ms.failed || ms.done) {
         char why[80];
-        snprintf(why, sizeof why, "%s", ms.failed ? ms.fail_what : "zapis zakonczony");
+        snprintf(why, sizeof why, "%s", ms.failed ? ms.fail_what : "writer ended");
         if (ms.failed && direct_reclaim(t, &ms, why)) return;     /* v15 */
         direct_lost(why);
         return;
     }
     if (most_write_age_us(&g_mw, t) > ((uint64_t)g_mw_cfg.stall_ms + 1000u) * 1000u) {
         most_debug_flush(g_flush_dev);            /* what the guardian does for a bridge that does not stop */
-        direct_lost("zapis zawieszony");
+        direct_lost("write stuck");
     }
 }
 
@@ -1767,7 +1768,7 @@ static void direct_finish(void)
     most_stop(&g_mw, 200u);
     ts_mux_depth(&g_mux, &pk, NULL);
     most_snapshot(&g_mw, &ms);
-    ev_log("koniec: blokow=%llu, w kolejce zostalo %u pakietow", (unsigned long long)ms.blocks, (unsigned)pk);
+    ev_log("end: blocks=%llu, %u packets left in the queue", (unsigned long long)ms.blocks, (unsigned)pk);
     g_direct_on = 0;
     direct_hold_update(now_us());
 }
@@ -1779,38 +1780,38 @@ static void write_status_direct(FILE *f)
     uint32_t pk = 0, aus = 0;
     unsigned k;
     if (g_mux.pool == NULL) {
-        fprintf(f, "wyjscie direct: nie uruchomione\n");
+        fprintf(f, "direct output: not started\n");
     } else {
         ts_mux_snapshot(&g_mux, &m);
         ts_mux_depth(&g_mux, &pk, &aus);
         most_snapshot(&g_mw, &w);
-        fprintf(f, "kolejka direct: teraz=%u pakietow/%u AU max=%u pakietow/%u AU pelna=%lu czekanie max=%lums bledy=%lu\n",
+        fprintf(f, "direct queue: now=%u packets/%u AU max=%u packets/%u AU full=%lu wait_max=%lums errors=%lu\n",
                 (unsigned)pk, (unsigned)aus, (unsigned)m.queue_packets_hi, (unsigned)m.queue_aus_hi, S.put_waits,
                 S.put_wait_ms_max, S.put_err);
-        fprintf(f, "ACK wstrzymane: teraz=%u (%s) razy=%lu ACK=%lu najdluzej=%lums razem=%lums wymuszone=%lu progi=%lu/%lu pakietow\n",
-                g_ack_hold ? g_ack_count : 0u, g_ack_hold ? "TRWA" : "nie", S.hold_n, S.acks_held, S.hold_ms_max,
+        fprintf(f, "ACK hold: now=%u (%s) times=%lu ACK=%lu longest=%lums total=%lums forced=%lu marks=%lu/%lu packets\n",
+                g_ack_hold ? g_ack_count : 0u, g_ack_hold ? "RUNNING" : "no", S.hold_n, S.acks_held, S.hold_ms_max,
                 S.hold_ms_sum, S.ack_forced, g_ack_high, g_ack_low);
-        fprintf(f, "zapis MOST: bloki=%llu EAGAIN=%llu poll=%llu poll_falszywe=%llu sny=%llu (pierwszy %uus: %llu) krotkie=%llu"
-                " wolne>=50ms=%llu oczekiwanie=%s%s\n",
+        fprintf(f, "most writes: blocks=%llu EAGAIN=%llu poll=%llu poll_false=%llu sleeps=%llu (first %uus: %llu) short=%llu"
+                " slow>=50ms=%llu wait=%s%s\n",
                 (unsigned long long)w.blocks, (unsigned long long)w.eagain, (unsigned long long)w.polls,
                 (unsigned long long)w.poll_ready_false, (unsigned long long)w.sleeps, g_mw_cfg.first_sleep_us,
                 (unsigned long long)w.long_sleeps, (unsigned long long)w.short_writes,
-                (unsigned long long)w.slow_writes, most_wait_name(g_mw_cfg.wait), w.poll_off ? " (poll wylaczony)" : "");
-        fprintf(f, "ponowne przejecie MOST: proby=%lu nieudane=%lu IDR_ponownie=%lu ostatnie=%lus (okno %lus od startu radia, maks %lu)\n",
+                (unsigned long long)w.slow_writes, most_wait_name(g_mw_cfg.wait), w.poll_off ? " (poll off)" : "");
+        fprintf(f, "most reclaim: attempts=%lu failed=%lu IDR_again=%lu last=%lus (window %lus since radio start, max %lu)\n",
                 S.reclaims, S.reclaim_fail, S.reclaim_idr, S.reclaim_last_s, g_reclaim_s, g_reclaim_max);
-        fprintf(f, "powtorka GOP: zapis=%uKB/%uKB klatki=%u stan=%s powtorki=%lu klatki_powtorzone=%lu bez_GOP=%lu "
-                "przepelnienia=%lu skrocone=%lu wyrzucone_z_kolejki=%lu tempo=%lufps\n",
-                g_gop_len / 1024u, g_gop_cap / 1024u, g_gop_n, g_gop_life == 1 ? "bez zapisu (po oknie)" : g_gop_life == 2 ? "zwolniony (po oknie)" :
-                g_gop == NULL ? "wylaczony" : g_replay ? "powtarza" :
-                g_gop_ok ? "gotowy" : "brak IDR/pelny", S.gop_replays, S.gop_frames, S.gop_fallback, S.gop_overflow,
+        fprintf(f, "gop replay: record=%uKB/%uKB frames=%u state=%s replays=%lu frames_replayed=%lu no_GOP=%lu "
+                "overflows=%lu cut=%lu queue_flushed=%lu rate=%lufps\n",
+                g_gop_len / 1024u, g_gop_cap / 1024u, g_gop_n, g_gop_life == 1 ? "not taken (after window)" : g_gop_life == 2 ? "freed (after window)" :
+                g_gop == NULL ? "off" : g_replay ? "replaying" :
+                g_gop_ok ? "ready" : "no IDR/full", S.gop_replays, S.gop_frames, S.gop_fallback, S.gop_overflow,
                 S.gop_cut, S.gop_flushed, g_replay_fps);
-        fprintf(f, "czas zapisu bloku: <5ms=%llu <10ms=%llu <30ms=%llu <50ms=%llu <100ms=%llu >=100ms=%llu max=%lluus sr=%lluus\n",
+        fprintf(f, "block write time: <5ms=%llu <10ms=%llu <30ms=%llu <50ms=%llu <100ms=%llu >=100ms=%llu max=%lluus avg=%lluus\n",
                 (unsigned long long)w.hist[0], (unsigned long long)w.hist[1], (unsigned long long)w.hist[2],
                 (unsigned long long)w.hist[3], (unsigned long long)w.hist[4], (unsigned long long)w.hist[5],
                 (unsigned long long)w.write_us_max, (unsigned long long)(w.blocks ? w.write_us_sum / w.blocks : 0u));
         if (m.have_lead)
-            fprintf(f, "PTS-PCR (90kHz): pierwszy pakiet min=%lld max=%lld ostatnio=%lld, ostatni pakiet min=%lld;"
-                    " przesuniecia w gore=%llu w dol=%llu lagodnie_w_dol=%llu krok+1=%llu (cel %u min %u max %u min_krok %u lagodnie %u)\n",
+            fprintf(f, "PTS-PCR (90kHz): first packet min=%lld max=%lld latest=%lld, last packet min=%lld;"
+                    " rebase_up=%llu rebase_down=%llu slew_down=%llu forced_step=%llu (target %u min %u max %u min_step %u slew %u)\n",
                     (long long)m.lead_first_min, (long long)m.lead_first_max, (long long)m.lead_first_last,
                     (long long)m.lead_last_min, (unsigned long long)m.pts_rebase_up, (unsigned long long)m.pts_rebase_down,
                     (unsigned long long)m.pts_slew_down, (unsigned long long)m.pts_forced_step, (unsigned)g_mux_cfg.lead_90k,
@@ -1818,20 +1819,20 @@ static void write_status_direct(FILE *f)
                     (unsigned)g_mux_cfg.slew_down_90k);
         else
             fprintf(f, "PTS-PCR (90kHz): -\n");
-        fprintf(f, "AU direct: przyjete=%llu wyslane=%llu kluczowe=%llu bez SPS/PPS=%llu pakiety video=%llu null=%llu niezgodne=%llu\n",
+        fprintf(f, "AU direct: in=%llu sent=%llu key=%llu no_SPS/PPS=%llu video_packets=%llu null=%llu mismatch=%llu\n",
                 (unsigned long long)m.aus_in, (unsigned long long)m.aus_out, (unsigned long long)m.keyframes_out,
                 (unsigned long long)m.aus_without_ps, (unsigned long long)m.video_packets,
                 (unsigned long long)m.null_packets, (unsigned long long)m.packet_count_mismatch);
-        fprintf(f, "keepalive: co=%lums wyslane=%lu max w przerwie=%lu przesuniete=%lu bledy=%lu IDR=%lu przesuniecie=%u"
-                " niegotowe=%lu stan=%s\n", g_ka_ms, g_ka_sent, g_ka_gap_max, g_ka.rewritten, g_ka.rewrite_err,
+        fprintf(f, "keepalive: every=%lums sent=%lu max_in_gap=%lu rewritten=%lu errors=%lu IDR=%lu shift=%u"
+                " not_ready=%lu state=%s\n", g_ka_ms, g_ka_sent, g_ka_gap_max, g_ka.rewritten, g_ka.rewrite_err,
                 g_ka.idr_resets, g_ka.shift, g_ka_skipped,
-                g_ka_ms == 0u ? "wylaczone" : (g_ka.why != NULL && g_ka.why[0] != '\0') ? g_ka.why : "gotowe");
+                g_ka_ms == 0u ? "off" : (g_ka.why != NULL && g_ka.why[0] != '\0') ? g_ka.why : "ready");
     }
-    fprintf(f, "devctl: interfejs=%u (status %d) rozmiar-pakietu=%u (status %d) liczba-blokow=%u (status %d) flush=%d start=%d"
-            " urzadzenie=%s\n",
+    fprintf(f, "devctl: interface=%u (status %d) packet_size=%u (status %d) block_count=%u (status %d) flush=%d start=%d"
+            " device=%s\n",
             (unsigned)g_mw.dev.iface, g_mw.dev.iface_rc, (unsigned)g_mw.dev.packet_size, g_mw.dev.packet_rc,
             (unsigned)g_mw.dev.block_count, g_mw.dev.block_rc, g_mw.dev.flush_rc, g_mw.dev.start_rc, g_mw_cfg.dev);
-    for (k = 0; k < g_ev_nfirst; ++k) fprintf(f, "MOST poczatek %02u: %s\n", k + 1u, g_ev_first[k]);
+    for (k = 0; k < g_ev_nfirst; ++k) fprintf(f, "MOST first %02u: %s\n", k + 1u, g_ev_first[k]);
     {
         unsigned long n = g_ev_nlast < EV_LAST ? g_ev_nlast : EV_LAST, j;
         for (j = g_ev_nlast - n; j < g_ev_nlast; ++j) fprintf(f, "MOST: %s\n", g_ev_last[j % EV_LAST]);
@@ -2155,19 +2156,19 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
     int rc;
     if (g_reclaim_s == 0u || ms->fail_errno == 0) return 0;     /* a write error or a 5 s EAGAIN stall */
     if (up_s >= g_reclaim_s || S.reclaims >= g_reclaim_max) {
-        ev_log("MOST: bez ponownego przejecia (%lus od startu radia, proby %lu/%lu)", up_s, S.reclaims, g_reclaim_max);
+        ev_log("MOST: no reclaim (%lus since radio start, attempts %lu/%lu)", up_s, S.reclaims, g_reclaim_max);
         return 0;
     }
     S.reclaims++;
     S.reclaim_last_s = up_s;
-    ev_log("MOST zabrane (%s) %lus od startu radia: przejmuje ponownie, proba %lu/%lu", why, up_s, S.reclaims,
+    ev_log("MOST stolen (%s) %lus since radio start: reclaiming, attempt %lu/%lu", why, up_s, S.reclaims,
            g_reclaim_max);
     most_stop(&g_mw, 0u);
     rc = dmdt("dc", "72", NULL);
     if (rc == 0) rc = dmdt("sc", "4", "72");
     sleep_ms(500);
     if (rc != 0 || most_reopen(&g_mw) != 0) {
-        ev_log("ponowne przejecie nieudane: dmdt=%d open errno=%d start=%d", rc, g_mw.dev.open_errno, g_mw.dev.start_rc);
+        ev_log("reclaim failed: dmdt=%d open errno=%d start=%d", rc, g_mw.dev.open_errno, g_mw.dev.start_rc);
         S.reclaim_fail++;
         return 0;
     }
@@ -2183,7 +2184,7 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
     ts_mux_discontinuity(&g_mux);
     if (most_start(&g_mw, &g_mux) != 0) {
         most_stop(&g_mw, 0u);
-        ev_log("ponowne przejecie nieudane: watek zapisu errno=%d", errno);
+        ev_log("reclaim failed: writer thread errno=%d", errno);
         S.reclaim_fail++;
         return 0;
     }
@@ -2196,7 +2197,7 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
         g_replay_next = now_us();
         S.gop_replays++;
         S.reclaim_idr++;
-        ev_log("powtorka GOP: %u klatek, %uKB od IDR", g_gop_n, g_gop_len / 1024u);
+        ev_log("gop replay: %u frames, %uKB since IDR", g_gop_n, g_gop_len / 1024u);
         replay_poll(g_replay_next);
     } else if (g_sync_idr_len != 0u && S.sync_state != 1u) {
         /* no record (off, full, or no IDR in it): v15 as before, the last IDR only; the phone's next pictures refer
@@ -2206,9 +2207,9 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
         S.gop_fallback++;
         g_ka.have_ref = 0;                        /* v17: the decoder restarted on an old IDR: no keep-alive until a new one */
     }
-    snprintf(S.most_state, sizeof S.most_state, "przejety ponownie (direct)");
-    ev_log("MOST znowu nasze po %lums (IDR ponownie: %s)", (unsigned long)((now_us() - t) / 1000u),
-           g_replay ? "powtorka GOP" : g_sync_idr_len != 0u && S.sync_state != 1u ? "tak" : "nie");
+    snprintf(S.most_state, sizeof S.most_state, "taken again (direct)");
+    ev_log("MOST ours again after %lums (IDR again: %s)", (unsigned long)((now_us() - t) / 1000u),
+           g_replay ? "gop replay" : g_sync_idr_len != 0u && S.sync_state != 1u ? "yes" : "no");
     return 1;
 }
 
@@ -2288,14 +2289,14 @@ static void handle_au(const uint8_t *p, unsigned n)
         }
         if (out + 4u + len > g_au_limit) {
             S.dropped_big++;
-            if (g_au_limit == RING_DATA_MAX) set_error("klatka > 256 KB"); else set_error("klatka > %u KB", g_au_limit / 1024u);
+            if (g_au_limit == RING_DATA_MAX) set_error("frame > 256 KB"); else set_error("frame > %u KB", g_au_limit / 1024u);
             return;
         }
         if (g_ka_ms != 0u && g_direct && (type == 1u || type == 5u)) {
             /* v17: after keep-alive pictures the phone's frame_num / POC are shifted (the NAL may grow by a byte) */
             unsigned ol = 0;
             (void)h264ka_slice(&g_ka, nal, len, g_au + out + 4u, g_au_limit - out - 4u, &ol);
-            if (ol == 0u) { S.dropped_big++; set_error("klatka po przesunieciu > %u KB", g_au_limit / 1024u); return; }
+            if (ol == 0u) { S.dropped_big++; set_error("frame after shift > %u KB", g_au_limit / 1024u); return; }
             g_au[out++] = (uint8_t)(ol >> 24); g_au[out++] = (uint8_t)(ol >> 16);
             g_au[out++] = (uint8_t)(ol >> 8); g_au[out++] = (uint8_t)ol;
             out += ol;
@@ -2319,8 +2320,8 @@ static void handle_au(const uint8_t *p, unsigned n)
         if (g >= 1000000u) S.gaps_1s++;
         if (g >= 3000000u) S.gaps_3s++;
         if (g >= 1500000u && g_direct) {
-            if (g_ka_ms != 0u) ev_log("przerwa od telefonu %lums (koniec) keepalive=%lu", (unsigned long)(g / 1000u), g_ka_gap);
-            else ev_log("przerwa od telefonu %lums (koniec)", (unsigned long)(g / 1000u));
+            if (g_ka_ms != 0u) ev_log("phone gap %lums (end) keepalive=%lu", (unsigned long)(g / 1000u), g_ka_gap);
+            else ev_log("phone gap %lums (end)", (unsigned long)(g / 1000u));
         }
     }
     g_ka_gap = 0;
@@ -2420,7 +2421,7 @@ static void process_input(int flush)
     }
     if (flush && au_has_vcl) { handle_au(g_in + au_start, g_in_len - au_start); au_start = g_in_len; }
     if (au_start > 0u) { memmove(g_in, g_in + au_start, g_in_len - au_start); g_in_len -= au_start; }
-    if (g_in_len == IN_BUF_MAX) { g_in_len = 0; S.dropped_unparsed++; set_error("bufor wejscia pelny"); }
+    if (g_in_len == IN_BUF_MAX) { g_in_len = 0; S.dropped_unparsed++; set_error("input buffer full"); }
 }
 
 /* ---------------------------------------------------------------- connection */
@@ -2475,8 +2476,8 @@ static void append_session(void)
         fclose(f);
     }
     if (n == 10u) { for (i = 1; i < 10u; ++i) memcpy(keep[i - 1u], keep[i], sizeof keep[0]); n = 9u; }
-    snprintf(keep[n++], sizeof keep[0], "sesja start=%.0fs czas=%.0fs klatki=%lu fps=%.1f IDR=%lu przerwa_max=%lums (>3s=%lu,"
-             " ostatnia klatka %lus przed koncem) ACK=%lu wstrzymane=%lu MOST=%s blad=%s",
+    snprintf(keep[n++], sizeof keep[0], "session start=%.0fs time=%.0fs frames=%lu fps=%.1f IDR=%lu gap_max=%lums (>3s=%lu,"
+             " last frame %lus before the end) ACK=%lu held=%lu MOST=%s error=%s",
              (double)S.t_start_us / 1e6, secs, S.frames, fsecs > 0.5 ? (double)S.frames / fsecs : 0.0, S.idrs,
              (unsigned long)(S.gap_max_us / 1000u), S.gaps_3s,
              S.last_frame_us && t > S.last_frame_us ? (unsigned long)((t - S.last_frame_us) / 1000000u) : 0ul,
@@ -2499,7 +2500,7 @@ int main(int argc, char **argv)
     {   /* v14: an output from the environment (host tests) is checked like the files' */
         const char *o = getenv("PMCP_AA_OUTPUT");
         if (o != NULL && strcmp(o, "direct") != 0 && strcmp(o, "ring") != 0) { unsetenv("PMCP_AA_OUTPUT"); g_output_ignored++; }
-        else if (o != NULL) snprintf(g_output_from, sizeof g_output_from, "srodowisko");
+        else if (o != NULL) snprintf(g_output_from, sizeof g_output_from, "environment");
     }
     load_keys(env_or("PMCP_AA_CONF_EXTRA", "/mnt/persist/pmcp/aa-extra.conf"), EXTRA_KEYS, "aa-extra.conf");   /* v11: GEM switches */
     load_conf(env_or("PMCP_AA_CONF", "/mnt/app/carplaymaps/aa/feeder.conf"));
@@ -2562,7 +2563,7 @@ int main(int argc, char **argv)
         /* v15: reclaim window in seconds of uptime (0 = off; the host tests set a huge one) and attempts */
         g_reclaim_s = env_ul("PMCP_AA_RECLAIM_S", 180ul, 0ul, 4000000000ul);
         g_reclaim_max = env_ul("PMCP_AA_RECLAIM_MAX", 3ul, 0ul, 10ul);
-        /* v12: first sleep after an accepted block; one 12032-byte block is ~7.9 ms of MOST (A147: write sr 7884 us) */
+        /* v12: first sleep after an accepted block; one 12032-byte block is ~7.9 ms of MOST (A147: write avg 7884 us) */
         g_mw_cfg.first_sleep_us = (unsigned)env_ul("PMCP_AA_MOST_SLEEP_US", 6500ul, 0ul, 7500ul);
         /* v12: no v10 pacing here. It only existed to keep the mathsls bridge under its 1024-packet latency-reset;
          * our queue never drops and backpressure is the ACK hold. In the car (A147) it held 286 frames up to 405 ms. */
@@ -2636,7 +2637,7 @@ int main(int argc, char **argv)
     }
     write_status();
     for (i = 0; i < 100 && !g_stop && (fd = connect_stream(url)) < 0; ++i) sleep_ms(50);
-    if (fd < 0) { set_error("brak polaczenia %s", url); most_restore(); write_status(); return 2; }
+    if (fd < 0) { set_error("no connection %s", url); most_restore(); write_status(); return 2; }
     ack_connect();
 
     while (!g_stop) {
@@ -2658,7 +2659,7 @@ int main(int argc, char **argv)
         t = now_us();
         if (r > 0 && (pfd.revents & (POLLIN | POLLHUP | POLLERR))) {
             ssize_t n = recv(fd, g_in + g_in_len, IN_BUF_MAX - g_in_len, 0);
-            if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) { set_error("strumien zamkniety"); break; }
+            if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN)) { set_error("stream closed"); break; }
             if (n > 0) { g_in_len += (unsigned)n; last_rx = t; process_input(0); }
         } else if (r == 0 && g_in_len > 0u && last_rx != 0u && t - last_rx >= (uint64_t)g_idle_ms * 1000u) {
             process_input(1);
@@ -2677,14 +2678,14 @@ int main(int argc, char **argv)
                 g_guard_pid = -1;
                 if (g_direct_on) {
                     /* v11: the guardian is gone, so nobody would give MOST back: stop writing and do it here */
-                    direct_lost("straznik zakonczyl sie");
+                    direct_lost("guardian ended");
                     dmdt_restore();
                     owner_release(dead);                  /* v16: the file named the dead guardian */
                 } else {
                     if (g_ring != NULL) { munmap((void *)g_ring, RING_FILE_SIZE); g_ring = NULL; }
                     if (g_guard_fd >= 0) { close(g_guard_fd); g_guard_fd = -1; }
-                    set_error("bridge zakonczyl sie w trakcie");
-                    snprintf(S.most_state, sizeof S.most_state, "oddane (bridge)");
+                    set_error("bridge ended mid-session");
+                    snprintf(S.most_state, sizeof S.most_state, "given back (bridge)");
                     g_most_failed = 1;
                 }
             }

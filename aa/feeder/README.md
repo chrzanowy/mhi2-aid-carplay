@@ -62,7 +62,7 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   by itself and the next write fails (ENOMEM on MU1367). Direct used to give MOST back for the rest of the session. Now
   a write error or a 5 s refused block in the first `PMCP_AA_RECLAIM_S` of uptime (180, 0 = off) takes MOST back, at
   most `PMCP_AA_RECLAIM_MAX` times (3): dmdt release again, the same open and devctl sequence, the discontinuity flag
-  on the next AU, then SPS/PPS and the last IDR again. The status line `ponowne przejecie MOST:` counts it.
+  on the next AU, then SPS/PPS and the last IDR again. The status line `most reclaim:` counts it.
 - v16 (A203-AA): the user's "AA breaks when I shift into reverse". After tomasz-twardzicki's MU1367 v1.5.3 the
   main thread is raised to `PMCP_AA_PRIO` (14, 0 = off) at start, never lowered: the reverse camera drives the CPU to
   ~100% and the VW navigation threads run at 10, the priority the feeder inherited from gal. The MOST writer thread, the
@@ -100,7 +100,7 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   SPS/PPS, the IDR and the whole chain after it are replayed at most `PMCP_AA_REPLAY_FPS` (default 60) pictures a second
   and only while the queue is below the ACK release mark; new phone frames join the record and follow in order, an IDR
   from the phone restarts it, the replay backlog counts for the ACK hold. The AID ends on exactly the phone's pictures.
-  A full record (or none yet) falls back to the v15 way, counted. Status line `powtorka GOP:`. Host test section 19
+  A full record (or none yet) falls back to the v15 way, counted. Status line `gop replay:`. Host test section 19
   (libx264, IDR every 90 pictures, a slow device, ENOMEM mid-stream; also with keep-alive pictures in the record): the
   video after the reopen starts with SPS/PPS + IDR, decodes on its own without one error and gives exactly the original
   pictures from that IDR; with the record off, 82 of 148 pictures differ from the phone's (v18 fails the section).
@@ -115,6 +115,12 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   during a replay). Host test section 20: PTS step >= 180 ticks and lead 50..132 ms on a slow device, a burst and a 2 s
   stall (controls with the step 0 give one-tick steps); record not taken / freed at the window end / freed after the
   last attempt.
+- 202611282223 (v21, A253-AA): no behaviour change. Every status line, event and error text of the feeder, the keep-alive
+  (`h264_ka.c`), the MOST writer (`aa/most/most_writer.c`, also used by pmcp-most) and the AA route guidance hook
+  (`pmcp_rg.c`, in `libgal_hook.so`) is now English (project rule 2026-11-28: all code in English), e.g. `gop replay:`,
+  `most reclaim: attempts= IDR_again=`, `keepalive: sent= errors=`, `RG AA: messages ... guiding=yes`. The version is a
+  date (YYYYMMDDHHMM): the status header reads `PMCP AA FEEDER 202611282223 (v21) mode=...`; the old number stays in
+  brackets.
 
 Diagnostics in both outputs: the guardian keeps the bridge's first 30 lines (devctl read-backs) besides the last ones;
 `PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,

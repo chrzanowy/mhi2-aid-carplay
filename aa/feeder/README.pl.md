@@ -114,6 +114,10 @@ uruchamia `altscreen-most-bridge` i nie tworzy ringu:
   4096 KB zapełnione po ~105 s bez IDR) i istnieje tylko, dopóki ponowne przejęcie jest możliwe: nie jest brany, gdy
   sesja zaczyna się po `PMCP_AA_RECLAIM_S` od startu radia albo przejęcie jest wyłączone; jest zwalniany po końcu okna
   albo po ostatniej próbie (nigdy w trakcie powtórki). Test hosta sekcja 20.
+- 202611282223 (v21, A253-AA): bez zmian w działaniu. Wszystkie linie statusu, zdarzenia i błędy feedera, keep-alive, zapisu
+  MOST i hooka nawigacji AA (`pmcp_rg.c`) są teraz po angielsku (zasada projektu 2026-11-28), np. `gop replay:`,
+  `most reclaim: attempts= IDR_again=`, `keepalive: sent= errors=`. Wersja to data (RRRRMMDDGGMM): nagłówek statusu
+  `PMCP AA FEEDER 202611282223 (v21) mode=...`.
 
 Diagnostyka w obu wyjściach: strażnik trzyma pierwsze 30 linii bridge'a (odczyty devctl) obok ostatnich;
 `PMCP_AA_CAPTURE_S=N` (domyślnie 0) nagrywa jednostki dostępu z telefonu przez N s do `PMCP_AA_CAPTURE_PATH` (tylko ze

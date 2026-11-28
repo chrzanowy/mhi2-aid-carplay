@@ -316,13 +316,13 @@ int pmcp_rg_map(unsigned nt, unsigned exit_no, unsigned angle, int *t, int *j, i
 static const char *type_name(int t)
 {
     switch (t) {
-    case 1: return "w lewo"; case 2: return "w prawo"; case 3: return "prosto"; case 4: return "zawroc";
-    case 5: return "dalej"; case 6: return "rondo"; case 7: return "zjazd z ronda"; case 12: return "cel";
-    case 13: return "trzymaj lewo"; case 14: return "trzymaj prawo"; case 15: return "prom";
-    case 22: return "zjazd lewo"; case 23: return "zjazd prawo"; case 24: return "cel lewo"; case 25: return "cel prawo";
-    case 47: return "ostro lewo"; case 48: return "ostro prawo"; case 49: return "lekko lewo"; case 50: return "lekko prawo";
-    case 52: return "pas lewo"; case 53: return "pas prawo";
-    default: return t >= 28 && t <= 46 ? "rondo zjazd" : "?";
+    case 1: return "left"; case 2: return "right"; case 3: return "straight"; case 4: return "u-turn";
+    case 5: return "continue"; case 6: return "roundabout"; case 7: return "exit roundabout"; case 12: return "destination";
+    case 13: return "keep left"; case 14: return "keep right"; case 15: return "ferry";
+    case 22: return "exit left"; case 23: return "exit right"; case 24: return "destination left"; case 25: return "destination right";
+    case 47: return "sharp left"; case 48: return "sharp right"; case 49: return "slight left"; case 50: return "slight right";
+    case 52: return "lane left"; case 53: return "lane right";
+    default: return t >= 28 && t <= 46 ? "roundabout exit" : "?";
     }
 }
 
@@ -432,7 +432,7 @@ static void on_state(pb s)
         g_meters = -1;
         {
             unsigned k = g_last_n < RG_LAST ? g_last_n++ : (memmove(g_last, g_last[1], sizeof g_last[0] * (RG_LAST - 1u)), RG_LAST - 1u);
-            snprintf(g_last[k], sizeof g_last[k], "t=%lus AA typ=%u zjazd=%u kat=%u -> nierozpoznany (bez strzalki)",
+            snprintf(g_last[k], sizeof g_last[k], "t=%lus AA type=%u exit=%u angle=%u -> unknown (no arrow)",
                      (unsigned long)((now_ms() - g_t0) / 1000u), nt, ex, an);
         }
         g_guiding = 1;
@@ -455,8 +455,8 @@ static void on_state(pb s)
     g_meters = -1;                                    /* a new step: its distance comes with 0x8007 */
     {
         unsigned k = g_last_n < RG_LAST ? g_last_n++ : (memmove(g_last, g_last[1], sizeof g_last[0] * (RG_LAST - 1u)), RG_LAST - 1u);
-        snprintf(g_last[k], sizeof g_last[k], "t=%lus AA typ=%u zjazd=%u kat=%u -> iAP2 %d %s%s",
-                 (unsigned long)((now_ms() - g_t0) / 1000u), nt, ex, an, t, type_name(t), has_a ? " (kat)" : "");
+        snprintf(g_last[k], sizeof g_last[k], "t=%lus AA type=%u exit=%u angle=%u -> iAP2 %d %s%s",
+                 (unsigned long)((now_ms() - g_t0) / 1000u), nt, ex, an, t, type_name(t), has_a ? " (angle)" : "");
     }
     g_guiding = 1;
     /* LiveModel.apply caches a 0x5202 only while the route state is active, and a state change from inactive clears
@@ -684,7 +684,7 @@ static unsigned long raw_write(const raw_msg *q, unsigned cnt)
         sbuf o;
         o.b = line; o.n = 0; o.cap = sizeof line;
         sb_put(&o, "t=%lu.%lus %04x len=%u%s | ", (unsigned long)((m->t - g_t0) / 1000u),
-               (unsigned long)((m->t - g_t0) % 1000u / 100u), m->id, m->full, m->full > m->len ? " (uciete)" : "");
+               (unsigned long)((m->t - g_t0) % 1000u / 100u), m->id, m->full, m->full > m->len ? " (cut)" : "");
         pb_dump(&o, m->d, m->d + m->len, 0);
         fputs(line, f); fputc('\n', f); lines++;
     }
@@ -697,23 +697,23 @@ static void build_status(char *s, size_t cap)
 {
     int n;
     unsigned i;
-    n = snprintf(s, cap, "RG AA: komunikaty 0x8003=%lu 0x8006=%lu 0x8007=%lu prowadzenie=%s\n"
-                 "manewry rozpoznane=%lu nierozpoznane=%lu", g_n3, g_n6, g_n7, g_guiding ? "tak" : "nie", g_known, g_unknown);
+    n = snprintf(s, cap, "RG AA: messages 0x8003=%lu 0x8006=%lu 0x8007=%lu guiding=%s\n"
+                 "maneuvers: known=%lu unknown=%lu", g_n3, g_n6, g_n7, g_guiding ? "yes" : "no", g_known, g_unknown);
     if (g_unk_n) {
-        n += snprintf(s + n, cap - (size_t)n, " (typy AA:");
+        n += snprintf(s + n, cap - (size_t)n, " (AA types:");
         for (i = 0; i < g_unk_n; ++i) n += snprintf(s + n, cap - (size_t)n, " %u", g_unk[i]);
         n += snprintf(s + n, cap - (size_t)n, ")");
     }
-    n += snprintf(s + n, cap - (size_t)n, "\nzapis: zdarzenia=%lu pliki=%lu bledy=%lu dystans=%ldm\n",
+    n += snprintf(s + n, cap - (size_t)n, "\nwrite: events=%lu files=%lu errors=%lu distance=%ldm\n",
                   g_events, g_writes, g_werr, g_meters);
-    n += snprintf(s + n, cap - (size_t)n, "cisza telefonu: ostatnia nawigacja %lds temu, pauzy=%lu koniec_po_ciszy=%lu%s\n",
-                  g_nav_ms ? (long)((now_ms() - g_nav_ms) / 1000u) : -1L, g_pauses, g_silent_ends, g_paused ? " (pauza)" : "");
+    n += snprintf(s + n, cap - (size_t)n, "phone silence: last navigation %lds ago, pauses=%lu ends_after_silence=%lu%s\n",
+                  g_nav_ms ? (long)((now_ms() - g_nav_ms) / 1000u) : -1L, g_pauses, g_silent_ends, g_paused ? " (paused)" : "");
     if (g_raw_path[0])
-        n += snprintf(s + n, cap - (size_t)n, "surowe: linie=%lu pominiete_bez_zmian=%lu zgubione=%lu plik=%s\n",
+        n += snprintf(s + n, cap - (size_t)n, "raw: lines=%lu skipped_unchanged=%lu dropped=%lu file=%s\n",
                       g_raw_lines, g_raw_same, g_raw_dropped, g_raw_path);
-    n += snprintf(s + n, cap - (size_t)n, "AA 1.1: droga='%.60s' droga_dl=%u pasy=%u zdarzenia_pasow=%lu zle_nazwy=%lu cel=%ldm/%lds\n",
+    n += snprintf(s + n, cap - (size_t)n, "AA 1.1: road='%.60s' road_len=%u lanes=%u lane_events=%lu bad_names=%lu destination=%ldm/%lds\n",
                   g_road, g_road_len, g_lane_n, g_lane_events, g_road_bad, g_dest_m, g_dest_s);
-    for (i = 0; i < g_last_n && n < (int)cap - 100; ++i) n += snprintf(s + n, cap - (size_t)n, "manewr %s\n", g_last[i]);
+    for (i = 0; i < g_last_n && n < (int)cap - 100; ++i) n += snprintf(s + n, cap - (size_t)n, "maneuver %s\n", g_last[i]);
 }
 
 /* Writer thread, WITHOUT g_m: the status text to g_status (tmp + rename). */

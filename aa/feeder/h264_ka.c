@@ -62,7 +62,7 @@ static void skip_scaling(rd_t *r, unsigned size)
 void h264ka_reset(h264ka_t *k)
 {
     memset(k, 0, sizeof *k);
-    k->why = "brak SPS/PPS";
+    k->why = "no SPS/PPS";
 }
 
 void h264ka_sps(h264ka_t *k, const uint8_t *nal, unsigned len)
@@ -124,13 +124,13 @@ void h264ka_pps(h264ka_t *k, const uint8_t *nal, unsigned len)
 
 static const char *unsupported(const h264ka_t *k)
 {
-    if (!k->sps_ok || !k->pps_ok) return "brak SPS/PPS";
-    if (!k->frame_mbs_only) return "pola (interlace)";
+    if (!k->sps_ok || !k->pps_ok) return "no SPS/PPS";
+    if (!k->frame_mbs_only) return "fields (interlace)";
     if (k->cabac) return "CABAC";
-    if (k->poc_type == 1) return "POC typ 1";
-    if (k->max_refs != 1u) return "wiecej niz 1 ramka odniesienia";
-    if (k->weighted_p) return "predykcja wazona";
-    if (k->mbs == 0u || k->mbs > 8160u) return "rozmiar";
+    if (k->poc_type == 1) return "POC type 1";
+    if (k->max_refs != 1u) return "more than 1 reference frame";
+    if (k->weighted_p) return "weighted prediction";
+    if (k->mbs == 0u || k->mbs > 8160u) return "size";
     return NULL;
 }
 
@@ -198,7 +198,7 @@ int h264ka_slice(h264ka_t *k, const uint8_t *nal, unsigned len, uint8_t *out, un
     fn = rdn(&r, k->log2_fn);
     if (type == 5u) (void)rdue(&r);
     if (k->poc_type == 0) { poc_pos = r.pos; poc = rdn(&r, k->log2_poc); }
-    if (r.err || pps_id != k->pps_id) { k->why = "naglowek wycinka"; goto copy_err; }
+    if (r.err || pps_id != k->pps_id) { k->why = "slice header"; goto copy_err; }
 
     if (type == 5u) {                             /* IDR: the decoder starts over, no shift */
         if (first_mb == 0u) { k->shift = 0; k->idr_resets++; k->have_ref = 1; k->last_fn = fn; k->last_poc = poc; }
@@ -211,8 +211,8 @@ int h264ka_slice(h264ka_t *k, const uint8_t *nal, unsigned len, uint8_t *out, un
     npoc = k->poc_type == 0 ? (poc + 2u * k->shift) & ((1u << k->log2_poc) - 1u) : 0u;
     if (first_mb == 0u) {
         k->last_fn = nfn; k->last_poc = npoc;
-        if (ref_idc == 0u) { k->have_ref = 0; k->why = "obraz bez odniesienia"; }
-        else if (st != 0u && st != 2u) { k->have_ref = 0; k->why = "wycinek B/SP/SI"; }
+        if (ref_idc == 0u) { k->have_ref = 0; k->why = "non-reference picture"; }
+        else if (st != 0u && st != 2u) { k->have_ref = 0; k->why = "B/SP/SI slice"; }
     }
     if (k->shift == 0u) {
         if (len > cap) return -1;
@@ -228,7 +228,7 @@ int h264ka_slice(h264ka_t *k, const uint8_t *nal, unsigned len, uint8_t *out, un
 copy_err:
     k->rewrite_err++;
     k->have_ref = 0;
-    if (k->why == NULL || k->why[0] == '\0') k->why = "blad przesuniecia";
+    if (k->why == NULL || k->why[0] == '\0') k->why = "shift error";
     if (len <= cap) { memcpy(out, nal, len); *out_len = len; }
     return -1;
 }
@@ -237,7 +237,7 @@ int h264ka_ready(h264ka_t *k)
 {
     const char *bad = unsupported(k);
     if (bad != NULL) { k->why = bad; return 0; }
-    if (!k->have_ref) { if (k->why == NULL || k->why[0] == '\0') k->why = "czekam na IDR"; return 0; }
+    if (!k->have_ref) { if (k->why == NULL || k->why[0] == '\0') k->why = "waiting for IDR"; return 0; }
     k->why = "";
     return 1;
 }

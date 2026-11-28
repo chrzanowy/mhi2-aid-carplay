@@ -16,7 +16,7 @@ echo "--- status file"; cat "$W/rg.txt"
 echo "--- raw dump"; cat "$W/raw.txt"
 n6=$(grep -c ' 8006 len=' "$W/raw.txt" || true); n3=$(grep -c ' 8003 len=' "$W/raw.txt" || true)
 grep -q '^t=[0-9]*\.[0-9]s 8006 len=[0-9]* | 1:{1:{1:' "$W/raw.txt" && [ "$n6" -ge 1 ] && [ "$n3" -ge 1 ] \
-    && grep -q '^surowe: linie=' "$W/rg.txt" || { echo "FAIL: raw dump (8006=$n6 8003=$n3)"; exit 1; }
+    && grep -q '^raw: lines=' "$W/rg.txt" || { echo "FAIL: raw dump (8006=$n6 8003=$n3)"; exit 1; }
 echo "ok    raw dump: 0x8006=$n6 0x8003=$n3 lines, nested fields decoded"
 javac -nowarn -d "$W/classes" "$BR/LiveModel.java" "$BR/MailboxReader.java" "$H/test/TestAaRg.java" 2>&1 | grep -v "^Note:" || true
 java -cp "$W/classes" com.cpmap.rgi.TestAaRg "$W/rg"

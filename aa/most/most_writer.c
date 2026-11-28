@@ -148,7 +148,7 @@ static int write_block(most_writer_t *w, const uint8_t *b, wait_state_t *ws)
         if (n > 0) {
             char what[64];
             pthread_mutex_lock(&w->lock); w->st.short_writes++; pthread_mutex_unlock(&w->lock);
-            snprintf(what, sizeof what, "krotki zapis %ld/%u", (long)n, TS_BLOCK_BYTES);
+            snprintf(what, sizeof what, "short write %ld/%u", (long)n, TS_BLOCK_BYTES);
             fail(w, 0, what);
             return -1;
         }
@@ -156,7 +156,7 @@ static int write_block(most_writer_t *w, const uint8_t *b, wait_state_t *ws)
         if (n < 0 && (e == EAGAIN || e == EWOULDBLOCK)) {
             int use_poll;
             if (w->stop) return 1;
-            if (most_now_us() - t0 >= (uint64_t)w->cfg.stall_ms * 1000u) { fail(w, EAGAIN, "zapis stoi (EAGAIN)"); return -1; }
+            if (most_now_us() - t0 >= (uint64_t)w->cfg.stall_ms * 1000u) { fail(w, EAGAIN, "write stalled (EAGAIN)"); return -1; }
             pthread_mutex_lock(&w->lock);
             w->st.eagain++;
             if (ws->ready_pending) {              /* poll said ready, the write still did not fit */
@@ -201,7 +201,7 @@ static int write_block(most_writer_t *w, const uint8_t *b, wait_state_t *ws)
         }
         {
             char what[64];
-            snprintf(what, sizeof what, "blad zapisu errno=%d", n < 0 ? e : 0);
+            snprintf(what, sizeof what, "write error errno=%d", n < 0 ? e : 0);
             fail(w, n < 0 ? e : 0, what);
         }
         return -1;

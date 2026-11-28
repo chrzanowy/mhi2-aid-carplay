@@ -145,7 +145,7 @@ int main(void)
         sleep_ms(1100);
         st[0] = 0;
         if (sp && (f = fopen(sp, "r")) != NULL) { k = fread(st, 1, sizeof st - 1, f); st[k] = 0; fclose(f); }
-        if (strstr(st, "droga_dl=199 pasy=16 ") == NULL) { printf("FAILED long road / 20 lanes: status=%s\n", st); fails++; }
+        if (strstr(st, "road_len=199 lanes=16 ") == NULL) { printf("FAILED long road / 20 lanes: status=%s\n", st); fails++; }
         else printf("ok     road 250 B -> 199 B at a UTF-8 boundary, 20 lanes -> 16\n");
         status(2); snap(dir);                                                                      /* 23 ended */
     }

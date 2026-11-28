@@ -77,6 +77,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   "CP save log" includes the bridge and supervisor logs on every card. Confirmed in the car on 2026-11-22 with an
   experimental card (cable and wireless, the VW map back after the phone left); a cold start and the cable unplug test
   without the WL receiver are still open.
+- **Android Auto texts in English, version as a date (A253-AA):** the AA feeder's status file, its events and
+  errors, and the AA route guidance status (`pmcp-aa-rg.txt`) are now in English; the feeder status header shows the
+  version as a date, `PMCP AA FEEDER 202611282223 (v21)`. Nothing else changes. New AA set: one trial start, then
+  "5. Confirm". Feeder `cd510e8d…` (was `9f6ea69e…`), gal hook `ec819273…` (was `c92a4c3e…`).
 - **Android Auto feeder v20 (no broken picture after a timing correction; replay memory only while needed):** when the
   feeder pulled the picture timing back, the next pictures could get almost the same time stamp, and the AID throws such
   pictures away: a damaged map until the phone's next full picture. Pictures are now always at least 2 ms apart. The

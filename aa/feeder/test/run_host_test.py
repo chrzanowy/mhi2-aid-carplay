@@ -126,14 +126,14 @@ check(subprocess.run(['pgrep', '-f', P('bridge.jsonl')], capture_output=True).st
 d, P, exp, acks, rc = run('C', 'analyze')
 st = open(P('status.txt')).read(); print(st)
 check(dmdt_lines(P) == [] and not os.path.exists(P('ring.bin')), 'C: no dmdt, no ring')
-check('profil=66' in st and '800x480' in st and 'CAVLC' in st and 'klatki=60 IDR=2' in st, 'C: summary parsed')
+check('profile=66' in st and '800x480' in st and 'CAVLC' in st and 'frames=60 IDR=2' in st, 'C: summary parsed')
 check(acks == 60, 'C: ACK per frame (%d)' % acks)
 
 # D: pacing - 200 KB/s with a 60 KB IDR every 5 frames must delay ACKs
 d, P, exp, acks, rc = run('D', 'most', n_frames=40, rate=200, idr_every=5)
 st = open(P('status.txt')).read()
 dl = [l for l in st.split('\n') if l.startswith('ack=')]
-check(dl and 'opoznione=0 ' not in dl[0], 'D: ACKs delayed under load: %s' % dl)
+check(dl and 'delayed=0 ' not in dl[0], 'D: ACKs delayed under load: %s' % dl)
 check(dl and int(dl[0].split('max=')[1].rstrip('ms')) < 10000, 'D: max ACK delay is a real time')
 check(wait_for(lambda: len(dmdt_lines(P)) >= 4), 'D: restored')
 
@@ -145,13 +145,13 @@ check(len([x for x in bridge_log(P) if x.get('type') == 2]) == 20, 'E: 20 frames
 # F: fresh IDR requests (v2). 'K' once 300 ms after the takeover, then for each bridge request, at most one per 1000 ms
 d, P, exp, acks, rc = run('F', 'most', n_frames=150, idr_every=50, kf_at=[60, 63, 120],
                           conf='PMCP_AA_MODE=most\nPMCP_AA_KF_TAKE_MS=300\nPMCP_AA_KF_MIN_MS=1000\nPMCP_AA_KF_BRIDGE=1\n')
-st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR prosby')]
+st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR requests')]
 print(kl)
 check(acks == 150, 'F: K bytes are not counted as ACKs, one ACK per frame (%d)' % acks)
 check(KS['F'] == 3, "F: 3 x 'K' on the ACK pipe: takeover + seq 60 + seq 120 (%d)" % KS['F'])
-check(kl and kl[0].startswith('IDR prosby (focus):') and 'bridge=3 start=1 wyslane=3 pominiete=1 bledy=0' in kl[0], 'F: status counts %s' % kl)
+check(kl and kl[0].startswith('IDR requests (focus):') and 'bridge=3 start=1 sent=3 skipped=1 errors=0' in kl[0], 'F: status counts %s' % kl)
 check(not os.path.exists(P('kf.request')), 'F: request file removed')
-check(kl and ' IDR po ' in kl[0] and 'bez IDR=0' in kl[0], 'F: IDR after request measured')
+check(kl and ' IDR after ' in kl[0] and 'no_IDR=0' in kl[0], 'F: IDR after request measured')
 check(KS['A'] == 0, "A: v3 default: no 'K' after the takeover (%d)" % KS['A'])
 check(AT_CONNECT['A'] == ['dc 72', 'sc 4 72'], 'A: v3: MOST taken before the stream connected %r' % AT_CONNECT['A'])
 check(FIRST_ACK_S.get('A', 9) < 0.3, 'A: first ACK %.3f s after the first frame (no takeover stall)' % FIRST_ACK_S.get('A', 9))
@@ -169,7 +169,7 @@ check(KS['H'] == 0, "H: no 'K' without a request (%d)" % KS['H'])
 # v4 checks on the default session (A was run with the default settle of 1 s)
 check(not os.path.exists(P_A('pmcp-aa-guard.pid')), 'A: v4 guardian marker removed after the restore')
 sess = open(P_A('pmcp-aa-sessions.txt')).read() if os.path.exists(P_A('pmcp-aa-sessions.txt')) else ''
-check('sesja start=' in sess and 'klatki=60' in sess, 'A: v4 session line %r' % sess.strip())
+check('session start=' in sess and 'frames=60' in sess, 'A: v4 session line %r' % sess.strip())
 
 # I: the previous session's guardian is still alive for ~1.5 s: v4 waits, then takes MOST
 holder = []
@@ -181,16 +181,16 @@ def guard_alive(sec):
         open(P('pmcp-aa-guard.pid'), 'w').write('%d\n' % pid)
     return pre
 d, P, exp, acks, rc = run('I', 'most', n_frames=30, pre=guard_alive(1.5))
-st = open(P('status.txt')).read(); wl = [l for l in st.split('\n') if l.startswith('czekanie')]
+st = open(P('status.txt')).read(); wl = [l for l in st.split('\n') if l.startswith('wait before MOST takeover:')]
 wms = lambda l: int(l.split(': ')[1].split('ms')[0])
 check(AT_CONNECT['I'] == ['dc 72', 'sc 4 72'], 'I: took MOST after the previous guardian left %r' % AT_CONNECT['I'])
-check(wl and 1300 <= wms(wl[0]) <= 3000 and '(poprzednia sesja AA)' in wl[0], 'I: waited %s' % wl)
+check(wl and 1300 <= wms(wl[0]) <= 3000 and '(previous AA session)' in wl[0], 'I: waited %s' % wl)
 
 # J: the previous guardian stays longer than PMCP_AA_WAIT_MS: no takeover, analysis only, reason shown
 d, P, exp, acks, rc = run('J', 'most', n_frames=20, pre=guard_alive(10),
                           conf='PMCP_AA_MODE=most\nPMCP_AA_WAIT_MS=800\n')
 st = open(P('status.txt')).read()
-check('MOST zajety (poprzednia sesja AA)' in st and dmdt_lines(P) == [], 'J: busy, reason shown, no dmdt')
+check('MOST busy (previous AA session)' in st and dmdt_lines(P) == [], 'J: busy, reason shown, no dmdt')
 check(acks == 20, 'J: still ACKs every frame (%d)' % acks)
 for pid in holder:
     try: os.kill(pid, signal.SIGKILL)
@@ -198,20 +198,20 @@ for pid in holder:
 
 # K: bridge output counted through the guardian's pipe
 d, P, exp, acks, rc = run('K', 'most', n_frames=40, env_add={'FAKE_BRIDGE_PRINT': '1'})
-check(wait_for(lambda: os.path.exists(P('pmcp-aa-bridge.txt')) and 'reset_opoznienia=1' in open(P('pmcp-aa-bridge.txt')).read()),
+check(wait_for(lambda: os.path.exists(P('pmcp-aa-bridge.txt')) and 'latency_resets=1' in open(P('pmcp-aa-bridge.txt')).read()),
       'K: bridge latency reset counted')
 bt = open(P('pmcp-aa-bridge.txt')).read() if os.path.exists(P('pmcp-aa-bridge.txt')) else ''
-check('bridge metryki: bridge: metrics input_bps=123' in bt, 'K: last metrics line kept')
+check('bridge metrics: bridge: metrics input_bps=123' in bt, 'K: last metrics line kept')
 st = open(P('status.txt')).read()
-check('bridge: reset_opoznienia=1' in st, 'K: bridge summary in the status')
+check('bridge: latency_resets=1' in st, 'K: bridge summary in the status')
 
 # M: v5 config method (soft mode): 'C' instead of 'K', once after the takeover and on a bridge request
 d, P, exp, acks, rc = run('M', 'most', n_frames=150, kf_at=[130],
                           conf='PMCP_AA_MODE=most\nPMCP_AA_KF_METHOD=config\nPMCP_AA_KF_TAKE_MS=300\nPMCP_AA_KF_BRIDGE=1\n')
-st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR prosby')]
+st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR requests')]
 check(CS['M'] == 2 and KS['M'] == 0, "M: config method: 2 x 'C', no 'K' (C=%d K=%d)" % (CS['M'], KS['M']))
 check(acks == 150, 'M: C bytes are not ACKs (%d)' % acks)
-check(kl and kl[0].startswith('IDR prosby (config):'), 'M: status names the method %s' % kl)
+check(kl and kl[0].startswith('IDR requests (config):'), 'M: status names the method %s' % kl)
 
 # P: v7: CarPlay's bridge still there for ~1.5 s (carplay-bridge.ready; no /proc here, so the marker alone counts):
 # wait for it, then take MOST
@@ -224,13 +224,13 @@ def cp_alive(sec):
     return pre
 CPENV = {'PMCP_AA_CP_READY': '@DIR@/cp.ready'}
 d, P, exp, acks, rc = run('P', 'most', n_frames=30, pre=cp_alive(1.5), env_add=CPENV)
-st = open(P('status.txt')).read(); wl = [l for l in st.split('\n') if l.startswith('czekanie')]
+st = open(P('status.txt')).read(); wl = [l for l in st.split('\n') if l.startswith('wait before MOST takeover:')]
 check(AT_CONNECT['P'] == ['dc 72', 'sc 4 72'], 'P: took MOST after CarPlay left %r' % AT_CONNECT['P'])
-check(wl and 1300 <= wms(wl[0]) <= 3000 and '(bridge CarPlay)' in wl[0], 'P: waited for CarPlay %s' % wl)
+check(wl and 1300 <= wms(wl[0]) <= 3000 and '(CarPlay bridge)' in wl[0], 'P: waited for CarPlay %s' % wl)
 # Q: CarPlay stays longer than PMCP_AA_CP_WAIT_MS: no takeover, reason shown
 d, P, exp, acks, rc = run('Q', 'most', n_frames=20, pre=cp_alive(10), env_add=CPENV, conf='PMCP_AA_MODE=most\nPMCP_AA_CP_WAIT_MS=800\n')
 st = open(P('status.txt')).read()
-check('MOST zajety (bridge CarPlay)' in st and dmdt_lines(P) == [], 'Q: CarPlay busy after the wait, no dmdt')
+check('MOST busy (CarPlay bridge)' in st and dmdt_lines(P) == [], 'Q: CarPlay busy after the wait, no dmdt')
 check(acks == 20, 'Q: still ACKs every frame (%d)' % acks)
 # R: AA 3 settings: 5 s before the stream connects, no 'C' probe any more (A-AA26: the phone dropped the connection)
 for cf in ('feeder-gamma.conf',):   # the only AA mode on this branch
@@ -249,23 +249,23 @@ for pid in holder:
 sync_conf = 'PMCP_AA_MODE=most\nPMCP_AA_SYNC_HOLD_MS=2500\nPMCP_AA_SYNC_REPEAT_MS=500\n'   # v6 mechanism, off in the AA 3 settings since v7
 d, P, exp, acks, rc = run('N', 'most', n_frames=60, idr_every=100,
                           conf=sync_conf.replace('=2500', '=600').replace('=500', '=200'))
-st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('sync startu')]
-print(sl, [l for l in st.split('\n') if l.startswith('pierwsze IDR')])
-rep = int(sl[0].split('powtorki IDR=')[1].split()[0]) if sl else -1
-check(sl and 'zrobiony' in sl[0] and rep in (2, 3) and 'przepelnienie=0' in sl[0], 'N: sync done, %d repeats %s' % (rep, sl))
+st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('start sync')]
+print(sl, [l for l in st.split('\n') if l.startswith('first IDRs')])
+rep = int(sl[0].split('IDR_repeats=')[1].split()[0]) if sl else -1
+check(sl and 'done' in sl[0] and rep in (2, 3) and 'overflow=0' in sl[0], 'N: sync done, %d repeats %s' % (rep, sl))
 ok, nf = frames_ok(bridge_log(P), [exp[0]] * (1 + rep) + exp[1:])
 check(ok and nf == 60 + rep, 'N: ring = IDR x %d, then every frame in order (%d)' % (1 + rep, nf))
 check(acks == 60, 'N: one ACK per frame (%d)' % acks)
 check(0.55 <= FIRST_ACK_S.get('N', 0) < 1.5, 'N: first ACK after the hold (%.3f s)' % FIRST_ACK_S.get('N', 0))
-check(any(l.startswith('pierwsze IDR (ms po przejeciu/KB): ') for l in st.split('\n')), 'N: first IDRs listed')
+check(any(l.startswith('first IDRs (ms after takeover/KB): ') for l in st.split('\n')), 'N: first IDRs listed')
 check(wait_for(lambda: len(dmdt_lines(P)) >= 4), 'N: restored')
 
 # O: more frames during the hold than the pool keeps (32): the hold ends early, nothing lost or reordered
 d, P, exp, acks, rc = run('O', 'most', n_frames=80, idr_every=100,
                           conf='PMCP_AA_MODE=most\nPMCP_AA_SYNC_HOLD_MS=3000\nPMCP_AA_SYNC_REPEAT_MS=500\n')
-st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('sync startu')]
-rep = int(sl[0].split('powtorki IDR=')[1].split()[0]) if sl else -1
-check(sl and 'przepelnienie=1' in sl[0] and 'wstrzymane klatki=32' in sl[0], 'O: pool full ends the hold %s' % sl)
+st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('start sync')]
+rep = int(sl[0].split('IDR_repeats=')[1].split()[0]) if sl else -1
+check(sl and 'overflow=1' in sl[0] and 'held_frames=32' in sl[0], 'O: pool full ends the hold %s' % sl)
 ok, nf = frames_ok(bridge_log(P), [exp[0]] * (1 + rep) + exp[1:])
 check(ok and nf == 80 + rep, 'O: every frame in order (%d)' % nf)
 check(acks == 80, 'O: one ACK per frame (%d)' % acks)
@@ -281,7 +281,7 @@ def cp_ring(P):
     m.flush(); m.close(); os.close(fd); INO['S'] = os.stat(P('ring.bin')).st_ino
 d, P, exp, acks, rc = run('S', 'most', n_frames=40, pre=cp_ring)
 st = open(P('status.txt')).read()
-check('plik ringu: uzyty ponownie' in st, 'S: status says the ring was reused')
+check('ring file: reused' in st, 'S: status says the ring was reused')
 check(os.stat(P('ring.bin')).st_ino == INO['S'], 'S: same file (not unlinked)')
 log = bridge_log(P)
 check(not any('overrun' in e for e in log), 'S: no overrun / replay of the stale slots')
@@ -292,7 +292,7 @@ def odd_ring(P):
     with open(P('ring.bin'), 'wb') as f: f.write(b'x' * 4096)
 d, P, exp, acks, rc = run('T', 'most', n_frames=20, pre=odd_ring)
 st = open(P('status.txt')).read()
-check('plik ringu: inny rozmiar/magic: usuniety' in st and os.path.getsize(P('ring.bin')) == 0x1000710, 'T: odd ring unlinked, new one made')
+check('ring file: other size/magic: removed' in st and os.path.getsize(P('ring.bin')) == 0x1000710, 'T: odd ring unlinked, new one made')
 ok, nf = frames_ok(bridge_log(P), exp)
 check(ok and nf == 20, 'T: every frame (%d)' % nf)
 
@@ -300,13 +300,13 @@ check(ok and nf == 20, 'T: every frame (%d)' % nf)
 # their ACKs wait too; the ring timestamps show the gap after each IDR
 d, P, exp, acks, rc = run('U', 'most', n_frames=40, idr_every=10,
                           conf='PMCP_AA_MODE=most\nPMCP_AA_PACE_KBPS=400\nPMCP_AA_PACE_BURST_KB=16\n', ack_idle=2.5)
-st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('dawkowanie:')]
+st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('pacing:')]
 print(pl)
 e = bridge_log(P); ok, nf = frames_ok(e, exp)
 check(ok and nf == 40, 'U: every frame in order with pacing (%d)' % nf)
 check(acks == 40, 'U: one ACK per frame (%d)' % acks)
-dl = int(pl[0].split('opoznione=')[1].split()[0]) if pl else 0
-check(pl and pl[0].startswith('dawkowanie: 400 kbit/s zapas 16 KB') and dl > 0 and 'przepelnienie=0' in pl[0], 'U: status %s' % pl)
+dl = int(pl[0].split('delayed=')[1].split()[0]) if pl else 0
+check(pl and pl[0].startswith('pacing: 400 kbit/s burst 16 KB') and dl > 0 and 'overflow=0' in pl[0], 'U: status %s' % pl)
 fr = [x for x in e if x.get('type') == 2]
 gap = (fr[1]['ts'] - fr[0]['ts']) / 2.0 ** 32 if len(fr) > 1 else 0
 check(0.6 <= gap < 2.0, 'U: the frame after a 60 KB IDR waits for the budget (%.2f s)' % gap)
@@ -315,30 +315,30 @@ check(wait_for(lambda: len(dmdt_lines(P)) >= 4), 'U: restored')
 # V (v10): pacing queue 3/4 full (192 of 256) -> drained over the byte budget, never all at once; nothing lost
 d, P, exp, acks, rc = run('V', 'most', n_frames=260, idr_every=1000,
                           conf='PMCP_AA_MODE=most\nPMCP_AA_PACE_KBPS=100\nPMCP_AA_PACE_BURST_KB=8\n', ack_idle=3.5)
-st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('dawkowanie:')]
+st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('pacing:')]
 ok, nf = frames_ok(bridge_log(P), exp)
 check(ok and nf == 260, 'V: every frame in order (%d)' % nf)
 check(acks == 260, 'V: one ACK per frame (%d)' % acks)
-qm = int(pl[0].split('kolejka max=')[1].split('/')[0]) if pl else 0
-check(pl and 'przepelnienie=0' in pl[0] and 'oproznianie=0 ' not in pl[0] and 190 <= qm <= 194, 'V: drained at 3/4, no overflow %s' % pl)
+qm = int(pl[0].split('queue_max=')[1].split('/')[0]) if pl else 0
+check(pl and 'overflow=0' in pl[0] and 'drained=0 ' not in pl[0] and 190 <= qm <= 194, 'V: drained at 3/4, no overflow %s' % pl)
 
 # V2 (v10): a 100 ms gap cannot keep up with 30 fps: the queue fills (256), only the oldest frames go for room
 d, P, exp, acks, rc = run('V2', 'most', n_frames=520, idr_every=1000,
                           conf='PMCP_AA_MODE=most\nPMCP_AA_PACE_GAP_MS=100\n', ack_idle=3.5)
-st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('dawkowanie:')]
+st = open(P('status.txt')).read(); pl = [l for l in st.split('\n') if l.startswith('pacing:')]
 ok, nf = frames_ok(bridge_log(P), exp)
 check(ok and nf == 520, 'V2: every frame in order (%d)' % nf)
 check(acks == 520, 'V2: one ACK per frame (%d)' % acks)
-check(pl and 'przepelnienie=0' not in pl[0] and 'kolejka max=256/256' in pl[0] and 'odstep 100ms' in pl[0], 'V2: full queue, room made %s' % pl)
+check(pl and 'overflow=0' not in pl[0] and 'queue_max=256/256' in pl[0] and 'gap 100ms' in pl[0], 'V2: full queue, room made %s' % pl)
 
 # T (v10): start hold + 25 ms gap: the frames held during the hold go into the ring spaced, not as one burst
 d, P, exp, acks, rc = run('T', 'most', n_frames=60, idr_every=100,
                           conf='PMCP_AA_MODE=most\nPMCP_AA_SYNC_HOLD_MS=600\nPMCP_AA_SYNC_REPEAT_MS=200\nPMCP_AA_PACE_GAP_MS=25\n')
-st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('sync startu')]
-rep = int(sl[0].split('powtorki IDR=')[1].split()[0]) if sl else -1
-held = int(sl[0].split('wstrzymane klatki=')[1].split()[0]) if sl else 0
+st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('start sync')]
+rep = int(sl[0].split('IDR_repeats=')[1].split()[0]) if sl else -1
+held = int(sl[0].split('held_frames=')[1].split()[0]) if sl else 0
 e = bridge_log(P); ok, nf = frames_ok(e, [exp[0]] * (1 + rep) + exp[1:])
-check(sl and 'zrobiony' in sl[0] and held >= 10 and ok and nf == 60 + rep, 'T: sync, %d held, every frame in order (%d)' % (held, nf))
+check(sl and 'done' in sl[0] and held >= 10 and ok and nf == 60 + rep, 'T: sync, %d held, every frame in order (%d)' % (held, nf))
 fr = [x for x in e if x.get('type') == 2][1 + rep:]
 gaps = [(b['ts'] - a['ts']) / 2.0 ** 32 for a, b in zip(fr, fr[1:])]
 check(gaps and min(gaps) >= 0.022, 'T: frames after the hold at least ~25 ms apart (min %.3f s)' % (min(gaps) if gaps else 0))
@@ -346,9 +346,9 @@ check(acks == 60, 'T: one ACK per frame (%d)' % acks)
 
 # X (v10): default: the bridge's IDR request file is removed and counted, nothing goes to the hook
 d, P, exp, acks, rc = run('X', 'most', n_frames=90, kf_at=[30, 60], conf='PMCP_AA_MODE=most\nPMCP_AA_KF_MIN_MS=1000\n')
-st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR prosby')]
+st = open(P('status.txt')).read(); kl = [l for l in st.split('\n') if l.startswith('IDR requests')]
 check(KS['X'] == 0 and CS['X'] == 0, "X: no 'K'/'C' for bridge requests (K=%d C=%d)" % (KS['X'], CS['X']))
-check(kl and 'bridge=2 ' in kl[0] and 'wyslane=0 ' in kl[0] and 'zignorowane=2 (prosby bridge nie ida do telefonu)' in kl[0], 'X: counted only %s' % kl)
+check(kl and 'bridge=2 ' in kl[0] and 'sent=0 ' in kl[0] and 'ignored=2 (bridge requests do not go to the phone)' in kl[0], 'X: counted only %s' % kl)
 check(not os.path.exists(P('kf.request')), 'X: request file removed')
 check(acks == 90, 'X: one ACK per frame (%d)' % acks)
 
@@ -359,22 +359,22 @@ assert 'PMCP_AA_OUTPUT=direct\n' in s3
 d, P, exp, acks, rc = run('W', 'most', n_frames=60, idr_every=100,
                           conf=s3.replace('SETTLE_MS=5000', 'SETTLE_MS=200').replace('HOLD_MS=3000', 'HOLD_MS=600').replace('REPEAT_MS=500', 'REPEAT_MS=200')
                           .replace('PMCP_AA_OUTPUT=direct\n', 'PMCP_AA_OUTPUT=ring\n'))
-st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('sync startu')]
-rep = int(sl[0].split('powtorki IDR=')[1].split()[0]) if sl else -1
+st = open(P('status.txt')).read(); sl = [l for l in st.split('\n') if l.startswith('start sync')]
+rep = int(sl[0].split('IDR_repeats=')[1].split()[0]) if sl else -1
 ok, nf = frames_ok(bridge_log(P), [exp[0]] * (1 + rep) + exp[1:])
-check(sl and 'zrobiony' in sl[0] and ok and nf == 60 + rep, 'W: sync + pacing, every frame in order (%d, %s)' % (nf, sl))
+check(sl and 'done' in sl[0] and ok and nf == 60 + rep, 'W: sync + pacing, every frame in order (%d, %s)' % (nf, sl))
 check(acks == 60, 'W: one ACK per frame (%d)' % acks)
-check(any(l.startswith('dawkowanie: 6000 kbit/s zapas 64 KB odstep 20ms') for l in st.split('\n')), 'W: pacing + gap on in the gamma settings')
+check(any(l.startswith('pacing: 6000 kbit/s burst 64 KB gap 20ms') for l in st.split('\n')), 'W: pacing + gap on in the gamma settings')
 
 # diagnostics (v9) in A: windows, gaps, large frames (two 60 KB IDRs), pacing off
 st = open(P_A('status.txt')).read().split('\n')
-check(any(l.startswith('klatki co 10s (od 0s, najstarsze->teraz): ') for l in st), 'A: frames per 10 s')
-check(any(l.startswith('przerwy: ostatnia klatka ') for l in st), 'A: gaps line')
-check(any(l.startswith('duze klatki >=32KB: 2 ostatnie') for l in st), 'A: large frames %s' % [l for l in st if l.startswith('duze')])
-check('dawkowanie: wylaczone' in st, 'A: pacing off by default')
+check(any(l.startswith('frames per 10s (from 0s, oldest->now): ') for l in st), 'A: frames per 10 s')
+check(any(l.startswith('gaps: last frame ') for l in st), 'A: gaps line')
+check(any(l.startswith('large frames >=32KB: 2 last') for l in st), 'A: large frames %s' % [l for l in st if l.startswith('large frames')])
+check('pacing: off' in st, 'A: pacing off by default')
 
 # A without sync settings: no hold (v5 behaviour), no sync line
-check('sync startu' not in open(P_A('status.txt')).read(), 'A: no start sync by default')
+check('start sync' not in open(P_A('status.txt')).read(), 'A: no start sync by default')
 
 print('FAILED CHECKS: %d' % len(fails))
 sys.exit(1 if fails else 0)
