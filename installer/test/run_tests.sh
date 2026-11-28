@@ -1715,22 +1715,22 @@ PEOF
         rm -f "$MSD"
 
         echo "  - CarPlay log with the bridge files"
-        new_start; mkdir -p "$W/unit/ramdisk/pmcp-most" "$MSD"
-        echo "bridge: older half" > "$W/unit/ramdisk/pmcp-most/bridge.log.1"; echo "bridge: newer half" > "$W/unit/ramdisk/pmcp-most/bridge.log"
-        echo "boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 discarded=2050 limit=2048 resets=1" > "$W/unit/ramdisk/pmcp-most/events.log"
-        echo "boot_ms=12001 up_ms=9002 pid=455 start stage=2" > "$W/unit/ramdisk/pmcp-most/events.log.1"
-        echo "up_ms=1 supervisor-started pid=7" > "$W/unit/ramdisk/pmcp-most/sup.log"
+        new_start; PL="$W/unit/mnt/ota/pmcp/logs"; mkdir -p "$PL" "$MSD"   # A251: logs on /mnt/ota
+        echo "bridge: older half" > "$PL/bridge.log.1"; echo "bridge: newer half" > "$PL/bridge.log"
+        echo "boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 discarded=2050 limit=2048 resets=1" > "$PL/events.log"
+        echo "boot_ms=12001 up_ms=9002 pid=455 start stage=2" > "$PL/events.log.1"
+        echo "up_ms=1 supervisor-started pid=7" > "$PL/sup.log"
         echo "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" > "$MSD/owner"
         echo "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" > "$MSD/wired.session"
         echo "v=1 ready=1 pid=456 owner_gen=3 ring_gen=2 seq=10 frames=10 drops=0 overruns=0 latency_resets=0 age_ms=5 queue_pkts=0 queue_hi=9 reclaims=0 most_errno=0 up_ms=1000" > "$MSD/consumer"
         run cp-log-save; rc_is 0; expect_out "PMCP_CP_LOG_SAVED file=logs/cp-log-1.txt" "cp log saved"
         L56="$U/carplaymaps/logs/cp-log-1.txt"
         grep -qx -- "--- MOST bridge: pmcp-most (wanted: pmcp-most, chosen by the user); supervisor: pmcp" "$L56" && ok "cp log: active bridge, choice, supervisor" || bad "cp log: bridge line"
-        [ "$(sed -n '/^--- pmcp-most\/bridge.log.1 /,/^--- pmcp-most\/bridge.log /p' "$L56" | sed -n 2p)" = "bridge: older half" ] \
-            && [ "$(sed -n '/^--- pmcp-most\/bridge.log (/,/^--- pmcp-most\/sup.log /p' "$L56" | sed -n 2p)" = "bridge: newer half" ] \
+        [ "$(sed -n '/^--- logs\/bridge.log.1 /,/^--- logs\/bridge.log /p' "$L56" | sed -n 2p)" = "bridge: older half" ] \
+            && [ "$(sed -n '/^--- logs\/bridge.log (/,/^--- logs\/sup.log /p' "$L56" | sed -n 2p)" = "bridge: newer half" ] \
             && ok "cp log: bridge.log.1 then bridge.log" || bad "cp log: bridge logs"
-        [ "$(sed -n '/^--- pmcp-most\/events.log /,/^--- pmcp-most\/bridge.log.1 /p' "$L56" | sed -n 2p)" = "boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 discarded=2050 limit=2048 resets=1" ] \
-            && [ "$(sed -n '/^--- pmcp-most\/events.log.1 /,/^--- pmcp-most\/events.log /p' "$L56" | sed -n 2p)" = "boot_ms=12001 up_ms=9002 pid=455 start stage=2" ] \
+        [ "$(sed -n '/^--- logs\/events.log /,/^--- logs\/bridge.log.1 /p' "$L56" | sed -n 2p)" = "boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 discarded=2050 limit=2048 resets=1" ] \
+            && [ "$(sed -n '/^--- logs\/events.log.1 /,/^--- logs\/events.log /p' "$L56" | sed -n 2p)" = "boot_ms=12001 up_ms=9002 pid=455 start stage=2" ] \
             && ok "cp log: events.log.1 then events.log (rotated bridge events) before the bridge logs" || bad "cp log: events.log"
         grep -qx "up_ms=1 supervisor-started pid=7" "$L56" && ok "cp log: supervisor log" || bad "cp log: sup.log"
         grep -qx "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" "$L56" && grep -qx "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" "$L56" \
@@ -1746,7 +1746,10 @@ PEOF
         expect_out "^  up_ms=1 supervisor-started pid=7$" "bridge-status: supervisor log tail"
         [ "$(tail -1 "$W/out")" = "  bridge: newer half" ] && ok "bridge-status: ends with the newest bridge.log line" || bad "bridge-status log tail: $(tail -1 "$W/out")"
         [ "$before" = "$(snapshot "$W/unit")" ] && ok "bridge-status is read-only" || bad "bridge-status changed files"
+        echo "up_ms=30000 summary mem_free_kb=1" > "$PL/diag.log"
         run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && [ "$(cat "$MK")" = pmcp-most ] && ok "9 deletes the CarPlay log, keeps the bridge choice (a marker)" || bad "log-clear"
+        [ -d "$PL" ] && [ -z "$(ls -A "$PL")" ] && ok "9 empties /mnt/ota/pmcp/logs (A251), the directory stays" || bad "log-clear left logs: $(ls -A "$PL")"
+        rm -rf "$W/unit/mnt/ota"
 
         echo "  - back to mathsls (kept by 2 and 10), an earlier card's install, interrupted switch, foreign file, restore"
         run bridge mathsls; rc_is 0; expect_out "PMCP_BRIDGE_OK bridge=mathsls (${BR_M:0:8}) supervisor=mathsls" "switch back to mathsls"

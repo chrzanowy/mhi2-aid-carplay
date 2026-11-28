@@ -161,6 +161,12 @@ RGDIR="$ROOT/rg"
 GAL="$APP/eso/bin/apps/gal"
 AADIR="$ROOT/aa"
 RAMDISK="$MMX/ramdisk"
+# A251 (user 2026-11-28): every CarPlay log lives in one directory on the eMMC partition the factory uses for its own
+# logs (/mnt/ota, mounted read-write by the factory startup.sh), at most 512 KB, nothing in /ramdisk. The installer makes
+# OTA_P at install (only when /mnt/ota exists) and removes it at restore; the bridge, the supervisor and the wrapper make
+# logs/ in it themselves and stop writing below 1 MB free.
+OTA_P="$MMX/mnt/ota/pmcp"
+PLOGS="$OTA_P/logs"
 GAWK="$APP/armle/usr/bin/gawk"
 if [ -z "$MMX" ]; then SHA1=/net/rcc/usr/bin/sha1sum; else SHA1=/usr/bin/sha1sum; fi
 
@@ -1174,7 +1180,7 @@ do_log_clear() {
         fail "LOG_CLEAR_CARPLAYMAPS_IS_NOT_A_PMCP_INSTALL_NOTHING_CHANGED"
     fi
     _c_any=""
-    for _c_f in "$ROOT/logs" "$PERSIST"/aa-stream.h264* "$PERSIST/aa-extra.conf.pmcp-new" "$PERSIST/boot.log" "$PERSIST/boot.log.1" "$PERSIST/gem.log.1" "$PERSIST"/wifi-test.log*; do [ -e "$_c_f" ] && _c_any=1; done
+    for _c_f in "$ROOT/logs" "$PERSIST"/aa-stream.h264* "$PERSIST/aa-extra.conf.pmcp-new" "$PERSIST/boot.log" "$PERSIST/boot.log.1" "$PERSIST/gem.log.1" "$PERSIST"/wifi-test.log* "$PLOGS"/*; do [ -e "$_c_f" ] && _c_any=1; done
     if [ -z "$_c_any" ]; then
         aa_gemlog_restart
         say "PMCP_LOG_CLEAR_OK (nothing saved, nothing to delete)"
@@ -1183,7 +1189,9 @@ do_log_clear() {
     remount_rw
     rm -rf "${ROOT:?}/logs" 2>/dev/null
     rm -f "$PERSIST"/aa-stream.h264* "$PERSIST/aa-extra.conf.pmcp-new" "$PERSIST/boot.log" "$PERSIST/boot.log.1" "$PERSIST/gem.log.1" "$PERSIST"/wifi-test.log* 2>/dev/null
-    for _c_f in "$ROOT/logs" "$PERSIST"/aa-stream.h264* "$PERSIST/aa-extra.conf.pmcp-new" "$PERSIST/boot.log" "$PERSIST/boot.log.1" "$PERSIST/gem.log.1" "$PERSIST"/wifi-test.log*; do
+    # A251: the logs directory on /mnt/ota (CP and AA logs); the directory stays, the writers reopen their files
+    [ -d "$PLOGS" ] && rm -rf "$PLOGS"/* 2>/dev/null
+    for _c_f in "$ROOT/logs" "$PERSIST"/aa-stream.h264* "$PERSIST/aa-extra.conf.pmcp-new" "$PERSIST/boot.log" "$PERSIST/boot.log.1" "$PERSIST/gem.log.1" "$PERSIST"/wifi-test.log* "$PLOGS"/*; do
         [ -e "$_c_f" ] && fail "LOG_CLEAR_FAILED_${_c_f##*/}"
     done
     aa_gemlog_restart   # only after the deletes: a failure above keeps the button history that explains it
@@ -1326,6 +1334,13 @@ stop_runtime() {
             slay -f "$p" >/dev/null 2>&1 || true
         fi
     done
+}
+
+# A251: the logs' parent directory on /mnt/ota (only when the factory partition is there); the writers make logs/ in it
+ota_dir_make() {
+    [ -d "$MMX/mnt/ota" ] || return 0
+    [ -d "$OTA_P" ] || mkdir "$OTA_P" 2>/dev/null || say "  note: $OTA_P could not be made (logs stay off)"
+    return 0
 }
 
 # variant name -> manifest key, only for names made of [a-z0-9-] that the manifest knows
@@ -1496,6 +1511,7 @@ EOF
     matches "$ROOT/core.so" "$C_SHA" "$C_SIZE" || { rollback_install; fail "POST_INSTALL_CORE"; }
     flush
     [ "$_i_br" != pmcp-most ] || bridge_set_ok pmcp-most || { rollback_install; fail "POST_INSTALL_BRIDGE"; }
+    ota_dir_make
     say "PMCP_INSTALL_OK stage=A variant=$ARG version=$PMCP_VERSION"
     [ "$_i_br" = pmcp-most ] && say "MOST bridge: pmcp-most with the pmcp MOST supervisor (default; diagnostics: Bridge: mathsls goes back)"
     say "A full unit reboot is required. lsd.sh and the HMI are unchanged."
@@ -1567,6 +1583,7 @@ do_map_install() {
         UNKNOWN) [ -n "$STATE_WHY" ] && say "  $STATE_WHY"; fail "MAP_INSTALL_NOT_A_PMCP_INSTALL_NOTHING_CHANGED" ;;
     esac
     if [ "$MAPOK" = yes ] && map_files_ok; then
+        ota_dir_make   # A251: an install of an earlier card gets the logs' directory too
         # the MOST bridge (v2.0): the wanted one (the user's choice or this card's default) when it is not live
         _mi_b=ok
         [ -n "`manifest_get PMCP_MOST`" ] && pmcp_root && ! bridge_set_ok "`bridge_wanted`" && _mi_b=update
@@ -1592,6 +1609,7 @@ do_map_install() {
     pmcp_root || fail "MAP_INSTALL_FACTORY_COPIES_NOT_VERIFIED_NOTHING_CHANGED"
     say "CarPlay map files that are not this card's are overwritten with this card's (nothing else is removed)."
     map_overwrite "$key"
+    ota_dir_make
     detect_state
     [ "$MAPOK" = yes ] && map_files_ok || fail "POST_MAP_OVERWRITE_STATE_$STATE"
     say "PMCP_MAP_INSTALL_OK (map files overwritten with this card's; variant $ARG)"
@@ -1783,9 +1801,13 @@ do_cp_log_save() {
            # of this start), its own log (64 KB + one older .1, written by the bridge) and the contract files
            # (owner, wired.session, the bridge's consumer status), all in /ramdisk of this start
            echo "--- MOST bridge: ${_l_br:-not a file of this card} (wanted: $_l_bw, $_l_bc); supervisor: `sup_active`"
-           for _l_x in pmcp-most/events.log.1 pmcp-most/events.log pmcp-most/bridge.log.1 pmcp-most/bridge.log pmcp-most/sup.log.1 pmcp-most/sup.log most-src/owner most-src/wired.session most-src/wireless.session most-src/isotx2 most-src/consumer; do
+           for _l_x in events.log.1 events.log bridge.log.1 bridge.log sup.log.1 sup.log diag.log.1 diag.log launcher.log.1 launcher.log; do
+               [ -s "$PLOGS/$_l_x" ] || continue
+               echo "--- logs/$_l_x (first 2000 lines)"; sed -n '1,2000p' "$PLOGS/$_l_x" 2>/dev/null
+           done
+           for _l_x in most-src/owner most-src/wired.session most-src/wireless.session most-src/isotx2 most-src/consumer; do
                [ -s "$RAMDISK/$_l_x" ] || continue
-               echo "--- $_l_x (first 2000 lines)"; sed -n '1,2000p' "$RAMDISK/$_l_x" 2>/dev/null
+               echo "--- $_l_x"; cat "$RAMDISK/$_l_x" 2>/dev/null
            done
            echo "--- end"; } > "$_l_f.pmcp-new" 2>/dev/null; then
         rm -f "$_l_f.pmcp-new" 2>/dev/null
@@ -2284,6 +2306,7 @@ do_restore() {
     rm -rf "$PERSIST" 2>/dev/null
     [ ! -e "$PERSIST" ] || fail "TRIAL_MARKERS_REMOVE_FAILED"
     remove_root || { stop_runtime; remove_root; } || fail "ROOT_REMOVE_FAILED"
+    rm -rf "$OTA_P" 2>/dev/null   # A251: our logs on /mnt/ota (a leftover is harmless, the next restore tries again)
     remove_stale
     detect_state
     [ "$STATE" = STOCK ] || fail "POST_RESTORE_STATE_$STATE"
@@ -2661,16 +2684,19 @@ do_bridge_status() {
             say "--- $_bt_f: none in this start"
         fi
     done
-    if [ -s "$RAMDISK/pmcp-most/events.log" ]; then
-        say "--- pmcp-most/events.log (last 15 lines):"; tail -n 15 "$RAMDISK/pmcp-most/events.log" 2>/dev/null | sed 's/^/  /'
+    if [ -s "$PLOGS/events.log" ]; then
+        say "--- logs/events.log (last 15 lines):"; tail -n 15 "$PLOGS/events.log" 2>/dev/null | sed 's/^/  /'
     fi
-    if [ -s "$RAMDISK/pmcp-most/sup.log" ]; then
-        say "--- pmcp-most/sup.log (MOST supervisor, last 10 lines):"; tail -n 10 "$RAMDISK/pmcp-most/sup.log" 2>/dev/null | sed 's/^/  /'
+    if [ -s "$PLOGS/sup.log" ]; then
+        say "--- logs/sup.log (MOST supervisor, last 10 lines):"; tail -n 10 "$PLOGS/sup.log" 2>/dev/null | sed 's/^/  /'
     fi
-    if [ -s "$RAMDISK/pmcp-most/bridge.log" ]; then
-        say "--- pmcp-most/bridge.log (last 15 lines):"; tail -n 15 "$RAMDISK/pmcp-most/bridge.log" 2>/dev/null | sed 's/^/  /'
+    if [ -s "$PLOGS/diag.log" ]; then
+        say "--- logs/diag.log (free space, memory, CarPlay process ids; last 10 lines):"; tail -n 10 "$PLOGS/diag.log" 2>/dev/null | sed 's/^/  /'
+    fi
+    if [ -s "$PLOGS/bridge.log" ]; then
+        say "--- logs/bridge.log (last 15 lines):"; tail -n 15 "$PLOGS/bridge.log" 2>/dev/null | sed 's/^/  /'
     else
-        say "--- pmcp-most/bridge.log: none in this start (mathsls writes no log)"
+        say "--- logs/bridge.log: none (mathsls writes no log, or $PLOGS is missing)"
     fi
     return 0
 }

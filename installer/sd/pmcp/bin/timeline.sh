@@ -71,7 +71,7 @@ for f in $RD/carplay-cluster-supervisor.log $RD/carplaymaps-diagnostics/last-sup
     }' "$f" 2>/dev/null | head -25
     break
 done
-for f in $RD/carplaymaps-launcher.log $RD/carplay_altscreen_handshake/handshake.log; do
+for f in ${PMCP_LOG_ROOT:-/mnt/ota/pmcp/logs}/launcher.log $RD/carplaymaps-launcher.log $RD/carplay_altscreen_handshake/handshake.log; do
     [ -r "$f" ] && { echo "[$f]"; head -12 "$f"; }
 done
 echo "PMCP_TIMELINE_DONE"
