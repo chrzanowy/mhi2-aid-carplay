@@ -1566,9 +1566,9 @@ EOF
 }
 
 # Main menu 2: the CarPlay map (layout ARG). Factory unit: install. Our install with intact map files: the layout is
-# switched to ARG when it is another one. Our install whose map files are mixed (the dio_manager wrapper is not this
-# card's): everything is removed with the verified factory copies (restore), then the map is installed.
-# Another mod or files restore cannot verify: nothing is written.
+# switched to ARG when it is another one. Our install with any other map file (an earlier card's, an interrupted action):
+# that file is overwritten with this card's, nothing else changes (A251, no restore). Another mod or an install without
+# verified factory copies: nothing is written.
 do_map_install() {
     key=`variant_key "$ARG"`
     [ -n "$key" ] || fail "UNKNOWN_VARIANT_$ARG"
@@ -1597,21 +1597,69 @@ do_map_install() {
         [ $_mi_b = ok ] || map_bridge_update
         return 0
     fi
-    # before any write: this card's payload, and a factory copy with the factory hash for every live file restore puts
-    # back (lsd.sh and dio_manager: pmcp_root)
+    # A251 (user 2026-11-28): a map file that is neither this card's nor factory (an earlier card's bridge, wrapper or
+    # supervisor, an interrupted action, another build) is overwritten with this card's; nothing is restored and
+    # Android Auto, route guidance and the Java set stay. The one thing that must hold first: verified factory copies
+    # of the live files we replace (pmcp_root: dio_manager and lsd.sh), so restore can always go back.
     verify_payload
     pmcp_root || fail "MAP_INSTALL_FACTORY_COPIES_NOT_VERIFIED_NOTHING_CHANGED"
-    matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" || matches "$ROOT/aa/gal.real" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" \
-        || fail "MAP_INSTALL_FACTORY_GAL_COPY_NOT_VERIFIED_NOTHING_CHANGED"
-    matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" || matches "$ROOT/rollback/ipod-drvr-iap2.so" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" \
-        || fail "MAP_INSTALL_FACTORY_IAP2_DRIVER_COPY_NOT_VERIFIED_NOTHING_CHANGED"
-    matches "$CFG" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE" || matches "$ROOT/rollback/iap2.cfg" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE" \
-        || fail "MAP_INSTALL_FACTORY_IAP2_CFG_COPY_NOT_VERIFIED_NOTHING_CHANGED"
-    say "The CarPlay map files are mixed or of a version this card does not support:"
-    say "removing everything first (verified factory files), then installing the map."
-    do_restore
-    do_install
-    say "Android Auto and the additional features were removed with it: press 3 and/or 4 now, then restart."
+    say "CarPlay map files that are not this card's are overwritten with this card's (nothing else is removed)."
+    map_overwrite "$key"
+    detect_state
+    [ "$MAPOK" = yes ] && map_files_ok || fail "POST_MAP_OVERWRITE_STATE_$STATE"
+    say "PMCP_MAP_INSTALL_OK (map files overwritten with this card's; variant $ARG)"
+    say "A full unit reboot is required. Android Auto, route guidance and the additional features were kept."
+}
+
+# map_put PAYLOAD_PATH FILE SHA SIZE MODE KEY: $ROOT/FILE is this card's file (staged, verified, one rename; a file
+# system that refuses to replace a running program: the CarPlay runtime is stopped, then once more)
+map_put() {
+    matches "$ROOT/$2" "$3" "$4" && return 0
+    rm -f "$ROOT/$2.pmcp-new" 2>/dev/null
+    cp "$PAYLOAD/$1" "$ROOT/$2.pmcp-new" || fail "MAP_COPY_FAILED_$6"
+    chmod $5 "$ROOT/$2.pmcp-new" || fail "CHMOD_FAILED"
+    check "$ROOT/$2.pmcp-new" "$3" "$4" "STAGED_$6"
+    if ! mv -f "$ROOT/$2.pmcp-new" "$ROOT/$2" 2>/dev/null; then
+        stop_runtime
+        mv -f "$ROOT/$2.pmcp-new" "$ROOT/$2" || fail "MAP_ACTIVATION_FAILED_$6"
+    fi
+    say "  overwritten: $2"
+}
+
+# map_overwrite CORE_KEY: every map file in carplaymaps, the layout (core.so) and the bridge set (bridge, its
+# dio_manager wrapper, the supervisor: bridge_apply, or mathsls's three files on a card without pmcp-most) become this
+# card's; a file that already is stays untouched. Needs pmcp_root and verify_payload.
+map_overwrite() {
+    set -- `manifest_get "$1"`; _mo_c_sha=$1; _mo_c_size=$2; _mo_c_path=$3
+    remount_rw
+    rm -f "$DIO.pmcp-new" 2>/dev/null
+    mkdir -p "$ROOT/security_bridge" || fail "STAGE_CREATE_FAILED"
+    while read _mo_k _mo_h _mo_s _mo_p; do
+        case "$_mo_k" in
+            SEC)         map_put "$_mo_p" libcarplay-security-bridge.so "$_mo_h" "$_mo_s" 644 "$_mo_k" ;;
+            PAIR_HELPER) map_put "$_mo_p" security_bridge/carplay-pairing-helper "$_mo_h" "$_mo_s" 755 "$_mo_k" ;;
+            PAIR_CORE)   map_put "$_mo_p" security_bridge/libCarPlayPairingCore.so "$_mo_h" "$_mo_s" 644 "$_mo_k" ;;
+            WRAPPER)     map_put "$_mo_p" dio_manager.wrapper.sh "$_mo_h" "$_mo_s" 755 "$_mo_k" ;;
+        esac
+    done <<EOF
+$MANIFEST
+EOF
+    map_put "$_mo_c_path" core.so "$_mo_c_sha" "$_mo_c_size" 644 CORE
+    echo "$ARG" > "$ROOT/VARIANT" || fail "VARIANT_WRITE_FAILED"
+    if [ -n "`manifest_get PMCP_MOST`" ]; then
+        bridge_check_payload
+        bridge_apply "`bridge_wanted`" keep
+    else
+        set -- `manifest_get BRIDGE`; map_put "$3" altscreen-most-bridge "$1" "$2" 755 BRIDGE
+        set -- `manifest_get SUPERVISOR`; map_put "$3" carplay-cluster-supervisor "$1" "$2" 755 SUPERVISOR
+        set -- `manifest_get WRAPPER`
+        if ! matches "$DIO" "$1" "$2"; then
+            cp "$PAYLOAD/$3" "$DIO.pmcp-new" && chmod 755 "$DIO.pmcp-new" || fail "DIO_STAGE_FAILED"
+            check "$DIO.pmcp-new" "$1" "$2" STAGED_WRAPPER_DIO
+            mv -f "$DIO.pmcp-new" "$DIO" || fail "DIO_ACTIVATION_FAILED"
+        fi
+    fi
+    flush
 }
 
 # listed_pmcp_jars "HMI_BOOT line" -> the JAR names of that set that are ours by name (pmcp-*.jar, plain file names),

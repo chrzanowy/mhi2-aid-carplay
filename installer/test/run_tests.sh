@@ -1278,7 +1278,7 @@ PEOF
     mv "$W/drv" "$U/carplaymaps/rollback/ipod-drvr-iap2.so"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
 
-    echo "[35] main menu 2: the main layout, and mixed map files replaced (everything removed first)"
+    echo "[35] main menu 2: the main layout, and map files that are not this card's overwritten (A251: no restore)"
     fresh_unit; factory=$(snapshot "$W/unit")
     run map-install map-square-fps40; run switch map-clean; rc_is 0
     run map-install map-square-fps40; rc_is 0; expect_out "PMCP_SWITCH_OK variant=map-square-fps40" "2 brings the main layout back"
@@ -1287,10 +1287,16 @@ PEOF
     run status; expect_out "Unit state: PARTIAL" "changed dio_manager: PARTIAL"; expect_out "2. Install CarPlay repairs it" "status points at 2"
     feat; expect_out "PMCP_FAIL=FEATURES_STOPPED_AT_features-reset_" "4 stops"; expect_out "2. Install CarPlay first" "4 says press 2"
     run aa-install; rc_is 0; expect_out "PMCP_AA_INSTALL_OK (already installed" "3: Android Auto itself is fine (already installed)"
-    run map-install map-square-fps40; rc_is 0; expect_out "removing everything first" "2 removes everything first"
-    expect_out "PMCP_RESTORE_OK" "restore"; expect_out "PMCP_INSTALL_OK stage=A variant=map-square-fps40" "then the map"
-    expect_out "press 3 and/or 4 now" "says 3 and 4 again"
-    run status; expect_out "Unit state: VIDEO" "VIDEO"; expect_out "Android Auto: off" "AA off"
+    HB=$(cat "$U/carplaymaps/HMI_BOOT")
+    run map-install map-square-fps40; rc_is 0
+    grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for a foreign map file" || ok "2: no restore"
+    expect_out "PMCP_MAP_INSTALL_OK (map files overwritten with this card's; variant map-square-fps40)" "2 overwrites the foreign file"
+    run status; expect_out "Unit state: JAVA" "JAVA again"; expect_out "Android Auto: on" "AA kept"
+    [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "Java set kept" || bad "Java set changed by 2"
+    echo junk > "$U/carplaymaps/libcarplay-security-bridge.so"; echo junk > "$U/carplaymaps/core.so"
+    run map-install map-square-fps40; rc_is 0; expect_out "overwritten: libcarplay-security-bridge.so" "foreign library overwritten"
+    expect_out "overwritten: core.so" "foreign layout overwritten"
+    run status; expect_out "Unit state: JAVA" "still JAVA"; expect_out "Android Auto: on" "AA still on"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     # another mod's carplaymaps (no pmcp version file): nothing written
     mkdir -p "$U/carplaymaps"; echo x > "$U/carplaymaps/other"; before=$(snapshot "$W/unit")
@@ -1832,6 +1838,21 @@ PEOF
             run java-off nai; rc_is 0
         else
             echo "  (a545d5b1 supervisor from git a4f73c9 not available: earlier-supervisor check skipped)"
+        fi
+        # A251: the bridge of the card before (93bad193, in no list) with a Java set: 2 overwrites it, nothing restored
+        # (car 2026-11-28: card a6e484fe took it for mixed files and removed AA and the Java set again)
+        if git -C "$T/../.." show 48926d2:bridge/prebuilt/altscreen-most-bridge > "$W/br-93ba" 2>/dev/null \
+            && [ "$(h "$W/br-93ba")" = 93bad193f7351eecdb6808e8ffd96ae5e8b31caf8e2ab08802e6d57e46dab79c ]; then
+            run java-on nai; rc_is 0; HB=$(cat "$U/carplaymaps/HMI_BOOT")
+            cat "$W/br-93ba" > "$U/carplaymaps/altscreen-most-bridge"
+            run map-install map-square-fps40; rc_is 0
+            grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for an earlier bridge" || ok "2 with the 93bad193 bridge: no restore"
+            [ "$(h "$U/carplaymaps/altscreen-most-bridge")" = "$(h "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge")" ] \
+                && [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "2: this card's bridge, Java set kept" || bad "2: bridge or Java set"
+            run status; expect_out "Unit state: JAVA" "2 with an earlier bridge: JAVA"
+            run java-off nai; rc_is 0
+        else
+            echo "  (93bad193 bridge from git 48926d2 not available: earlier-bridge check skipped)"
         fi
         restore_exact "restore from pmcp-most: exact factory tree"
         start_unit; run map-install map-square-fps40; rc_is 0
