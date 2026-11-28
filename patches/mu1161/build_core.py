@@ -117,6 +117,9 @@ VARIANTS = {
     "map-square-fps40-kf30": dict(max_fps=40, keyframe=30, url="map",            area=(240, 60, 320, 340), phys=(240, 144)),
     "map-square-fps20":     dict(max_fps=20, keyframe=5, url="map",              area=(240, 60, 320, 340), phys=(240, 144)),
     "map-square-kf10":      dict(max_fps=30, keyframe=10, url="map",             area=(240, 60, 320, 340), phys=(240, 144)),
+    # A251 (user 2026-11-28): at most 30 fps, an IDR about every second at full motion (core.so counts frames, so it
+    # is every 30 received frames; the phone sends fewer when the map is still)
+    "map-square-kf30":      dict(max_fps=30, keyframe=30, url="map",             area=(240, 60, 320, 340), phys=(240, 144)),
 }
 
 

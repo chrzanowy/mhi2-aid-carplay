@@ -5,6 +5,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased (experimental)
 
+- **30 fps on experimental cards:** main menu 2 installs `map-square` (at most 30 fps, an IDR every 5 frames); the A/B
+  buttons offer 30 fps with an IDR every 10 or 30 frames (new `map-square-kf30`, about one per second at full motion).
+  Release cards stay at `map-square-fps40` until the car confirms 30 fps (A251).
 - **Versions are dates:** a build is named after its local build time, `pmcp-<x.y.z>-…-YYYYMMDDHHMM` (e.g.
   `202611282146`), and GEM shows that date instead of a hash (A251).
 - **Main menu 2 no longer removes everything:** a CarPlay map file that is neither this card's nor factory (an earlier

@@ -49,6 +49,8 @@ FAILS=0
 W=$(mktemp -d /tmp/pmcp-test.XXXX)
 export PMCP_TEST_GEMLOG="$W/gem.log"   # the GEM button log outside the unit tree (the tree checks stay exact)
 STOCK_LSD=$(pf stock.LSD | sed -n 2p)
+# the main layout of main menu 2: release cards map-square-fps40, experimental cards map-square (30 fps, A251)
+case "$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")" in *-exp-*) MAINV=map-square ;; *) MAINV=map-square-fps40 ;; esac
 LSD_JAVA=$(sed -n 's/^LSD_JAVA \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")
 jsha() { sed -n "s/^JAR_$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
 jid() { echo "$1-$(jsha "$1" | cut -c1-8)"; }
@@ -501,7 +503,7 @@ PY
             continue
         fi
         if [ "$(basename "$m")" = reinstall.sh ]; then
-            grep -q '^PLAN=`/bin/ksh $PMCP reinstall-plan map-square-fps40 2>&1`$' "$m" && grep -q '^OUT=`/bin/ksh $PMCP restore 2>&1`$' "$m" \
+            grep -q "^PLAN=\`/bin/ksh \$PMCP reinstall-plan $MAINV 2>&1\`\$" "$m" && grep -q '^OUT=`/bin/ksh $PMCP restore 2>&1`$' "$m" \
                 && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" && ok "button 10: plan (read-only), restore, then the plan" || bad "reinstall button"
             continue
         fi
@@ -544,9 +546,9 @@ PY
     nmenu=$(ls "$SDB"/pmcp/menu/*.sh | wc -l | tr -d ' ')
     nref=$(grep -c '/net/mmx/fs/sda0/pmcp/menu/' "$SDB/esd/Launcher-sda0.esd")
     [ "$nmenu" -gt 20 ] && [ "$nmenu" = "$nref" ] && ok "menu scripts: $nmenu, menu entries: $nref" || bad "menu scripts $nmenu vs entries $nref"
-    grep -q "map-install map-square-fps40$" "$SDB/pmcp/menu/map-install.sh" && grep -q '"2. Install CarPlay: the map on the AID (also repairs or updates it)"' "$SDB/esd/Launcher-sda0.esd" \
-        && ok "main install button 2 is map-square-fps40" || bad "main install button"
-    [ ! -e "$SDB/pmcp/menu/install-map-square-fps40.sh" ] && ok "no second install button for the main layout" || bad "install-map-square-fps40 button left"
+    grep -q "map-install $MAINV$" "$SDB/pmcp/menu/map-install.sh" && grep -q '"2. Install CarPlay: the map on the AID (also repairs or updates it)"' "$SDB/esd/Launcher-sda0.esd" \
+        && ok "main install button 2 is $MAINV" || bad "main install button"
+    [ ! -e "$SDB/pmcp/menu/install-$MAINV.sh" ] && ok "no second install button for the main layout" || bad "install-$MAINV button left"
     main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_stream_map_aid/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     [ "$main" = "menu/verify.sh menu/map-install.sh menu/aa-install.sh menu/features-on.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh menu/reinstall.sh " ] \
         && ok "main screen: 1 check, 2 CarPlay, 3 Android Auto, 4 features, 5 confirm, 6 try again, 7 status, 8 remove, 9 delete saved logs, 10 reinstall" || bad "main screen: $main"

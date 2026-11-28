@@ -101,7 +101,12 @@ START_VARIANT = "map-square-fps40"
 # experimental cards: keyframe A/B with our bridge pmcp-most (2026-11-24, user): an IDR every 5 (START_VARIANT), 10 or 30
 # frames, switched by the experimental screen (only core.so; a release card's main 2 switches it to its own default)
 KF_AB = ["map-square-fps40-kf10", "map-square-fps40-kf30"]
+# A251 (user 2026-11-28): experimental cards go to at most 30 fps: main 2 installs map-square (30 fps, an IDR every 5
+# frames) and the A/B buttons offer 30 fps with an IDR every 10 or 30 frames (30 = about one per second at full motion).
+# Release cards keep map-square-fps40 until the car confirms 30 fps.
 if IS_EXP:
+    START_VARIANT = "map-square"
+    KF_AB = ["map-square-kf10", "map-square-kf30"]
     VARIANTS = VARIANTS + KF_AB
 
 # Pins of the unit's factory files come from the profile: path relative to the backup's appimg folder, "@system/..." to its
@@ -302,6 +307,8 @@ TUNING_SHA = {
     "map-square-fps40-kf10": "88aa23c23e0d1ec93ded4c074e8c74681f074adc56ffdbedcb5c59ef833213f9",
     "map-square-fps20": "7d3c6009f8d2613603e70d80d10ed2fb6df2744cef77a068f74f769ee091a93d",
     "map-square-kf10": "a14f5a0b0d7ebe9a7e392549120d31634bf717839325faf36a89c8f8d81e24b5",
+    # A251: 30 fps with an IDR every 30 frames (only 0x4370/0x452c differ from map-square, 5 -> 30)
+    "map-square-kf30": "ffad245f90810892b118a164a844c58cca5ddefc562e17d9feca02cf430d1804",
 }
 
 # Java stage (B and later): one fixed block in lsd.sh, before J9 starts. Which JARs load is read at boot from
@@ -628,9 +635,9 @@ AA_MENU = [("aa-confirm", "aa-confirm", "AA Confirm: AA works (only in the start
 # switch is on diagnostics on every card since v2.0), the VW encoder path, then the AA tests
 EXP_MENU = [] if not IS_EXP else [
     # keyframe A/B (docs 28): core.so only, a full unit reboot after each; a release card's main 2 puts its default back
-    ("map-kf5", "switch " + START_VARIANT, "Map keyframe A/B: IDR every 5 frames (default; reboot after)"),
-    ("map-kf10", "switch map-square-fps40-kf10", "Map keyframe A/B: IDR every 10 frames (test; reboot after)"),
-    ("map-kf30", "switch map-square-fps40-kf30", "Map keyframe A/B: IDR every 30 frames (test; reboot after)")] + ([
+    ("map-kf5", "switch " + START_VARIANT, "Map keyframe A/B: 30 fps, IDR every 5 frames (default; reboot after)"),
+    ("map-kf10", "switch " + KF_AB[0], "Map keyframe A/B: 30 fps, IDR every 10 frames (test; reboot after)"),
+    ("map-kf30", "switch " + KF_AB[1], "Map keyframe A/B: 30 fps, IDR every 30 frames, about 1 s (test; reboot after)")] + ([
     # MOST supervisor v1 (stage 5) on its own; a Bridge button sets the matching one again
     ("most-sup-pmcp", "most-sup pmcp", "MOST supervisor: pmcp (needs Bridge pmcp-most; from the next phone connection)"),
     ("most-sup-mathsls", "most-sup mathsls", "MOST supervisor: mathsls (test; from the next phone connection)")]
