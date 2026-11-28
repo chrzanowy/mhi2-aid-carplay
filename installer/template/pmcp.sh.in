@@ -1335,8 +1335,11 @@ remount_rw() {
     fi
 }
 
+# Stops the CarPlay helpers (supervisor, bridge, pairing helper). Killing the pairing helper drops the CarPlay session,
+# the iPhone reconnects and CarPlay comes to the front (GEM closes, the AID shows the VW map for a while; car
+# 2026-11-28, A251). So it is only a fallback when a file system refuses to replace or remove a running program.
 stop_runtime() {
-    [ -n "${PMCP_TEST_ROOT:-}" ] && return
+    if [ -n "${PMCP_TEST_ROOT:-}" ]; then echo "stop_runtime $ACTION" >> "${PMCP_TEST_ROOT%/*}/stop_runtime.calls"; return; fi
     for p in carplay-cluster-supervisor altscreen-most-bridge carplay-pairing-helper; do
         if [ -n "$MMX" ]; then
             on -f mmx slay -f "$p" >/dev/null 2>&1 || true
@@ -1359,7 +1362,10 @@ remove_root() {
     _r_old="$APP/.carplaymaps-old-$$"
     mv "$ROOT" "$_r_old" || return 1
     flush
-    rm -rf "$_r_old"
+    # A251: a program still running from it (the CarPlay helpers until the restart) may keep a file: the leftover
+    # .carplaymaps-old-* is harmless and the next install or restore removes it (remove_stale)
+    rm -rf "$_r_old" 2>/dev/null
+    return 0
 }
 
 remove_stale() {
@@ -1531,11 +1537,13 @@ do_switch() {
         fail "SWITCH_ALREADY_$ARG"
     fi
     remount_rw
-    stop_runtime
+    # A251: nothing is stopped. The running dio_manager keeps the core.so it loaded (a rename leaves that file alone);
+    # the new layout takes effect at the next unit start, which this switch asks for anyway.
     cp "$PAYLOAD/$C_PATH" "$ROOT/core.so.pmcp-new" || fail "CORE_STAGE_FAILED"
     chmod 644 "$ROOT/core.so.pmcp-new" || fail "CHMOD_FAILED"
     check "$ROOT/core.so.pmcp-new" "$C_SHA" "$C_SIZE" STAGED_CORE
-    mv "$ROOT/core.so.pmcp-new" "$ROOT/core.so" || fail "CORE_ACTIVATION_FAILED"
+    mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so" 2>/dev/null || { stop_runtime; mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so"; } \
+        || fail "CORE_ACTIVATION_FAILED"
     echo "$ARG" > "$ROOT/VARIANT"
     matches "$ROOT/core.so" "$C_SHA" "$C_SIZE" || fail "POST_SWITCH_CORE"
     flush
@@ -2255,7 +2263,8 @@ do_restore() {
         *) fail "RESTORE_NEEDS_PMCP_INSTALL_STATE_$STATE" ;;
     esac
     remount_rw
-    stop_runtime
+    # A251: the CarPlay helpers keep running until the unit restarts (removing carplaymaps does not stop them; killing
+    # the pairing helper would drop the CarPlay session at once); stop_runtime only if the removal is refused
     # the VW encoder's factory MOST path first: the factory lsd.sh below makes no link
     dm_json_off
     # Idempotent: each live file is replaced only if it is not already the factory file. lsd.sh first:
@@ -2287,7 +2296,7 @@ do_restore() {
     # trial/ok markers before carplaymaps: while carplaymaps exists, an interrupted restore can be run again
     rm -rf "$PERSIST" 2>/dev/null
     [ ! -e "$PERSIST" ] || fail "TRIAL_MARKERS_REMOVE_FAILED"
-    remove_root || fail "ROOT_REMOVE_FAILED"
+    remove_root || { stop_runtime; remove_root; } || fail "ROOT_REMOVE_FAILED"
     remove_stale
     detect_state
     [ "$STATE" = STOCK ] || fail "POST_RESTORE_STATE_$STATE"

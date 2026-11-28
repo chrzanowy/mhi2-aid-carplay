@@ -1285,7 +1285,10 @@ PEOF
 
     echo "[35] main menu 2: the main layout, and map files that are not this card's overwritten (A251: no restore)"
     fresh_unit; factory=$(snapshot "$W/unit")
+    rm -f "$W/stop_runtime.calls"
     run map-install map-square-fps40; run switch map-clean; rc_is 0
+    # A251: a layout switch stops nothing (killing the pairing helper dropped the CarPlay session in the car)
+    [ ! -e "$W/stop_runtime.calls" ] && ok "switch: no CarPlay helper stopped" || bad "switch stopped the CarPlay helpers: $(cat "$W/stop_runtime.calls")"
     run map-install map-square-fps40; rc_is 0; expect_out "PMCP_SWITCH_OK variant=map-square-fps40" "2 brings the main layout back"
     feat; run aa-install; rc_is 0
     echo junk > "$U/eso/bin/apps/dio_manager"
@@ -1302,7 +1305,9 @@ PEOF
     run map-install map-square-fps40; rc_is 0; expect_out "overwritten: libcarplay-security-bridge.so" "foreign library overwritten"
     expect_out "overwritten: core.so" "foreign layout overwritten"
     run status; expect_out "Unit state: JAVA" "still JAVA"; expect_out "Android Auto: on" "AA still on"
+    rm -f "$W/stop_runtime.calls"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
+    [ ! -e "$W/stop_runtime.calls" ] && ok "restore: no CarPlay helper stopped (they run until the restart)" || bad "restore stopped the CarPlay helpers"
     # another mod's carplaymaps (no pmcp version file): nothing written
     mkdir -p "$U/carplaymaps"; echo x > "$U/carplaymaps/other"; before=$(snapshot "$W/unit")
     run map-install map-square-fps40; rc_is 1; expect_out "MAP_INSTALL_NOT_A_PMCP_INSTALL_NOTHING_CHANGED" "another mod: stops"
