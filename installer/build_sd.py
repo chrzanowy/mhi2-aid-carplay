@@ -9,7 +9,7 @@ still replaces. The pins of this tool's own build results (PAYLOAD) stay below, 
 Every input is checked against its SHA-256 and size before use; the output must not exist yet.
 The patched lsd.sh is generated here from the verified factory file, so the unit only copies
 a file whose hash is known in advance. Output: OUT_DIR/pmcp/... (installer, payload, one script per GEM button in pmcp/menu/) and
-OUT_DIR/esd/Launcher-sda0.esd (the M.I.B. 3.6.0 menu with one pmcp screen appended),
+OUT_DIR/esd/Launcher-sda0.esd (our GEM menu only: the =>M.I.B.<= screen with our buttons, A251),
 plus OUT_DIR/BUILD-MANIFEST.txt with every output hash.
 """
 import hashlib
@@ -53,10 +53,11 @@ BACKUP = BACKUP_ROOT / FW["appimg"]
 SYSTEM = BACKUP_ROOT / FW["system"]
 MATHSLS = REPO / "upstream/mathsls" / FW["mathsls_payload"]  # pinned commit: profile mathsls_commit
 TUNING = PROJ / "build" / FW["version_tag"] / "tuning"
-# The GEM menu file of the M.I.B. version on the user's SD card (MIB_V3.6.0.zip, esd/Launcher-sda0.esd).
-# The unit links engdefs/z_Launcher-sda0.esd to this file on the card, so adding a screen here changes nothing on the unit.
-MIB_ESD = (REPO / "archives/mib-3.6.0/Launcher-sda0.esd",
-           "22739f7226f36d089e2e0485fe2b6874aba2ee6b7b57c807de7bc25c0fdc9121", 111474)
+# The GEM menu file. The unit links engdefs/z_Launcher-sda0.esd to esd/Launcher-sda0.esd on the card (made when M.I.B.
+# was first used), so the file on the card is the whole menu. A251 (user 2026-11-28): only our menu; the screen keeps
+# M.I.B.'s name and place (=>M.I.B.<= under GEM main, as the unit knows it) and holds our main buttons directly; none of
+# M.I.B.'s screens or files are on the card any more.
+MIB_SCREEN = "=>M.I.B.<="
 # Java packages (stage B+): name -> GEM label. Each needs a "JAR_<name>" entry in PAYLOAD.
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
@@ -578,7 +579,7 @@ exit 0
 
 def menu_entries():
     # (file name, pmcp arguments, GEM label). ASCII only: GEM fonts and the esd parser are not tested with other letters.
-    # Main screen pmcp_stream_map_aid: one button per part, stable versions only; each replaces a version this card
+    # Main screen (=>M.I.B.<=, A251): one button per part, stable versions only; each replaces a version this card
     # does not support. Everything else is under pmcp_advanced (diagnostics, features, aa_advanced; experimental cards:
     # experimental).
     # Screen names diagnostics and features, one line per screen on pmcp_advanced (A199, user 2026-11-15).
@@ -691,14 +692,17 @@ def esd_block(version, top, feat, onoff, aa, exp):
         return ['keyValue', '    value   String sys 0x00000000 0', '    label   "%s"' % text, '    poll    0', '']
     def sc(name, label):
         return ['script', '    value   sys 1 0x0100 "/net/mmx/fs/sda0/pmcp/menu/%s.sh"' % name, '    label   "%s"' % label, '']
-    out = ['', '#' * 91, '#', '# Main -> M.I.B. -> pmcp: CarPlay and Android Auto map on the AID (%s %s / %s), added on the SD card only' % (FW["car"], FW["id"], FW["cluster"]),
-           '#', '#' * 91, 'screen pmcp_stream_map_aid =>M.I.B.<=', '']
+    out = ['#' * 91, '#',
+           '# GEM main -> %s: pmcp, CarPlay and Android Auto map on the AID (%s %s / %s), on the SD card only.' % (MIB_SCREEN, FW["car"], FW["id"], FW["cluster"]),
+           '# The screen keeps the name and place of M.I.B. - More Incredible Bash (MIBonk & MIB-Wiki, GPL), whose menu',
+           '# this card used to extend; none of M.I.B.\'s screens or files are on this card.',
+           '#', '#' * 91, 'screen   %s main' % MIB_SCREEN, '']
     out += kv(version) + kv("Every button checks all files first and changes nothing on a mismatch. Photograph each result.")
     out += kv("2, 3 and 4 also replace versions this card does not support. Then restart (hold the volume knob ~10 s).")
     out += kv("Advanced: pmcp_advanced (below 10): diagnostics, saving logs, single features on/off, Android Auto details.")
     for n, _, l in top:
         out += sc(n, l)
-    out += ['screen pmcp_advanced pmcp_stream_map_aid', '']
+    out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
     out += kv("1. diagnostics: checks, CarPlay log, speed limit status, MOST bridge (pmcp-most or mathsls).")
     out += kv("2. features: route guidance system and single packages on/off.")
     out += kv("3. aa_advanced: Android Auto details and logs.")
@@ -861,9 +865,7 @@ def main():
     for name, args, label in [e for scr in menus for e in scr]:
         script = menu_script(args, label)
         (pm / "menu" / (name + ".sh")).write_text(script)
-    esd = read_pinned(*MIB_ESD, label="MIB_ESD").decode("ascii")
-    assert "pmcp" not in esd and esd.endswith("\r\n")
-    (out / "esd/Launcher-sda0.esd").write_bytes((esd + esd_block(PMCP_VERSION, *menus)).encode("ascii"))
+    (out / "esd/Launcher-sda0.esd").write_bytes(esd_block(PMCP_VERSION, *menus).encode("ascii"))
 
     lines = []
     for p in sorted(out.rglob("*")):

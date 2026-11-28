@@ -549,15 +549,15 @@ PY
     grep -q "map-install $MAINV$" "$SDB/pmcp/menu/map-install.sh" && grep -q '"2. Install CarPlay: the map on the AID (also repairs or updates it)"' "$SDB/esd/Launcher-sda0.esd" \
         && ok "main install button 2 is $MAINV" || bad "main install button"
     [ ! -e "$SDB/pmcp/menu/install-$MAINV.sh" ] && ok "no second install button for the main layout" || bad "install-$MAINV button left"
-    main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_stream_map_aid/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
+    main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     [ "$main" = "menu/verify.sh menu/map-install.sh menu/aa-install.sh menu/features-on.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh menu/reinstall.sh " ] \
         && ok "main screen: 1 check, 2 CarPlay, 3 Android Auto, 4 features, 5 confirm, 6 try again, 7 status, 8 remove, 9 delete saved logs, 10 reinstall" || bad "main screen: $main"
-    labels=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_stream_map_aid/,/^screen pmcp_advanced/p' | awk '/^script/{s=1;next} s&&/^    label/{print substr($0,14,1);s=0}' | tr -d '\n')
+    labels=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | awk '/^script/{s=1;next} s&&/^    label/{print substr($0,14,1);s=0}' | tr -d '\n')
     [ "$labels" = 1234567891 ] && ok "main screen buttons numbered 1-10" || bad "main numbering: $labels"
-    scr=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_stream_map_aid/,$p' | grep '^screen' | tr '\n' '|')
+    scr=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,$p' | grep '^screen' | tr '\n' '|')
     _xs=""; case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _xs="screen experimental pmcp_advanced|" ;; esac
-    [ "$scr" = "screen pmcp_stream_map_aid =>M.I.B.<=|screen pmcp_advanced pmcp_stream_map_aid|screen diagnostics pmcp_advanced|screen features pmcp_advanced|screen aa_advanced pmcp_advanced|$_xs" ] \
-        && ok "screens: pmcp_stream_map_aid > pmcp_advanced > diagnostics / features / aa_advanced${_xs:+ / experimental} (no map layout screen)" || bad "screens: $scr"
+    [ "$scr" = "screen   =>M.I.B.<= main|screen pmcp_advanced =>M.I.B.<=|screen diagnostics pmcp_advanced|screen features pmcp_advanced|screen aa_advanced pmcp_advanced|$_xs" ] \
+        && ok "screens: =>M.I.B.<= (our main buttons) > pmcp_advanced > diagnostics / features / aa_advanced${_xs:+ / experimental}" || bad "screens: $scr"
     adv=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_advanced/,/^screen diagnostics/p' | sed -n 's/^    label   "\([0-9]\)\. \([a-z_]*\):.*/\1 \2/p' | tr '\n' '|')
     case "$adv" in "1 diagnostics|2 features|3 aa_advanced|"|"1 diagnostics|2 features|3 aa_advanced|4 experimental|") ok "pmcp_advanced: one line per screen, in screen order" ;; *) bad "pmcp_advanced lines: $adv" ;; esac
     feat=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen diagnostics/,/^screen features/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
@@ -583,8 +583,10 @@ PY
             || bad "GEM speed-limit mode button $_m still there"
     done
     ls "$SDB"/pmcp/menu/install-*.sh "$SDB"/pmcp/menu/switch-*.sh > /dev/null 2>&1 && bad "map layout buttons left" || ok "no map layout buttons (layouts stay on the card for 2 and 10)"
-    ORIG="$REPO/archives/mib-3.6.0/Launcher-sda0.esd"
-    head -c "$(stat -f %z "$ORIG")" "$SDB/esd/Launcher-sda0.esd" | cmp -s - "$ORIG" && ok "M.I.B. menu content unchanged (only appended)" || bad "M.I.B. menu prefix changed"
+    # A251 (user): our menu only; the =>M.I.B.<= screen under GEM main holds our buttons, no M.I.B. screen or script is left
+    [ "$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | grep -c '^screen')" = "$(echo "$scr" | tr '|' '\n' | grep -c '^screen')" ] \
+        && ! grep -q 'patch_unit_aio\|esd/scripts/\|add_FecContainer\|carplay_activation\|eu_conversion\|SWDL' "$SDB/esd/Launcher-sda0.esd" \
+        && grep -q '/net/mmx/fs/sda0/pmcp/menu/' "$SDB/esd/Launcher-sda0.esd" && ok "GEM menu: our screens only, no M.I.B. functions" || bad "GEM menu still has M.I.B. screens"
     for ref in $(grep -o '/net/mmx/fs/sda0/pmcp/menu/[a-z0-9-]*\.sh' "$SDB/esd/Launcher-sda0.esd"); do
         [ -f "$SDB/pmcp/menu/${ref##*/}" ] || bad "menu points to missing ${ref##*/}"
     done
@@ -607,11 +609,11 @@ PY
         [ "$xp" = "${_kf}${_br}menu/dm-diag.sh menu/dm-path-pmcp.sh menu/dm-path-factory.sh menu/dm-link-drop.sh menu/dm-link-make.sh menu/aa-capture-60.sh menu/aa-capture-off.sh menu/aa-regrant-on.sh menu/aa-regrant-off.sh menu/aa-keepalive-on.sh menu/aa-keepalive-off.sh " ] \
             && ok "experimental:${_kf:+ keyframe A/B 5/10/30,}${_br:+ MOST supervisor on its own,} VW encoder path/link/diag, AA record on/off, AA cluster re-grant on/off" || bad "experimental: $xp"
         sed '/^screen experimental/,$d' "$SDB/esd/Launcher-sda0.esd" | grep -q 'menu/most-sup-\|menu/dm-\|menu/aa-capture-\|menu/aa-regrant-\|menu/aa-keepalive-\|rg-aa' && bad "experimental buttons outside the experimental screen" || ok "experimental buttons only on the experimental screen"
-        grep -qi 'rg-aa' <(sed -n '/^screen pmcp_stream_map_aid/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says rg-aa" || ok "menu: no rg-aa" ;;
+        grep -qi 'rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says rg-aa" || ok "menu: no rg-aa" ;;
     *)
         [ "$aa" = "menu/aa-confirm.sh menu/aa-output-direct.sh menu/aa-output-ring.sh menu/aa-retry.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
             && ok "aa_advanced (release card): confirm, output direct/bridge, retry, status, log save, remove (delete logs: main menu 9); no AA install there" || bad "aa_advanced: $aa"
-        grep -qi 'experimental\|rg-aa' <(sed -n '/^screen pmcp_stream_map_aid/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says experimental or rg-aa" || ok "menu: no 'experimental', no rg-aa"
+        grep -qi 'experimental\|rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says experimental or rg-aa" || ok "menu: no 'experimental', no rg-aa"
         grep -q '^AAX_' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && bad "release card carries AAX_ keys" || ok "release card: no experimental AA set" ;;
     esac
     grep -q 'pmcp_CarPlay_AID\|pmcp_android_auto\|pmcp_packages\|pmcp_other_layouts\|pmcp_switch_layout\|features_advanced\|rg_features' "$SDB/esd/Launcher-sda0.esd" && bad "old screen names left" || ok "no old screen names"

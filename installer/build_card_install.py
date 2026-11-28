@@ -1,10 +1,7 @@
-#!/usr/bin/env python3
-"""Assemble the complete pmcp INSTALL card (card 1) from the pinned M.I.B. 3.6.0 zip + a verified build_sd.py output. Host tool.
-
+"""Assemble the complete pmcp INSTALL card (card 1) from a verified build_sd.py output. Host tool.
   python3 -I build_card_install.py SD_BUILD_DIR OUT_DIR   (an -exp- build needs PMCP_CARD_EXPERIMENTAL=1;
                                                           PMCP_PROFILE as for build_sd.py, default MU1161)
-
-Output = the M.I.B. 3.6.0 tree exactly as in the zip (autorun stays DISARMED: _Swdlautorun.txt), plus
+Output (A251, user 2026-11-28: no M.I.B. files on the card any more, our menu only):
   - pmcp/ and esd/Launcher-sda0.esd from SD_BUILD_DIR (every file checked against its BUILD-MANIFEST.txt first);
   - BUILD-MANIFEST.txt (copied), PMCP_INSTRUKCJA.txt, PMCP_CARD_MANIFEST.txt (hash of every file on the card).
 Nothing on this card runs by itself: the installer is started from GEM, one action (batch) at a time.
@@ -15,15 +12,10 @@ import os
 import pathlib
 import shutil
 import sys
-import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 PROJ = HERE.parent         # this project (any folder name)
-ZIP = PROJ / "mib/downloads/MIB_V3.6.0.zip"
-ZIP_SHA = "4bfc6e725b5cc60c3c8c73081609dabfe1a2016b5d8671e2438592e673a98086"
-PREFIX = "M.I.B._More-Incredible-Bash-3.6.0/"
-MIB_ESD_SHA = "22739f7226f36d089e2e0485fe2b6874aba2ee6b7b57c807de7bc25c0fdc9121"   # = build_sd.py MIB_ESD
 
 
 def _load_profile():
@@ -40,10 +32,10 @@ FW = _load_profile()
 README = """CARD 1 - INSTALL: CarPlay map on the AID (VW MHI2 %(id)s, AID %(cluster)s) - build %(ver)s
 ====================================================================================
 
-This is M.I.B. 3.6.0 plus the CarPlay-on-AID installer. Nothing starts by itself
-(_Swdlautorun.txt is disarmed - do NOT rename it). Everything runs from the green menu (GEM):
+This is the CarPlay-on-AID installer (no M.I.B. functions on this card). Nothing starts by itself.
+Everything runs from the green menu (GEM):
 
-  Card in slot SD1. Hold MENU ~10 s -> =>M.I.B.<= -> pmcp_stream_map_aid
+  Card in slot SD1. Hold MENU ~10 s -> =>M.I.B.<= (our buttons are right there)
   The header must show: %(ver)s
 
   1. Check card and unit (read-only)        -> PMCP_VERIFY_OK state=STOCK
@@ -90,36 +82,17 @@ def main():
         sys.exit("build contains files outside pmcp/ and esd/Launcher-sda0.esd")
     if "pmcp/ODBLOKUJ_ETAP_B" in listed:
         sys.exit("stage B must not be unlocked in a build")
-    # 2. the M.I.B. 3.6.0 tree, unchanged
-    if sha(ZIP.read_bytes()) != ZIP_SHA:
-        sys.exit("M.I.B. zip is not the pinned 3.6.0")
-    with zipfile.ZipFile(ZIP) as z:
-        for n in z.namelist():
-            rel = n[len(PREFIX):] if n.startswith(PREFIX) else None
-            if not rel:
-                continue
-            dst = out / rel
-            if n.endswith("/"):
-                dst.mkdir(parents=True, exist_ok=True)
-                continue
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(z.read(n))
-    if sha((out / "esd/Launcher-sda0.esd").read_bytes()) != MIB_ESD_SHA:
-        sys.exit("M.I.B. menu file is not the one build_sd.py extends")
-    if (out / "Swdlautorun.txt").exists() or not (out / "_Swdlautorun.txt").exists():
-        sys.exit("M.I.B. autorun is not in the disarmed state")
-    if (out / "pmcp").exists() or (out / "pmcp-rescue").exists() or (out / "pmcp-ratunek").exists():
-        sys.exit("unexpected pmcp files in the M.I.B. zip")
-    # 3. overlay: our menu screen (M.I.B. menu + one appended screen) and the installer
+    # 2. the installer and our menu (the whole GEM menu file: the =>M.I.B.<= screen with our buttons, no M.I.B. screens)
     for rel in sorted(listed):
         dst = out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(sdb / rel, dst)
-    if not (out / "esd/Launcher-sda0.esd").read_bytes().startswith((REPO / "archives/mib-3.6.0/Launcher-sda0.esd").read_bytes()):
-        sys.exit("our menu file does not start with the unchanged M.I.B. menu")
+    esd = (out / "esd/Launcher-sda0.esd").read_bytes()
+    if not esd.startswith(b"#") or b"\r\nscreen   =>M.I.B.<= main\r\n" not in esd or b"patch_unit_aio" in esd:
+        sys.exit("our menu file is not our own =>M.I.B.<= menu")
     (out / "PMCP_INSTRUKCJA.txt").write_text(README % {"ver": ver, "id": FW["id"], "cluster": FW["cluster"]})
     shutil.copyfile(sdb / "BUILD-MANIFEST.txt", out / "BUILD-MANIFEST.txt")   # run_tests.sh reads it from the card root
-    # 4. final guards and the card manifest
+    # 3. final guards and the card manifest
     for bad in ("Swdlautorun.txt", "pmcp-rescue", "PMCP_RESCUE_README.txt", "pmcp-ratunek", "PMCP_RATUNEK_README.txt",
                 "pmcp/ODBLOKUJ_ETAP_B"):
         if (out / bad).exists():
