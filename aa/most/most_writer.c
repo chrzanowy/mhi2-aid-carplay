@@ -95,6 +95,7 @@ int most_reopen(most_writer_t *w)
     pthread_mutex_lock(&w->lock);
     w->st.failed = 0; w->st.fail_errno = 0; w->st.fail_what[0] = 0; w->st.done = 0; w->st.in_write_since = 0;
     w->st.reopens++;
+    w->lag_on = 0; w->lag_k = 0;              /* A251: a new device FIFO, a new lag anchor */
     pthread_mutex_unlock(&w->lock);
     memset(&w->dev, 0, sizeof w->dev);
     w->dev.iface_rc = w->dev.packet_rc = w->dev.block_rc = w->dev.flush_rc = w->dev.start_rc = -1;
@@ -208,6 +209,30 @@ static int write_block(most_writer_t *w, const uint8_t *b, wait_state_t *ws)
     }
 }
 
+/* A251: called with w->lock held after an accepted block (see most_stats_t aus_late). The wire time of block k after
+ * the anchor is k * 705/90 ms (705 ticks of 90 kHz per 64 packets, ts_mux.h). */
+static void lag_account(most_writer_t *w, uint64_t now)
+{
+    int64_t lead[TS_BLOCK_PACKETS], off, lag;
+    unsigned n, i;
+    off = (int64_t)now - (int64_t)((w->lag_k * 23500u) / 3u);
+    if (!w->lag_on) { w->lag_on = 1; w->lag_off_min = off; }
+    if (off < w->lag_off_min) w->lag_off_min = off;
+    w->lag_k++;
+    lag = off - w->lag_off_min;
+    /* the anchor follows: ~250 ppm of 7833 us (the two clocks may drift apart) plus lag/128 per block, i.e. the AID is
+     * assumed to pull its clock back onto the PCR within about 1 s (128 blocks) after a stall (assumption, A251) */
+    w->lag_off_min += 2 + lag / 128;
+    w->st.lag_us_last = (uint64_t)lag;
+    if ((uint64_t)lag > w->st.lag_us_max) w->st.lag_us_max = (uint64_t)lag;
+    n = ts_mux_block_leads(w->mux, lead, TS_BLOCK_PACKETS);
+    for (i = 0; i < n && i < TS_BLOCK_PACKETS; ++i) {
+        int64_t lead_us = lead[i] * 100 / 9;
+        if (lag >= lead_us) w->st.aus_late++;
+        else if (lead_us - lag < 10000) w->st.aus_tight++;
+    }
+}
+
 static void *writer_main(void *arg)
 {
     most_writer_t *w = (most_writer_t *)arg;
@@ -234,6 +259,7 @@ static void *writer_main(void *arg)
             if (dt >= 50000u) w->st.slow_writes++;
             w->st.write_us_sum += dt;
             w->st.write_us_last = dt;
+            lag_account(w, t0 + dt);
         }
         pthread_mutex_unlock(&w->lock);
         if (r != 0) break;

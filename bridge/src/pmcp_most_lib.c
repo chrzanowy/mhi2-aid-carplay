@@ -561,7 +561,8 @@ static void log_metrics(void)
     cpmap_log_fprintf(stderr, CPMAP_BRIDGE_LOG_LIMIT,
             "bridge: metrics blocks=%llu queue=%u queue_hi=%u frames=%lu keys=%lu drops=%lu aus_out=%llu "
             "write_us=%llu write_us_max=%llu slow_writes=%llu hist_write_us=%llu,%llu,%llu,%llu,%llu,%llu "
-            "eagain=%llu lead_first_min=%lld lead_last_min=%lld pts_rebase=%llu/%llu pts_slew=%llu pts_forced=%llu\n",
+            "eagain=%llu lead_first_min=%lld lead_last_min=%lld pts_rebase=%llu/%llu pts_slew=%llu pts_forced=%llu "
+            "aus_late=%llu aus_tight=%llu lag_ms=%llu lag_ms_max=%llu pts_gap_small=%llu\n",
             (unsigned long long)w.blocks, queued, m.queue_packets_hi, g_frames, g_keyframes, g_drops,
             (unsigned long long)m.aus_out, (unsigned long long)w.write_us_last,
             (unsigned long long)w.write_us_max, (unsigned long long)w.slow_writes,
@@ -569,7 +570,22 @@ static void log_metrics(void)
             (unsigned long long)w.hist[3], (unsigned long long)w.hist[4], (unsigned long long)w.hist[5],
             (unsigned long long)w.eagain, (long long)m.lead_first_min, (long long)m.lead_last_min,
             (unsigned long long)m.pts_rebase_up, (unsigned long long)m.pts_rebase_down,
-            (unsigned long long)m.pts_slew_down, (unsigned long long)m.pts_forced_step);
+            (unsigned long long)m.pts_slew_down, (unsigned long long)m.pts_forced_step,
+            (unsigned long long)w.aus_late, (unsigned long long)w.aus_tight,
+            (unsigned long long)(w.lag_us_last / 1000u), (unsigned long long)(w.lag_us_max / 1000u),
+            (unsigned long long)m.pts_gap_small);
+    {
+        /* A251: late AUs at the AID also go to the unrotated events.log, only when they grew (at most every 5 s) */
+        static uint64_t last_late, last_tight;
+        if (w.aus_late != last_late || w.aus_tight != last_tight) {
+            pmcp_event("late-aus late=%llu (+%llu) tight=%llu (+%llu) lag_ms_max=%llu pts_gap_small=%llu queue_hi=%u",
+                       (unsigned long long)w.aus_late, (unsigned long long)(w.aus_late - last_late),
+                       (unsigned long long)w.aus_tight, (unsigned long long)(w.aus_tight - last_tight),
+                       (unsigned long long)(w.lag_us_max / 1000u), (unsigned long long)m.pts_gap_small,
+                       m.queue_packets_hi);
+            last_late = w.aus_late; last_tight = w.aus_tight;
+        }
+    }
 }
 
 static void status_now(uint32_t generation, uint32_t next_sequence, uint64_t now_us)

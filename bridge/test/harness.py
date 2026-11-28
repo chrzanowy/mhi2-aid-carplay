@@ -334,6 +334,35 @@ def test_enomem():
     w.cleanup()
 
 
+def test_late_aus():
+    """A251: late AUs at the AID (estimate in aa/most most_writer). Steady line rate: none late; a 300 ms MOST stall
+    (the FIFO stops draining, the AID clock goes on) makes AUs whose lead is under the lag late."""
+    if not LIB:
+        print('skip   late-aus: stage 2 (bridge-host-lib) only')
+        return
+    def run(name, env):
+        r = Run(name, env=env).start()
+        r.produce('--frames', 200, '--idr-on-request', 1)
+        time.sleep(0.6)
+        r.stop()
+        log = r.logtext()
+        last = re.findall(r'aus_late=(\d+) aus_tight=(\d+) lag_ms=\d+ lag_ms_max=(\d+) pts_gap_small=(\d+)', log)
+        return r, log, last[-1] if last else None
+    r, log, m = run('late-steady', {})
+    print(f'info   late-steady: aus_late/tight/lag_ms_max/gap_small = {m}', flush=True)
+    check('late-aus: steady line rate: metrics line has the counters, aus_late=0, lag_ms_max < 50',
+          m is not None and m[0] == '0' and int(m[2]) < 50, m)
+    check('late-aus: steady: no late-aus event', not any('late-aus' in e for e in events_of(r)))
+    r.cleanup()
+    r, log, m = run('late-stall', dict(HOST_MLB_STALL_AT_BLOCK='150', HOST_MLB_STALL_MS='300'))
+    print(f'info   late-stall: aus_late/tight/lag_ms_max/gap_small = {m}', flush=True)
+    check('late-aus: 300 ms MOST stall: aus_late > 0, lag_ms_max >= 250', m is not None and int(m[0]) > 0 and
+          int(m[2]) >= 250, m)
+    ev = [e for e in events_of(r) if 'late-aus' in e]
+    check('late-aus: stall: late-aus event in events.log', len(ev) >= 1 and re.search(r'late=[1-9]', ev[0]) is not None, ev)
+    r.cleanup()
+
+
 def write_contract(dirname, name, line):
     tmp = os.path.join(dirname, f'{name}.tmp.{os.getpid()}')
     with open(tmp, 'w') as f: f.write(line)
@@ -776,7 +805,7 @@ def main():
     tests = [('provenance', test_provenance), ('steady', None), ('real-h264', None), ('parity', test_upstream_parity), ('force-idr', test_force_idr),
              ('slow-recovery', test_slow_recovery),
              ('enomem', test_enomem), ('session', test_session_stop), ('gate', test_gate), ('log', test_log_rotation),
-             ('events', test_events)]
+             ('events', test_events), ('late-aus', test_late_aus)]
     for name, fn in tests:
         if ONLY and name not in ONLY: continue
         if LIB and name in ('parity', 'slow-recovery'):

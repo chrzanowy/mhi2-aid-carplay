@@ -62,6 +62,11 @@ typedef struct {
     uint64_t in_write_since;                 /* monotonic us when the current write began, 0 = not writing */
     int poll_off;                            /* auto: poll found useless, sleeping instead */
     unsigned reopens;                        /* v15: most_reopen attempts */
+    /* A251, late AUs at the AID (estimate): the wire time of the blocks is 64 packets at 12.288 Mbit/s each; lag = how
+     * much later than that the latest block was accepted, against the earliest seen (driver FIFO depth), with 250 ppm
+     * of clock drift allowed. An AU completed in a block is late when lag >= its lead (PTS - PCR of its last packet):
+     * the AID, whose clock follows the line rate, gets it after its presentation time. Tight = less than 10 ms spare. */
+    uint64_t aus_late, aus_tight, lag_us_max, lag_us_last;
     int failed, fail_errno, done;
     char fail_what[64];
 } most_stats_t;
@@ -77,6 +82,9 @@ typedef struct {
     most_devinfo_t dev;
     most_stats_t st;
     uint64_t t_start_us;
+    int lag_on;                               /* writer thread only: the lag anchor is set */
+    uint64_t lag_k;                           /* blocks since the anchor */
+    int64_t lag_off_min;                      /* earliest (accept time - wire time) seen, us */
 } most_writer_t;
 
 uint64_t most_now_us(void);

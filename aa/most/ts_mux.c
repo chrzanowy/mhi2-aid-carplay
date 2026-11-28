@@ -290,6 +290,7 @@ static uint64_t assign_pts(ts_mux_t *m, uint64_t n, uint32_t packets, uint64_t t
         uint64_t step = m->cfg.min_step_90k != 0u ? m->cfg.min_step_90k : 1u;
         if (m->sent_first && pts < m->last_pts + step) { pts = m->last_pts + step; m->st.pts_forced_step++; }
     }
+    if (m->sent_first && pts < m->last_pts + 90u) m->st.pts_gap_small++;
     m->last_pts = pts;
     {
         int64_t lf = (int64_t)pts - (int64_t)pcr_first, ll = (int64_t)pts - (int64_t)pcr_last;
@@ -298,6 +299,7 @@ static uint64_t assign_pts(ts_mux_t *m, uint64_t n, uint32_t packets, uint64_t t
         if (!m->st.have_lead || ll < m->st.lead_last_min) m->st.lead_last_min = ll;
         m->st.lead_first_last = lf;
         m->st.have_lead = 1;
+        m->cur_lead_last = ll;
     }
     return pts;
 }
@@ -450,6 +452,8 @@ static void video_packet(ts_mux_t *m, uint8_t p[TS_PACKET])
         /* the AU's last packet: its pool bytes are free from now on */
         m->active = 0;
         m->st.aus_out++;
+        if (m->blk_done < TS_BLOCK_PACKETS) m->blk_lead[m->blk_done] = m->cur_lead_last;
+        m->blk_done++;
         if (m->cur.keyframe) m->st.keyframes_out++;
         if (m->cur_packet != m->cur.packets) m->st.packet_count_mismatch++;   /* never: the count is exact */
     }
@@ -459,6 +463,7 @@ void ts_mux_fill_block(ts_mux_t *m, uint8_t block[TS_BLOCK_BYTES])
 {
     unsigned i;
     pthread_mutex_lock(&m->lock);
+    m->blk_done = 0;
     for (i = 0; i < TS_BLOCK_PACKETS; ++i) {
         uint8_t *p = block + i * TS_PACKET;
         uint64_t phase = m->n % TS_PSI_INTERVAL;
@@ -476,4 +481,11 @@ void ts_mux_fill_block(ts_mux_t *m, uint8_t block[TS_BLOCK_BYTES])
     }
     m->st.packets_out = m->n;
     pthread_mutex_unlock(&m->lock);
+}
+
+unsigned ts_mux_block_leads(const ts_mux_t *m, int64_t *out, unsigned max)
+{
+    unsigned i, n = m->blk_done < TS_BLOCK_PACKETS ? m->blk_done : TS_BLOCK_PACKETS;
+    for (i = 0; i < n && i < max; ++i) out[i] = m->blk_lead[i];
+    return n;
 }

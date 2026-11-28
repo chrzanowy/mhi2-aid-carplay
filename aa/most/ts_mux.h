@@ -97,6 +97,7 @@ typedef struct {
     uint64_t packets_out, video_packets, null_packets, aus_out, aus_started, keyframes_out;
     uint64_t pts_rebase_up, pts_rebase_down, pts_forced_step;
     uint64_t pts_slew_down;   /* AUs moved down by a slew step (cfg.slew_down_90k), not counted in pts_rebase_down */
+    uint64_t pts_gap_small;   /* AUs whose PTS is less than 1 ms (90 ticks) after the previous AU's (A251 diagnostics) */
     int64_t lead_first_min, lead_first_max, lead_last_min, lead_first_last;   /* 90 kHz */
     int have_lead;
     uint64_t aus_without_ps;  /* keyframes sent before any SPS/PPS was known */
@@ -134,6 +135,10 @@ typedef struct {
     int disc_next;            /* v15 (MOST reclaim): the next AU started carries the discontinuity flag */
     int have_origin;
     uint64_t origin_pts, origin_t_us, last_pts;
+    int64_t cur_lead_last;    /* PTS minus PCR at the current AU's last packet (90 kHz) */
+    /* consumer thread only (no lock): the AUs whose last packet went into the latest ts_mux_fill_block (A251) */
+    unsigned blk_done;
+    int64_t blk_lead[TS_BLOCK_PACKETS];
     ts_mux_stats_t st;
 } ts_mux_t;
 
@@ -160,5 +165,8 @@ void ts_mux_snapshot(ts_mux_t *m, ts_mux_stats_t *out);
 
 /* Consumer: the next 64 packets. Never blocks on input: PSI/PCR at their slots, queued video, else null. */
 void ts_mux_fill_block(ts_mux_t *m, uint8_t block[TS_BLOCK_BYTES]);
+/* Consumer thread only, right after ts_mux_fill_block: the leads (PTS - PCR of the AU's last packet, 90 kHz) of the AUs
+ * that block completed, at most max of them. Returns how many AUs the block completed (A251: late-AU estimate). */
+unsigned ts_mux_block_leads(const ts_mux_t *m, int64_t *out, unsigned max);
 
 #endif
