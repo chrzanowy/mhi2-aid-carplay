@@ -67,10 +67,12 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
                       ("ui", "ui: AID navigation configuration in App-Connect settings, saves trial starts without the card")]
 # Experimental cards only: the wireless CarPlay HMI hook of the WL project (separate private repo; the JAR is pinned
 # here and lives outside git, build/wl-<sha8>/pmcp-wl.jar). Not in main menu 4; inactive without a WL session file.
-# WL commit 9c1c8d6 (A250): replaces one factory class, the SI HsmTarget; new classes only in com.wlcp.hmi. Run-time
+# WL commit 01ecebe (A251): replaces one factory class, the SI HsmTarget; new classes only in com.wlcp.hmi. Run-time
 # identity check of the factory classes it relies on (com/wlcp/hmi/Identity): on a mismatch wl stays off for that start.
-# 9c1c8d6: CarPlay screen restored after a refused take (V5-5/V5-6), HFP drop off unless /mnt/persist/wlcp/HFP_DROP_ON
-WL_JAR_PIN = ("build/wl-f8a84c89/pmcp-wl.jar", "f8a84c89401ee82533643e28766936c58791d2fab4e1933442256566ba4dc0a0", 43488)
+# User rule 2026-11-28: wl never takes the screen (while the car holds it every updateMode reports the car's side); it only
+# gives CarPlay back after the car's own use ends (untake/unborrow, showui at most 3 per 60 s). f8a84c89 withdrawn.
+# HFP drop off unless /mnt/persist/wlcp/HFP_DROP_ON.
+WL_JAR_PIN = ("build/wl-b889871b/pmcp-wl.jar", "b889871bf2a1c90d8587d99457bdee1c2ac0ec86dc401565eb2a82f32cdde5bf", 43377)
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
 # only what the profile supports reaches the card, the GEM menu and the settings page
