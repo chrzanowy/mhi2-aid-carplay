@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # pmcp experimental cards only (GEM "Bridge: use pmcp-most"): mathsls's dio_manager.wrapper.sh (GPL-3.0,
 # upstream/mathsls/MU1161/791_AID12.3/payload/common, sha256 8c12f697...) unchanged, plus one block before the exec:
-# the MOST contract owner for the wired CarPlay stream (docs/en/07-installer.md, "Experimental: own MOST bridge").
+# the MOST contract owner for the wired CarPlay stream (docs/en/07-installer.md, "Experimental: own MOST bridge"),
+# and the launcher log moved from /ramdisk to the log root (block "pmcp: launcher log" below).
 
 ROOT=/mnt/app/carplaymaps
 REAL="$ROOT/stock_first/dio_manager.real"
@@ -13,8 +14,22 @@ PAIR_HELPER="$PAIR_ROOT/carplay-pairing-helper"
 PAIR_CORE="$PAIR_ROOT/libCarPlayPairingCore.so"
 SUPERVISOR="$ROOT/carplay-cluster-supervisor"
 BRIDGE="$ROOT/altscreen-most-bridge"
-LOG=/ramdisk/carplaymaps-launcher.log
 PIDFILE=/ramdisk/carplay-dio-manager.pid
+# pmcp: launcher log in the log root (one directory for every CarPlay log, user decision 2026-11-28; PMCP_LOG_ROOT
+# overrides it, as for the bridge and the supervisor). The logs dir is made only if its parent (/mnt/ota/pmcp, made
+# by the installer, removed by restore) already exists; else no log. Cap 16 KB: a file over 15 KB moves to
+# launcher.log.1 at the start of this run (one copy; a run adds well under 1 KB). Done before LD_PRELOAD is set.
+LOGROOT=${PMCP_LOG_ROOT:-/mnt/ota/pmcp/logs}
+LOG=/dev/null
+if test -d "$LOGROOT" || { test -d "${LOGROOT%/*}" && mkdir "$LOGROOT" 2>/dev/null; }; then
+    LOG="$LOGROOT/launcher.log"
+    (
+        unset LD_PRELOAD
+        S=$(awk '{ n += length($0) + 1 } END { print n + 0 }' "$LOG" 2>/dev/null)
+        case $S in ""|*[!0-9]*) S=0 ;; esac
+        if test "$S" -gt 15360; then mv -f "$LOG" "$LOG.1"; fi
+    ) >/dev/null 2>&1
+fi
 
 log_line() {
     echo "$1" >> "$LOG" 2>/dev/null || true

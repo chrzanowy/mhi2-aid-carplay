@@ -37,7 +37,7 @@ if QUICK:
 
 def events(car, word):
     n = 0
-    d = os.path.join(car.ram, 'pmcp-most')
+    d = car.logs
     for f in ('events.log.1', 'events.log'):
         p = os.path.join(d, f)
         if os.path.exists(p):
@@ -46,7 +46,7 @@ def events(car, word):
 
 
 def drops(car):
-    p = os.path.join(car.ram, 'pmcp-most', 'bridge.log')
+    p = os.path.join(car.logs, 'bridge.log')
     text = ''
     for f in (p + '.1', p):
         if os.path.exists(f):

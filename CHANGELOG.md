@@ -5,6 +5,13 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased (experimental)
 
+- **CarPlay logs survive a restart and never fill a disk:** the bridge (`bridge.log`, `events.log`), the MOST
+  supervisor (`sup.log`) and the pmcp-most dio_manager wrapper (`launcher.log`) write to one directory,
+  `/mnt/ota/pmcp/logs`, instead of `/ramdisk`; at most 352 KB in all, nothing is written while that partition has less
+  than 1 MB free, and the directory is made only when the installer's `/mnt/ota/pmcp` exists. New `diag.log` from the
+  supervisor: free space of `/mnt/persist`, the log root and `/ramdisk`, free memory and the pids of dio_manager,
+  mm-ipod, the pairing helper and the bridge, sampled every 30 s, a line on every change. pmcp-most `5b952bdf`,
+  supervisor `e02d6078`.
 - **30 fps on experimental cards:** main menu 2 installs `map-square` (at most 30 fps, an IDR every 5 frames); the A/B
   buttons offer 30 fps with an IDR every 10 or 30 frames (new `map-square-kf30`, about one per second at full motion).
   Release cards stay at `map-square-fps40` until the car confirms 30 fps (A251).

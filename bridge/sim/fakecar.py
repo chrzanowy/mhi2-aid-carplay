@@ -640,7 +640,11 @@ class Car:
         self.ram = os.path.join(self.dir, 'ramdisk')
         self.app = os.path.join(self.dir, 'app')
         self.src = os.path.join(self.ram, 'most-src')
-        for d in (self.src, os.path.join(self.app, 'stock_first'), os.path.join(self.dir, 'dev', 'mlb')):
+        # log root (user decision 2026-11-28: /mnt/ota/pmcp/logs on the unit); the installer makes ota/pmcp
+        self.logs = os.path.join(self.dir, 'ota', 'pmcp', 'logs')
+        self.proc = os.path.join(self.dir, 'proc')   # empty fake procfs for the supervisor's diag.log
+        for d in (self.src, os.path.join(self.app, 'stock_first'), os.path.join(self.dir, 'dev', 'mlb'),
+                  os.path.dirname(self.logs), self.proc, os.path.join(self.dir, 'persist')):
             os.makedirs(d)
         self.dev = os.path.join(self.dir, 'dev', 'mlb', 'isoTX2')
         open(self.dev, 'w').close()
@@ -671,7 +675,8 @@ class Car:
                         PMCP_SUP_DMDT=os.path.join(HERE, 'dmdt'), PMCP_SUP_LN=os.path.join(HERE, 'ln'),
                         PMCP_SUP_LINK=os.path.join(self.dir, 'dev', 'pmcp-isoTX2'), PMCP_SUP_DEV=self.dev,
                         PMCP_SUP_FLUSH=os.path.join(self.dir, 'dev', 'flush'),
-                        PMCP_MOST_LOG=os.path.join(self.ram, 'pmcp-most', 'bridge.log'),
+                        PMCP_LOG_ROOT=self.logs, PMCP_DIAG_PROC=self.proc,
+                        PMCP_DIAG_MEM=os.path.join(self.dir, 'proc'), PMCP_DIAG_PERSIST=os.path.join(self.dir, 'persist'),
                         PMCP_AA_RUNDIR=self.ram,
                         HOST_RING_PATH=os.path.join(self.ram, 'carplay-alt-ring.bin'),
                         PMCP_MOST_RING=os.path.join(self.ram, 'carplay-alt-ring.bin'),
@@ -680,7 +685,8 @@ class Car:
                         HOST_INTRO_ONCE_PATH=os.path.join(self.dir, 'intro-played'),
                         HOST_DMDT_PATH=os.path.join(HERE, 'dmdt'),
                         HOST_RECLAIM_WINDOW_US=os.environ.get('FAKECAR_RECLAIM_US', str(180 * 1000000)))
-        for k in ('PMCP_SUP_TIME_DIV', 'CARPLAY_CLUSTER_INTRO', 'FAKECAR_TAG') + tuple(
+        for k in ('PMCP_SUP_TIME_DIV', 'CARPLAY_CLUSTER_INTRO', 'FAKECAR_TAG', 'PMCP_MOST_LOG', 'PMCP_MOST_EVENTS',
+                  'PMCP_SUP_LOGDIR', 'PMCP_LOG_FREE_KB', 'PMCP_DIAG_PERIOD_MS', 'PMCP_DIAG_RAMDISK_FREE_KB') + tuple(
                 k for k in os.environ if k.startswith(('PMCP_AA_', 'HOST_MLB_'))):
             self.env.pop(k, None)
 
@@ -1098,14 +1104,21 @@ def common_invariants(car):
                 fights.append('%.2f dmdt %s while %s holds' % (t, x, set(opened.values())))
     check(f'{n}: dmdt restore only after isoTX2 was closed', not restore_open, ' '.join(restore_open))
     check(f'{n}: nobody fights a live holder (no open, no dc 72 against the other)', not fights, '; '.join(fights[:4]))
-    big = []
-    logdir = os.path.join(car.ram, 'pmcp-most')
+    big, total = [], 0
+    caps = {'bridge.log': 64, 'bridge.log.1': 64, 'events.log': 32, 'events.log.1': 32, 'sup.log': 32,
+            'sup.log.1': 32, 'diag.log': 32, 'diag.log.1': 32}
+    logdir = car.logs
     if os.path.isdir(logdir):
         for f in os.listdir(logdir):
             s = os.path.getsize(os.path.join(logdir, f))
-            if s > 64 * 1024:
+            total += s
+            if s > caps.get(f, 0) * 1024:
                 big.append('%s=%d' % (f, s))
-    check(f'{n}: logs in /ramdisk within 64 KB each', not big, ' '.join(big))
+    check(f'{n}: logs in the log root within their caps (unknown files not allowed), all within 512 KB',
+          not big and total <= 512 * 1024, ' '.join(big) + ' total=%d' % total)
+    rd = os.path.join(car.ram, 'pmcp-most')
+    stray = [f for f in os.listdir(rd) if f != 'sup.pid'] if os.path.isdir(rd) else []
+    check(f'{n}: no log in /ramdisk/pmcp-most (only the supervisor pid file)', not stray, ' '.join(stray))
     check(f'{n}: no bridge left after the supervisor stopped', not car.leftover, ' '.join(car.leftover))
     check(f'{n}: supervisor stopped on SIGTERM', not car.bb.find('car', 'did not stop'))
     check(f'{n}: after shutdown the cluster is back on the VW map', car.view == 'vw' and car.screen and
@@ -1264,7 +1277,7 @@ ISX_P_BYTES, ISX_IDR_BYTES, ISX_BURST_S, ISX_LEAD_S = 40000, 50000, 3.0, 4.0
 
 def bridge_counters(car):
     """The bridge's own view, read from its logs only: last metrics line, exit line of events.log, reset lines."""
-    d = os.path.join(car.ram, 'pmcp-most')
+    d = car.logs
     log = ''
     for n in ('bridge.log.1', 'bridge.log'):
         try:

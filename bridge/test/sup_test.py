@@ -63,12 +63,24 @@ class Rig:
         }[bridge_mode]
         script(os.path.join(self.app, "altscreen-most-bridge"), body.replace("%s", self.ev))
         os.symlink(self.dev, self.link)   # the lsd.sh block made it at start
+        # persistent logs (user decision 2026-11-28): <d>/ota/pmcp/logs (the log root), the parent pmcp made by the installer
+        self.persist = os.path.join(self.d, "ota")
+        self.logs = os.path.join(self.persist, "pmcp", "logs")
+        os.makedirs(os.path.join(self.persist, "pmcp"))
+        self.proc = os.path.join(self.d, "proc")   # fake QNX procfs: <pid>/exefile
+        os.makedirs(self.proc)
+        self.mem = os.path.join(self.d, "memfree")  # stands for /proc: its size is the free memory
+        with open(self.mem, "wb") as f:
+            f.truncate(200 * 1024 * 1024)
         self.env = dict(os.environ, PMCP_SUP_RAMDISK=self.ram, PMCP_SUP_APP=self.app, PMCP_MOST_SRC_DIR=self.src,
                         PMCP_SUP_DMDT=os.path.join(self.d, "dmdt"), PMCP_SUP_LN=os.path.join(self.d, "ln"),
                         PMCP_SUP_LINK=self.link, PMCP_SUP_DEV=self.dev,
                         PMCP_SUP_FLUSH=os.path.join(self.d, "flush"), PMCP_SUP_TIME_DIV="10",
-                        PMCP_MOST_RING=os.path.join(self.ram, "carplay-alt-ring.bin"))
-        self.env.pop("PMCP_AA_RUNDIR", None)
+                        PMCP_MOST_RING=os.path.join(self.ram, "carplay-alt-ring.bin"),
+                        PMCP_SUP_LOGDIR=self.logs, PMCP_DIAG_PROC=self.proc, PMCP_DIAG_MEM=self.mem,
+                        PMCP_DIAG_PERSIST=self.persist)
+        for k in ("PMCP_AA_RUNDIR", "PMCP_LOG_FREE_KB", "PMCP_DIAG_RAMDISK_FREE_KB", "PMCP_DIAG_PERIOD_MS"):
+            self.env.pop(k, None)
         self.sleeper = subprocess.Popen(["sleep", "300"])
         self.p = None
 
@@ -81,12 +93,18 @@ class Rig:
         with open(self.ev) as f:
             return [l.strip() for l in f if l.strip()]
 
-    def log(self):
+    def log(self, name="sup.log"):
         try:
-            with open(os.path.join(self.ram, "pmcp-most", "sup.log")) as f:
+            with open(os.path.join(self.logs, name)) as f:
                 return f.read()
         except OSError:
             return ""
+
+    def diag(self):
+        return [l for l in (self.log("diag.log.1") + self.log("diag.log")).splitlines() if " diag " in l]
+
+    def fake_proc(self, pid, exe):
+        write(os.path.join(self.proc, str(pid), "exefile"), exe + "\n")
 
     def wired_on(self, pid=None):
         write(os.path.join(self.ram, "carplay-dio-manager.pid"), "%d\n" % (pid or self.sleeper.pid))
@@ -365,6 +383,116 @@ r, copy = boot_rig("pmcp")
 write(os.path.join(r.app, "stock_first", "DISABLED"), "")
 res = subprocess.run([copy, "--boot"], env=r.env, timeout=5)
 ok(res.returncode == 0 and "boot-skip disabled" in r.log() and "supervisor-started" not in r.log(), "--boot with DISABLED: skip")
+r.stop()
+
+print("== persistent logs and the log guard (2026-11-28)")
+r = Rig()
+r.env.pop("PMCP_SUP_LOGDIR")
+r.env["PMCP_LOG_ROOT"] = r.logs   # the shared log root (bridge, supervisor, diag, wrapper)
+r.start()
+r.wired_on()
+ok(r.wait(lambda: has_bridge(r)), "bridge started")
+ok(r.wait(lambda: "state-cp-active" in r.log()), "sup.log in the log root")
+ok(os.path.exists(os.path.join(r.ram, "pmcp-most", "sup.pid")), "pid file stays in /ramdisk/pmcp-most (IPC)")
+ok(sorted(os.listdir(os.path.join(r.ram, "pmcp-most"))) == ["sup.pid"], "no log file in /ramdisk/pmcp-most")
+r.stop()
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "pmcp_most_sup.c")).read()
+ok('env_or("PMCP_SUP_LOGDIR", pmcp_log_root())' in src and "#define LOG_LIMIT        32768" in src,
+   "default log dir = the log root (PMCP_LOG_ROOT, /mnt/ota/pmcp/logs), 32 KB per file")
+
+r = Rig()
+shutil.rmtree(os.path.join(r.persist, "pmcp"))   # factory unit / after restore
+r.start()
+r.wired_on()
+ok(r.wait(lambda: has_bridge(r)), "no /mnt/ota/pmcp: the supervisor still takes over")
+time.sleep(0.2)
+ok(os.listdir(r.persist) == [], "no /mnt/ota/pmcp: nothing created (no pmcp, no logs)")
+r.stop()
+
+r = Rig()
+r.env["PMCP_LOG_FREE_KB"] = "1000"
+r.start()
+r.wired_on()
+ok(r.wait(lambda: has_bridge(r)), "log root < 1 MB free: the supervisor still takes over")
+time.sleep(0.2)
+ok(not os.path.exists(os.path.join(r.logs, "sup.log")) and not os.path.exists(os.path.join(r.logs, "diag.log")),
+   "log root < 1 MB free: no sup.log, no diag.log")
+r.stop()
+
+r = Rig()
+os.makedirs(r.logs)
+write(os.path.join(r.logs, "sup.log"), ("y" * 99 + "\n") * 327)   # 32700 bytes
+write(os.path.join(r.logs, "sup.log.1"), "OLD1\n")
+r.start()
+ok(r.wait(lambda: "ring-created" in r.log()), "sup.log rotated: the later lines in a new sup.log")
+ok(open(os.path.join(r.logs, "sup.log.1")).read().startswith("yyy") and "supervisor-started" in r.log("sup.log.1") and
+   os.path.getsize(os.path.join(r.logs, "sup.log.1")) <= 32768 and
+   os.path.getsize(os.path.join(r.logs, "sup.log")) <= 32768 and not os.path.exists(os.path.join(r.logs, "sup.log.2")),
+   "sup.log: one .1 copy, both <= 32 KB")
+r.stop()
+
+print("== diag.log")
+r = Rig()
+r.env["PMCP_DIAG_PERIOD_MS"] = "200"
+r.fake_proc(100, "/mnt/app/carplaymaps/stock_first/dio_manager.real")
+r.fake_proc(101, "/usr/sbin/mm-ipod")
+r.fake_proc(102, "/mnt/app/carplaymaps/security_bridge/carplay-pairing-helper")
+r.fake_proc(103, "/bin/sh")
+write(os.path.join(r.ram, "carplay-dio-manager.pid"), "100\n")
+r.start()
+ok(r.wait(lambda: any("reason=start" in l for l in r.diag())), "diag: start line")
+first = next((l for l in r.diag() if "reason=start" in l), "")
+ok(" dio_manager=100 " in first and " mm-ipod=101 " in first and " carplay-pairing-helper=102 " in first
+   and " altscreen-most-bridge=0 " in first and " dio_pidfile=100" in first and " mem_free_kb=204800 " in first
+   and " persist_free_kb=" in first and " ramdisk_free_kb=" in first, "diag: start line has pids, pid file, memory, space")
+time.sleep(0.5)
+n_before = len(r.diag())
+ok(n_before == 1, "diag: no line while nothing changes (%d)" % n_before)
+shutil.rmtree(os.path.join(r.proc, "101"))
+r.fake_proc(205, "/usr/sbin/mm-ipod")
+r.fake_proc(206, "/mnt/app/carplaymaps/altscreen-most-bridge")
+ok(r.wait(lambda: any("pid-change" in l for l in r.diag())), "diag: pid-change line")
+ch = next((l for l in r.diag() if "pid-change" in l), "")
+ok("changes=mm-ipod:101->205,altscreen-most-bridge:0->206" in ch, "diag: changes list old->new pids")
+with open(r.mem, "r+b") as f:
+    f.truncate(150 * 1024 * 1024)
+ok(r.wait(lambda: any("mem-drop" in l for l in r.diag())), "diag: free memory -25 %: mem-drop line")
+with open(r.mem, "r+b") as f:
+    f.truncate(140 * 1024 * 1024)
+time.sleep(0.5)
+ok(sum("mem-drop" in l for l in r.diag()) == 1, "diag: -7 % since the last line: no second mem-drop")
+ok(r.wait(lambda: any("summary" in l for l in r.diag()), 4.0), "diag: summary line after 10 samples")
+ok(not any("ramdisk-low" in l for l in r.diag()), "diag: no ramdisk-low with room on /ramdisk")
+r.stop()
+
+r = Rig()
+r.env["PMCP_DIAG_PERIOD_MS"] = "200"
+r.env["PMCP_DIAG_RAMDISK_FREE_KB"] = "800"
+for name, kb in (("big.bin", 900), ("most-src/x.dat", 300), ("a", 1), ("b", 2), ("c", 3), ("d", 4)):
+    with open(os.path.join(r.ram, name), "wb") as f:
+        f.truncate(kb * 1024)
+r.start()
+ok(r.wait(lambda: any("ramdisk-top" in l for l in r.diag())), "diag: /ramdisk < 1 MB: ramdisk-top line")
+ok(any("reason=start,ramdisk-low" in l and "ramdisk_free_kb=800" in l for l in r.diag()), "diag: ramdisk-low reason")
+top = next((l for l in r.diag() if "ramdisk-top" in l), "")
+ok("files=carplay-alt-ring.bin:16386,big.bin:900,most-src/x.dat:300,d:4,c:3" in top, "diag: the 5 largest files, largest first: " + top[-80:])
+time.sleep(0.5)
+ok(sum("ramdisk-low" in l for l in r.diag()) >= 2, "diag: a line at every sample while /ramdisk stays low")
+r.stop()
+
+r = Rig()
+r.env["PMCP_DIAG_PERIOD_MS"] = "1"
+r.env["PMCP_DIAG_RAMDISK_FREE_KB"] = "800"
+for i in range(5):
+    with open(os.path.join(r.ram, "file-with-a-long-name-%d.bin" % i), "wb") as f:
+        f.truncate(1024 * (i + 1))
+r.start()
+ok(r.wait(lambda: os.path.exists(os.path.join(r.logs, "diag.log.1")), 20.0), "diag: rotated to diag.log.1")
+time.sleep(0.3)
+sizes = [os.path.getsize(os.path.join(r.logs, n)) for n in ("diag.log", "diag.log.1")]
+ok(all(x <= 32768 for x in sizes) and not os.path.exists(os.path.join(r.logs, "diag.log.2")),
+   "diag: both files <= 32 KB, no .2 (%s)" % sizes)
+ok(all(l.startswith("up_ms=") for l in (r.log("diag.log.1") + r.log("diag.log")).splitlines()), "diag: only whole lines")
 r.stop()
 
 print("SUPERVISOR TESTS: %d ok, %d failed" % (OK, BAD))

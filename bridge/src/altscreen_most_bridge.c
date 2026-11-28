@@ -1635,7 +1635,7 @@ int main(int argc, char **argv)
     uint32_t pmcp_replay_end = 0;  /* pmcp: first sequence not consumed before the cut */
     unsigned int i;
     memset(&config, 0, sizeof(config));
-    pmcp_log_init();  /* pmcp: stderr -> /ramdisk/pmcp-most/bridge.log */
+    pmcp_log_init();  /* pmcp: stderr -> <log root>/bridge.log */
     pmcp_most_init(); /* pmcp: consumer status, session files */
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);

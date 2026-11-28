@@ -571,6 +571,60 @@ def test_log_rotation():
     r.cleanup()
 
 
+def persist_run(name, make_parent, env=None):
+    """A bridge run with the log root PMCP_LOG_ROOT=<run>/ota/pmcp/logs (the default layout of the unit); the
+    parent ota/pmcp is made only when make_parent is set (a factory unit / after restore has none)."""
+    r = Run(name, env=env)
+    persist = os.path.join(r.dir, 'ota')
+    os.makedirs(persist)
+    if make_parent: os.makedirs(os.path.join(persist, 'pmcp'))
+    logs = os.path.join(persist, 'pmcp', 'logs')
+    r.log = os.path.join(logs, 'bridge.log')
+    r.env.pop('PMCP_MOST_LOG', None)   # the default name in the log root
+    r.env['PMCP_LOG_ROOT'] = logs
+    r.start()
+    r.produce('--frames', 30)
+    time.sleep(0.3)
+    rc = r.stop()
+    return r, persist, logs, rc
+
+
+def test_persist_logs():
+    """Log guard (user decision 2026-11-28): logs in /mnt/ota/pmcp/logs, never creating /mnt/ota/pmcp,
+    no write below 1 MB free on the partition; the video path never depends on it."""
+    r, persist, logs, rc = persist_run('persist-ok', True)
+    names = sorted(os.listdir(logs)) if os.path.isdir(logs) else []
+    check('log root: logs dir made under an existing pmcp dir, bridge.log + events.log there', names ==
+          ['bridge.log', 'events.log'] and 'bridge: complete' in r.logtext(), names)
+    check('log root: nothing on inherited stderr, exit 0', os.path.getsize(r.stderr_path) == 0 and rc == 0, rc)
+    r.cleanup()
+    r, persist, logs, rc = persist_run('persist-no-parent', False)
+    st = parse_status(r.status() or '')[1]
+    check('log root: no pmcp dir -> nothing created under persist (no pmcp, no logs, no file)',
+          os.listdir(persist) == [], os.listdir(persist))
+    check('log root: no pmcp dir -> the bridge still streams (frames > 0), exit 0',
+          int(st.get('frames', '0')) > 0 and rc == 0, (st, rc))
+    r.cleanup()
+    r, persist, logs, rc = persist_run('persist-full', True, env=dict(PMCP_LOG_FREE_KB='1000'))
+    st = parse_status(r.status() or '')[1]
+    files = [f for f in os.listdir(logs) if os.path.getsize(os.path.join(logs, f)) > 0] if os.path.isdir(logs) else []
+    check('log root: < 1 MB free -> no bytes written to any log file', files == [], files)
+    check('log root: < 1 MB free -> stderr muted (nothing on inherited stderr), the bridge still streams, exit 0',
+          os.path.getsize(r.stderr_path) == 0 and int(st.get('frames', '0')) > 0 and rc == 0, (st, rc))
+    r.cleanup()
+    r, persist, logs, rc = persist_run('persist-free', True, env=dict(PMCP_LOG_FREE_KB='1024'))
+    check('log root: exactly 1 MB free -> logs written', os.path.exists(os.path.join(logs, 'bridge.log')) and
+          os.path.getsize(os.path.join(logs, 'bridge.log')) > 0)
+    r.cleanup()
+    src = open(os.path.join(HERE, '..', 'src', 'pmcp_most.h')).read()
+    check('log root: default log path is /mnt/ota/pmcp/logs/bridge.log, limits 64 KB (log) and 64 KB (events)',
+          '#define PMCP_LOG_ROOT "/mnt/ota/pmcp/logs"' in open(os.path.join(HERE, '..', 'src',
+                                                                              'pmcp_log_guard.h')).read()
+          and '#define PMCP_MOST_LOG_NAME "bridge.log"' in src
+          and '#define PMCP_MOST_LOG_LIMIT (64U * 1024U)' in src and '#define PMCP_MOST_EVENTS_LIMIT (64U * 1024U)' in src
+          and '/ramdisk/pmcp-most' not in src)
+
+
 def events_of(run):
     """Lines of the run's events.log (next to bridge.log)."""
     p = os.path.join(os.path.dirname(run.log), 'events.log')
@@ -804,7 +858,7 @@ def main():
             check(name, st == 'ok')
     tests = [('provenance', test_provenance), ('steady', None), ('real-h264', None), ('parity', test_upstream_parity), ('force-idr', test_force_idr),
              ('slow-recovery', test_slow_recovery),
-             ('enomem', test_enomem), ('session', test_session_stop), ('gate', test_gate), ('log', test_log_rotation),
+             ('enomem', test_enomem), ('session', test_session_stop), ('gate', test_gate), ('log', test_log_rotation), ('persist', test_persist_logs),
              ('events', test_events), ('late-aus', test_late_aus)]
     for name, fn in tests:
         if ONLY and name not in ONLY: continue

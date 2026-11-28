@@ -47,9 +47,16 @@ the file formats.
 ## Differences from upstream
 
 1. **Log** (`pmcp_log_init`, `pmcp_log_reserve`).
-   - stderr is moved to `/ramdisk/pmcp-most/bridge.log` with `open` + `dup2`, the same effect as `freopen` but without
-     losing stderr if the open fails. The directory is created when missing.
-   - Override with env `PMCP_MOST_LOG`; `-` keeps the inherited stderr.
+   - stderr is moved to `<log root>/bridge.log` with `open` + `dup2`, the same effect as `freopen` but without
+     losing stderr if the open fails. The log root is `/mnt/ota/pmcp/logs` (env `PMCP_LOG_ROOT`; user decision
+     2026-11-28: no logs in `/ramdisk`, every CarPlay log in one directory on the factory's eMMC partition `/mnt/ota`,
+     512 KB budget). Env `PMCP_MOST_LOG` names the file itself; `-` keeps the inherited stderr.
+   - **Log guard** (`src/pmcp_log_guard.h`, shared with the supervisor's `sup.log` and `diag.log`): the `logs`
+     directory is made with one `mkdir` only if its parent `/mnt/ota/pmcp` already exists (the installer makes it,
+     restore removes it; `/mnt/ota/pmcp` itself is never created, so a factory unit stays untouched). No write while
+     the file system of the log root has less than 1 MB free: stderr then goes to `/dev/null` and back to the file when
+     there is room again. Checked at most every 10 s (`stat` + `statvfs`); host tests set `PMCP_LOG_FREE_KB`. A failed
+     log write never reaches the video path.
    - The cap is 64 KB. Before a line that would not fit, the file is renamed to `bridge.log.1` (one rotation) and a new
      file is started. The hook sits in `cpmap_log_fprintf`, under its mutex.
    - Why: the mathsls supervisor sends the bridge's stderr to `/dev/null` (stage0 section 8).
@@ -130,10 +137,10 @@ the file formats.
    - `avcC ready` is logged only when the avcC changes, and once after a new ring generation or owner cut. The phone
      repeats the same avcC before every IDR (about every 5th frame), and logging each one filled the log. The repeats
      are counted (`pmcp avcc_repeats=…` at exit).
-   - **Event file** `/ramdisk/pmcp-most/events.log` (next to the log; env `PMCP_MOST_EVENTS`, `-` = none). It is
-     appended by every bridge run of this start and rotated like the log: a line that would take it past half of
+   - **Event file** `<log root>/events.log` (next to the log; env `PMCP_MOST_EVENTS`, `-` = none; same log guard). It
+     is appended by every bridge run and rotated like the log: a line that would take it past half of
      `PMCP_MOST_EVENTS_LIMIT` (64 KB) moves it to `events.log.1` first, so both files together stay within 64 KB
-     and no file on `/ramdisk` only grows (user decision 2026-11-18; until then it stopped at 64 KB with
+     and no log file only grows (user decision 2026-11-18; until then it stopped at 64 KB with
      `events-full`). Events are rare, so the cold start normally stays in the two files. A run that finds the file
      rotated by another run reopens it.
      - Every line: `boot_ms=` (monotonic, from unit start), `up_ms=` (from this bridge's start), `pid=`, then the event.
@@ -148,7 +155,27 @@ the file formats.
    - Consumer `pid`: the full QNX pid. Contract v1.2 clamps it at 2147483647 instead of 9999999, which hid the real
      pid in the car. `most_errno` now goes down to -9999, so the worst-case line is exactly 255 B.
    - The installer copies `events.log.1` and `events.log` into the CarPlay log (before `bridge.log.1`), and "Bridge
-     status" shows the last 15 lines of `events.log`. The file is in `/ramdisk`, so a unit restart removes it; it is not a persistent log.
+     status" shows the last 15 lines of `events.log`. Since 2026-11-28 it is in the log root on `/mnt/ota`, so it
+     survives a unit restart.
+11. **Logs of the whole CarPlay side (2026-11-28)**, all in the log root `/mnt/ota/pmcp/logs`, worst case 352 KB of
+    the 512 KB budget (the rest for Android Auto `logs/aa/` and the GEM log):
+
+    | File | Writer | Cap |
+    |---|---|---|
+    | `bridge.log` + `.1` | bridge | 2 x 64 KB |
+    | `events.log` + `.1` | bridge | 64 KB together |
+    | `sup.log` + `.1` | MOST supervisor | 2 x 32 KB |
+    | `diag.log` + `.1` | MOST supervisor | 2 x 32 KB |
+    | `launcher.log` + `.1` | pmcp-most dio_manager wrapper | 2 x 16 KB |
+
+    `diag.log`: every 30 s the supervisor samples the free space of `/mnt/persist`, the log root and `/ramdisk`
+    (`statvfs`), the free system memory (`stat("/proc").st_size` on QNX) and the pids of `dio_manager` (also
+    `/ramdisk/carplay-dio-manager.pid`), `mm-ipod`, `carplay-pairing-helper` and `altscreen-most-bridge` (one scan of
+    `/proc/<pid>/exefile`). It writes a line at start, when a pid changes (`changes=name:old->new`), while `/ramdisk`
+    has less than 1 MB free (then also `ramdisk-top files=` with its 5 largest files) and when the free memory fell by
+    more than 10 % since the last line; a `summary` line every 5 min. Host tests: `PMCP_DIAG_PROC`, `PMCP_DIAG_MEM`,
+    `PMCP_DIAG_PERSIST`, `PMCP_DIAG_RAMDISK_FREE_KB`, `PMCP_DIAG_PERIOD_MS`, `PMCP_SUP_LOGDIR`. The supervisor's pid
+    file stays `/ramdisk/pmcp-most/sup.pid` (IPC, not a log), as do the ring, `most-src/*` and the other IPC files.
 10. **Thread priority (stage 2, 2026-11-18)**. After tomasz-twardzicki MU1367 v1.5.3, measured there in a car: with
     the reverse camera on, the CPU reaches 98-100 % for seconds; the navigation renderer threads run at 10, the
     priority the bridge inherited, so the bridge got no CPU long enough to overrun the ring (a resource manager serves
@@ -173,7 +200,7 @@ bridge/build.sh OUTDIR            # PMCP_MOST_AA=1 also builds the AA variant
 ## Host tests
 
 ```sh
-bridge/test/run_tests.sh [steady real-h264 parity force-idr slow-recovery enomem session gate log provenance]
+bridge/test/run_tests.sh [steady real-h264 parity force-idr slow-recovery enomem session gate log persist events late-aus provenance]
 ```
 
 How the tests run:
@@ -220,6 +247,8 @@ What the tests cover:
   - every case: exactly one `owner-cut` (the first owner seen does not cut), no foreign `ring generation=` line,
     ts_analyse OK, exit 0.
 - **log:** rotation at 64 KB; one `.1` only.
+- **persist:** logs in the log root (`PMCP_LOG_ROOT`), nothing created without the parent `pmcp` directory, no byte
+  written below 1 MB free (`PMCP_LOG_FREE_KB`), the bridge streams in every case.
 - **provenance:** upstream sha256, `pmcp` markers, and `src/pmcp_gate.c` identical to the kit's functions.
 
 Host artefact: in file mode the writer is paced at about 9.6 Mbit/s instead of 12.288 Mbit/s, so the PTS lead over PCR
@@ -231,7 +260,7 @@ grows. This is the same for upstream and does not exist on the unit.
   - a profile file plus the `build_sd.py` pin;
   - a GEM switch (default mathsls);
   - `cp-log-save` collecting `bridge.log*`;
-  - the log-clear button (main 9) covering `/ramdisk/pmcp-most/`.
+  - the log-clear button (main 9) covering the log root `/mnt/ota/pmcp/logs`.
 - Car test: cold starts (does the flicker of A184 disappear?), the ENOMEM/reclaim hypothesis on MU1161, and force-IDR
   after a phone reconnect (stage0 risk 2).
 - The unit's own `libc.so.3` was not available offline. Six imports are proven only against the QNX 6.5.0 SDK libc and

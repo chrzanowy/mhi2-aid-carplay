@@ -5,11 +5,17 @@
  * Header-only, included once by altscreen_most_bridge.c after
  * cpmap_resources.h, so it shares the bridge's log mutex and helpers.
  *
- *  1. Log: stderr goes to /ramdisk/pmcp-most/bridge.log (env PMCP_MOST_LOG;
- *     "-" keeps the inherited stderr). The file never exceeds
- *     PMCP_MOST_LOG_LIMIT bytes; when the next line would not fit, it is
+ *  1. Log: stderr goes to <log root>/bridge.log (log root: env
+ *     PMCP_LOG_ROOT, default /mnt/ota/pmcp/logs; env PMCP_MOST_LOG names
+ *     the file itself, "-" keeps the inherited stderr). The file never exceeds
+ *     PMCP_MOST_LOG_LIMIT (64 KB); when the next line would not fit, it is
  *     renamed to bridge.log.1 (one rotation) and a new file is started.
  *     Reason: the mathsls supervisor sends the bridge's stderr to /dev/null.
+ *     Log guard (pmcp_log_guard.h, user decision 2026-11-28): the log
+ *     directory is made with one mkdir only when its parent exists (never
+ *     /mnt/ota/pmcp itself), and while the partition has less than 1 MB
+ *     free stderr goes to /dev/null (checked every 10 s, back to the file
+ *     when there is room again).
  *  2. Consumer status /ramdisk/most-src/consumer (contract v0.2 section 3),
  *     every 1000 ms from the reader loop, tmp + rename, ready=0 on exit.
  *     Directory: env PMCP_MOST_SRC_DIR (host tests).
@@ -25,21 +31,23 @@
  *     cut_seq is the ring write_sequence of the PREVIOUS owner poll (contract
  *     decision OQ3 (a)): an avcC written in the detection window opens it.
  *     No owner file at all = no gate (upstream behaviour).
- *  5. Event file /ramdisk/pmcp-most/events.log (next to the log; env
+ *  5. Event file <log root>/events.log (next to the log; env
  *     PMCP_MOST_EVENTS, "-" = none): one line per rare event, appended by
- *     every bridge run of this start, so the first runs survive a log that
- *     rotates in minutes. Rotated like the log (events.log.1, one copy):
- *     each file at most PMCP_MOST_EVENTS_LIMIT / 2, both together at most
- *     PMCP_MOST_EVENTS_LIMIT (no file on /ramdisk only grows). Each line starts with boot_ms (CLOCK_
+ *     every bridge run, so the first runs survive a log that rotates in
+ *     minutes. Rotated like the log (events.log.1, one copy): each file at
+ *     most PMCP_MOST_EVENTS_LIMIT / 2, both together at most
+ *     PMCP_MOST_EVENTS_LIMIT (64 KB; no log file only grows). Same log guard
+ *     as the log (no write below 1 MB free). Each line starts with boot_ms (CLOCK_
  *     MONOTONIC, from unit start), up_ms (from this bridge's start) and pid.
  *     Events: start, MOST open / error / reclaim, latency reset (queue size),
  *     IDR request and resume, chain gap, ring overrun, ring generation, owner
  *     cut, gate open, session stop, first video frame of an epoch, frame
  *     gaps >= PMCP_MOST_GAP_MS (at most PMCP_MOST_GAP_EVENTS per run), exit.
  *
- * Nothing here blocks: small files on /ramdisk, read or written by the
- * reader thread at most every PMCP_MOST_OWNER_POLL_MS / 1000 ms; the writer
- * thread never touches any of it. */
+ * Nothing here blocks: small contract files on /ramdisk, read or written by
+ * the reader thread at most every PMCP_MOST_OWNER_POLL_MS / 1000 ms; the
+ * writer thread never touches any of it. Log and event writes are small
+ * appends whose errors are ignored. */
 #ifndef PMCP_MOST_H
 #define PMCP_MOST_H
 
@@ -58,9 +66,10 @@
 #include <unistd.h>
 
 #include "pmcp_most_producer.h" /* contract kit: consumer gate, owner kinds */
+#include "pmcp_log_guard.h"     /* log directory + free-space guard */
 
 #ifndef PMCP_MOST_LOG_PATH
-#define PMCP_MOST_LOG_PATH "/ramdisk/pmcp-most/bridge.log"
+#define PMCP_MOST_LOG_NAME "bridge.log"   /* in the log root (pmcp_log_root()) */
 #endif
 #ifndef PMCP_MOST_LOG_LIMIT
 #define PMCP_MOST_LOG_LIMIT (64U * 1024U)
@@ -104,8 +113,11 @@ typedef struct PmcpConsumerStats {
 } PmcpConsumerStats;
 
 typedef struct PmcpMostState {
-    char log_path[256];
-    int log_active;
+    char log_path[256];    /* set unless PMCP_MOST_LOG=- (also when the directory is unusable) */
+    char log_dir[256];
+    int log_active;        /* stderr is ours: the log file, or /dev/null while muted */
+    int log_muted;         /* the log guard said no: stderr is /dev/null */
+    pmcp_log_guard log_guard;
     char dir[200];
     uint64_t start_us;
     uint64_t next_status_us;
@@ -130,7 +142,9 @@ typedef struct PmcpMostState {
     unsigned long gate_drops; /* slots dropped by the closed gate */
     /* event file and frame gaps */
     char event_path[256];
+    char event_dir[256];
     int event_fd;
+    pmcp_log_guard event_guard;
     uint64_t last_frame_us;   /* local time of the previous consumed video frame */
     uint64_t last_frame_ntp;
     int last_frame_have;
@@ -174,36 +188,63 @@ static void pmcp_mkdirs(const char *path, int dir_only)
     (void)mkdir(buffer, 0755);
 }
 
-static void pmcp_log_init(void)
+/* stderr onto fd (closed here); 0 on success. */
+static int pmcp_log_stderr_to(int fd)
 {
-    const char *path = getenv("PMCP_MOST_LOG");
-    int fd;
-    if (path == NULL || path[0] == '\0') path = PMCP_MOST_LOG_PATH;
-    if (strcmp(path, "-") == 0) return;
-    if (strlen(path) + 3U > sizeof(g_pmcp.log_path)) return;
-    memcpy(g_pmcp.log_path, path, strlen(path) + 1U);
-    pmcp_mkdirs(path, 0);
-    fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (fd < 0) return;
+    if (fd < 0) return -1;
     fflush(stderr);
     if (fd != STDERR_FILENO) {
         if (dup2(fd, STDERR_FILENO) < 0) {
             close(fd);
-            return;
+            return -1;
         }
         close(fd);
     }
+    return 0;
+}
+
+static void pmcp_log_init(void)
+{
+    const char *path = getenv("PMCP_MOST_LOG");
+    char deflt[sizeof(g_pmcp.log_path)];
+    if (path == NULL || path[0] == '\0') {
+        snprintf(deflt, sizeof(deflt), "%s/" PMCP_MOST_LOG_NAME, pmcp_log_root());
+        path = deflt;
+    }
+    if (strcmp(path, "-") == 0) return;
+    if (strlen(path) + 3U > sizeof(g_pmcp.log_path)) return;
+    memcpy(g_pmcp.log_path, path, strlen(path) + 1U);
+    pmcp_log_dirname(path, g_pmcp.log_dir, sizeof(g_pmcp.log_dir));
+    if (!pmcp_log_guard_ok(&g_pmcp.log_guard, g_pmcp.log_dir)) {
+        struct stat st;
+        /* no directory (its parent is missing): no log at all; a full partition: muted until there is room */
+        if (stat(g_pmcp.log_dir, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+        if (pmcp_log_stderr_to(open("/dev/null", O_WRONLY)) != 0) return;
+        g_pmcp.log_muted = 1;
+        g_pmcp.log_active = 1;
+        return;
+    }
+    if (pmcp_log_stderr_to(open(path, O_WRONLY | O_CREAT | O_APPEND, 0644)) != 0) return;
     g_pmcp.log_active = 1;
 }
 
 /* Called by cpmap_log_fprintf (under its mutex) before a line of `bytes`
- * bytes is written to `file`: rotate if the line would not fit. */
+ * bytes is written to `file`: mute or unmute by the log guard, rotate if the
+ * line would not fit. */
 static void pmcp_log_reserve(FILE *file, size_t bytes)
 {
     struct stat st;
     char old_path[sizeof(g_pmcp.log_path) + 2U];
     int fd;
     if (!g_pmcp.log_active || file != stderr) return;
+    if (!pmcp_log_guard_ok(&g_pmcp.log_guard, g_pmcp.log_dir)) {
+        if (!g_pmcp.log_muted && pmcp_log_stderr_to(open("/dev/null", O_WRONLY)) == 0) g_pmcp.log_muted = 1;
+        return;
+    }
+    if (g_pmcp.log_muted) {
+        if (pmcp_log_stderr_to(open(g_pmcp.log_path, O_WRONLY | O_CREAT | O_APPEND, 0644)) != 0) return;
+        g_pmcp.log_muted = 0;
+    }
     fflush(stderr);
     if (fstat(STDERR_FILENO, &st) != 0 || !S_ISREG(st.st_mode)) return;
     if (st.st_size <= 0 ||
@@ -218,15 +259,16 @@ static void pmcp_log_reserve(FILE *file, size_t bytes)
     }
 }
 
-/* Opens the event file: PMCP_MOST_EVENTS, else events.log next to the active
- * log; none when the log is stderr and no path is given. Appends (never
- * truncates): all bridge runs of this start share it. */
+/* Opens the event file: PMCP_MOST_EVENTS, else events.log next to the log
+ * path; none when the log is stderr (PMCP_MOST_LOG=-) and no path is given.
+ * Appends (never truncates): all bridge runs share it. Opened later by
+ * pmcp_event when the log guard says no now. */
 static void pmcp_event_init(void)
 {
     const char *path = getenv("PMCP_MOST_EVENTS");
     size_t n;
     if (path == NULL || path[0] == '\0') {
-        if (!g_pmcp.log_active) return;
+        if (g_pmcp.log_path[0] == '\0') return;
         n = strlen(g_pmcp.log_path);
         while (n > 0 && g_pmcp.log_path[n - 1U] != '/') --n;
         if (n + sizeof("events.log") > sizeof(g_pmcp.event_path)) return;
@@ -236,7 +278,8 @@ static void pmcp_event_init(void)
         if (strcmp(path, "-") == 0 || strlen(path) >= sizeof(g_pmcp.event_path)) return;
         memcpy(g_pmcp.event_path, path, strlen(path) + 1U);
     }
-    pmcp_mkdirs(g_pmcp.event_path, 0);
+    pmcp_log_dirname(g_pmcp.event_path, g_pmcp.event_dir, sizeof(g_pmcp.event_dir));
+    if (!pmcp_log_guard_ok(&g_pmcp.event_guard, g_pmcp.event_dir)) return;
     g_pmcp.event_fd = open(g_pmcp.event_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
 }
 
@@ -270,8 +313,8 @@ static void pmcp_event_rotate(size_t bytes)
 }
 
 /* One event line: "boot_ms= up_ms= pid= <text>\n", one write() (O_APPEND, so
- * lines of overlapping bridge runs never interleave). Any thread; never
- * blocks on more than a small ramdisk write. Errors are ignored. */
+ * lines of overlapping bridge runs never interleave). Any thread; one small
+ * append, skipped when the log guard says no. Errors are ignored. */
 static void pmcp_event(const char *format, ...)
 {
     char line[320];
@@ -281,6 +324,8 @@ static void pmcp_event(const char *format, ...)
     int saved = errno;
     va_list ap;
     pthread_mutex_lock(&g_pmcp_event_mutex);
+    if (g_pmcp.event_path[0] == '\0' || !pmcp_log_guard_ok(&g_pmcp.event_guard, g_pmcp.event_dir)) goto out;
+    if (g_pmcp.event_fd < 0) g_pmcp.event_fd = open(g_pmcp.event_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (g_pmcp.event_fd < 0) goto out;
     head = snprintf(line, sizeof(line), "boot_ms=%llu up_ms=%llu pid=%ld ",
             (unsigned long long)(now_us / 1000ULL),

@@ -195,18 +195,19 @@ PAYLOAD_BY_PROFILE["MU1161"].update({
 # bridge/build.sh OUTDIR prints the size and sha256; copy the file to bridge/prebuilt.
 # Since 2026-11-16 (A203): stage 2 (PMCP_MOST_LIB=1, src/pmcp_most_lib.c on the AA MOST output library); stage 1c was 8c104a06.
 # 2026-11-18: stage 2 with thread priority 14 and the rotated event file (was 175eee71).
-PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "70f18b161237ebf401d6aa418bd8c4d220a8f7870afb443e37134d7081ef0b12", 39156)
+PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "5b952bdfc5c49a3fae4a32178c4f6371cd35a89e86214e6ccbfbbc4e0470e9f5", 42068)
 # MOST supervisor v1 (stage 5, bridge/src/pmcp_most_sup.c; PMCP_MOST_SUP=1 bridge/build.sh OUTDIR, then bridge/prebuilt):
 # every MU1161 card, it goes with pmcp-most (bridge pmcp-most|mathsls sets the matching supervisor); experimental cards
 # also have pmcp.sh most-sup pmcp|mathsls on its own
-PMCP_MOST_SUP_PIN = ("bridge/prebuilt/pmcp-most-sup", "fbc73f076a88b5322e2c7464be915ee0717c7818f4b22ea8e5ad6dc685f8b4e6", 23396)
+PMCP_MOST_SUP_PIN = ("bridge/prebuilt/pmcp-most-sup", "e02d6078aac486e407906e3c248459f3c2ccf6c546a06dccf3a11250538b323a", 28472)
 if PROFILE_ID == "MU1161":
     PAYLOAD_BY_PROFILE["MU1161"].update({
         "PMCP_MOST": (PROJ / PMCP_MOST_PIN[0], PMCP_MOST_PIN[1], PMCP_MOST_PIN[2], "pmcp-most/altscreen-most-bridge"),
         "PMCP_MOST_SUP": (PROJ / PMCP_MOST_SUP_PIN[0], PMCP_MOST_SUP_PIN[1], PMCP_MOST_SUP_PIN[2], "pmcp-most/pmcp-most-sup"),
-        # mathsls's WRAPPER + the contract owner block (src=wired kind=proxy, wired.session): live with pmcp-most only
+        # mathsls's WRAPPER + the contract owner block (src=wired kind=proxy, wired.session): live with pmcp-most only;
+        # 2026-11-28: launcher.log in the log root /mnt/ota/pmcp/logs (16 KB + .1), no longer in /ramdisk
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "52031e8435dfed0329cb8d6fd83b6de184b0bee07529fa370c321c3e2d7d4859", 4301,
+                              "dd6d53fdc4d63a14cca50914894607106608fe013d98d2b1017e998f27ed9049", 5237,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
 if IS_EXP and PROFILE_ID == "MU1161":
