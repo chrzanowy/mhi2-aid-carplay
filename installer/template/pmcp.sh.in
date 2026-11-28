@@ -167,6 +167,9 @@ RAMDISK="$MMX/ramdisk"
 # logs/ in it themselves and stop writing below 1 MB free.
 OTA_P="$MMX/mnt/ota/pmcp"
 PLOGS="$OTA_P/logs"
+# Android Auto's logs (AA, RC 324a672): feeder session status feeder-1..3.txt, sessions.txt, the gal hook log, rg raw
+AALOGS="$PLOGS/aa"
+HOOKLOG="$AALOGS/gal-hook.log"
 GAWK="$APP/armle/usr/bin/gawk"
 if [ -z "$MMX" ]; then SHA1=/net/rcc/usr/bin/sha1sum; else SHA1=/usr/bin/sha1sum; fi
 
@@ -1125,7 +1128,7 @@ do_aa_log_save() {
     firmware_identity
     detect_state
     case "$STATE" in VIDEO|JAVA|PARTIAL) ;; *) fail "AA_LOG_NEEDS_PMCP_STATE_$STATE" ;; esac
-    [ -s "$RAMDISK/pmcp-gal-hook.log" ] || fail "AA_LOG_EMPTY_CONNECT_THE_PHONE_FIRST"
+    [ -s "$HOOKLOG" ] || fail "AA_LOG_EMPTY_CONNECT_THE_PHONE_FIRST"
     _l_n=1
     while [ -e "$ROOT/logs/aa-log-$_l_n.txt" ]; do
         _l_n=$((_l_n + 1))
@@ -1138,13 +1141,19 @@ do_aa_log_save() {
     if ! { echo "pmcp $PMCP_VERSION aa-log-save `date 2>/dev/null`"
            echo "--- pmcp-aa-last"; cat "$RAMDISK/pmcp-aa-last" 2>/dev/null
            echo "--- pmcp-aa-feeder.txt"; cat "$RAMDISK/pmcp-aa-feeder.txt" 2>/dev/null
-           for _l_p in 1 2 3; do       # feeder v13: full status of the earlier sessions of this start
-               [ -s "$RAMDISK/pmcp-aa-feeder.txt-prev$_l_p" ] || continue
-               echo "--- pmcp-aa-feeder.txt-prev$_l_p"; cat "$RAMDISK/pmcp-aa-feeder.txt-prev$_l_p" 2>/dev/null
+           for _l_p in 1 2 3; do       # the feeder's full status of its last sessions (logs/aa, AA v22)
+               [ -s "$AALOGS/feeder-$_l_p.txt" ] || continue
+               echo "--- logs/aa/feeder-$_l_p.txt"; cat "$AALOGS/feeder-$_l_p.txt" 2>/dev/null
            done
-           echo "--- pmcp-gal-hook.log"; cat "$RAMDISK/pmcp-gal-hook.log"
+           [ -s "$AALOGS/sessions.txt" ] && { echo "--- logs/aa/sessions.txt"; cat "$AALOGS/sessions.txt" 2>/dev/null; }
+           [ -s "$HOOKLOG.1" ] && { echo "--- logs/aa/gal-hook.log.1"; cat "$HOOKLOG.1" 2>/dev/null; }
+           echo "--- logs/aa/gal-hook.log"; cat "$HOOKLOG"
            # A166: route guidance from AA, the raw navigation messages and which view the AID showed
-           for _l_x in pmcp-aa-rg.txt pmcp-aa-rg-raw.txt.1 pmcp-aa-rg-raw.txt pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-aa-np.log.1 pmcp-aa-np.log; do
+           for _l_x in rg-raw.txt.1 rg-raw.txt; do
+               [ -s "$AALOGS/$_l_x" ] || continue
+               echo "--- logs/aa/$_l_x"; cat "$AALOGS/$_l_x" 2>/dev/null
+           done
+           for _l_x in pmcp-aa-rg.txt pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-aa-np.log.1 pmcp-aa-np.log; do
                [ -s "$RAMDISK/$_l_x" ] || continue
                echo "--- $_l_x"; cat "$RAMDISK/$_l_x" 2>/dev/null
            done
@@ -1157,7 +1166,7 @@ do_aa_log_save() {
         rm -f "$_l_f.pmcp-new" 2>/dev/null
         fail "AA_LOG_WRITE_FAILED"
     fi
-    _l_have=`size_of "$_l_f.pmcp-new"`; _l_src=`size_of "$RAMDISK/pmcp-gal-hook.log"`
+    _l_have=`size_of "$_l_f.pmcp-new"`; _l_src=`size_of "$HOOKLOG"`
     [ -n "$_l_have" ] && [ -n "$_l_src" ] && [ "$_l_have" -gt "$_l_src" ] || { rm -f "$_l_f.pmcp-new"; fail "AA_LOG_COPY_SHORT"; }
     mv "$_l_f.pmcp-new" "$_l_f" || fail "AA_LOG_RENAME_FAILED"
     flush
@@ -1210,13 +1219,13 @@ aa_gemlog_restart() {
 # navigation messages the hook logged in this start (event=aap.nav_msg)
 aa_nav_counts() {
     _c_6=0; _c_7=0
-    [ -s "$RAMDISK/pmcp-gal-hook.log" ] || return 0
+    [ -s "$HOOKLOG" ] || return 0
     while read l; do
         case "$l" in
             *event=aap.nav_msg*msg_id=0x8006*) _c_6=$((_c_6 + 1)) ;;
             *event=aap.nav_msg*msg_id=0x8007*) _c_7=$((_c_7 + 1)) ;;
         esac
-    done < "$RAMDISK/pmcp-gal-hook.log"
+    done < "$HOOKLOG"
 }
 
 do_aa_status() {
@@ -1262,14 +1271,14 @@ do_aa_status() {
     else
         say "No stream analysis yet (connect the phone and start a route in Google Maps)."
     fi
-    if [ -s "$RAMDISK/pmcp-gal-hook.log" ]; then
+    if [ -s "$HOOKLOG" ]; then
         _t_n=0
         while read l; do
             case "$l" in
                 *firmware.verify*|*firmware.trial*|*result=failed*|*player.spawn*)
                     _t_n=$((_t_n + 1)); [ $_t_n -le 12 ] && say "  hook: $l" ;;
             esac
-        done < "$RAMDISK/pmcp-gal-hook.log"
+        done < "$HOOKLOG"
     fi
     say "PMCP_AA_STATUS_OK"
 }

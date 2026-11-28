@@ -1086,16 +1086,16 @@ PEOF
     [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: every file as at the start" || bad "restore: unit differs from factory"
 
     echo "[28] AA saved logs and the log card"
-    P="$W/unit/mnt/persist/pmcp"; RD="$W/unit/ramdisk"
+    P="$W/unit/mnt/persist/pmcp"; RD="$W/unit/ramdisk"; AL="$W/unit/mnt/ota/pmcp/logs/aa"; mkdir -p "$AL"   # AA v22 logs
     LC="$(cd "$(dirname "$0")/.." && pwd)/logcard/pmcp-logs.sh"
     logcard() { # the log card script as stuff.sh runs it at the end; medium = $W/med3
         rm -rf "$W/lr"; mkdir -p "$W/lr/net" "$W/med3"; ln -s "$W/unit" "$W/lr/net/mmx"
         PMCP_LOGCARD_TEST_ROOT="$W/lr" $SH "$LC" "$W/med3" >/dev/null 2>&1
     }
     navlog() { # a hook log with N 0x8006 and M 0x8007 lines
-        : > "$RD/pmcp-gal-hook.log"
-        i=0; while [ $i -lt $1 ]; do echo "t event=aap.nav_msg channel=12 msg_id=0x8006 bytes=40 n=$((i+1)) hex=80060a26" >> "$RD/pmcp-gal-hook.log"; i=$((i+1)); done
-        i=0; while [ $i -lt $2 ]; do echo "t event=aap.nav_msg channel=12 msg_id=0x8007 bytes=20 n=$((i+1)) hex=80070a0e" >> "$RD/pmcp-gal-hook.log"; i=$((i+1)); done
+        mkdir -p "$AL"; : > "$AL/gal-hook.log"
+        i=0; while [ $i -lt $1 ]; do echo "t event=aap.nav_msg channel=12 msg_id=0x8006 bytes=40 n=$((i+1)) hex=80060a26" >> "$AL/gal-hook.log"; i=$((i+1)); done
+        i=0; while [ $i -lt $2 ]; do echo "t event=aap.nav_msg channel=12 msg_id=0x8007 bytes=20 n=$((i+1)) hex=80070a0e" >> "$AL/gal-hook.log"; i=$((i+1)); done
     }
     fresh_unit; run install map-square-fps40; rc_is 0; run aa-on; rc_is 0
     new_start
@@ -1108,12 +1108,12 @@ PEOF
     grep -q "msg_id=0x8007 bytes=20 n=2" "$L1" && grep -q "^set=x use=yes$" "$L1" && [ "$(tail -1 "$L1")" = "--- end" ] \
         && ok "saved file: hook log, gal start line, complete" || bad "saved file content"
     [ ! -e "$L1.pmcp-new" ] && ok "no temp file left" || bad "temp file left"
-    ! grep -q "^--- pmcp-aa-feeder.txt-prev" "$L1" && ok "no earlier feeder status: no prev section" || bad "prev section without a file"
-    echo "PMCP AA FEEDER v13 prev1" > "$RD/pmcp-aa-feeder.txt-prev1"; echo "PMCP AA FEEDER v13 prev3" > "$RD/pmcp-aa-feeder.txt-prev3"
+    ! grep -q "^--- logs/aa/feeder-" "$L1" && ok "no earlier feeder status: no feeder-N section" || bad "feeder-N section without a file"
+    echo "PMCP AA FEEDER v13 prev1" > "$AL/feeder-1.txt"; echo "PMCP AA FEEDER v13 prev3" > "$AL/feeder-3.txt"
     run aa-log-save; rc_is 0; L2="$U/carplaymaps/logs/aa-log-2.txt"
-    grep -q "^--- pmcp-aa-feeder.txt-prev1$" "$L2" && grep -q "^PMCP AA FEEDER v13 prev3$" "$L2" && ! grep -q "prev2" "$L2" \
+    grep -q "^--- logs/aa/feeder-1.txt$" "$L2" && grep -q "^PMCP AA FEEDER v13 prev3$" "$L2" && ! grep -q "feeder-2" "$L2" \
         && [ "$(tail -1 "$L2")" = "--- end" ] && ok "feeder v13: earlier sessions' status in the log" || bad "prev status missing in the log"
-    rm -f "$RD"/pmcp-aa-feeder.txt-prev*
+    rm -f "$AL"/feeder-*.txt
     [ "$before" = "$(snapshot "$W/unit" | grep -v /logs/)" ] && ok "log save wrote only carplaymaps/logs" || bad "log save changed other files"
     run aa-status; expect_out "Navigation messages logged in this start: 0x8006=3 0x8007=2" "status counts"
     expect_out "Saved AA logs (for the log card): aa-log-1.txt" "status lists saved logs"
@@ -1145,7 +1145,7 @@ PEOF
     rung() { PMCP_TEST_GEMLOG= PMCP_TEST_ROOT="$W/unit" $SH "$W/sd/pmcp.sh" "$@" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "$*"; }
     mkdir -p "$P"; rm -f "$P"/gem.log*; rung aa-status; rc_is 0
     head -1 "$P/gem.log" | grep -q "^=== .* aa-status " && grep -q "^Unit state: VIDEO$" "$P/gem.log" && ok "gem.log: header and the button's output" || bad "gem.log: $(head -3 "$P/gem.log")"
-    rm -f "$RD/pmcp-gal-hook.log"; rung aa-log-save; rc_is 1; grep -q "^PMCP_FAIL=AA_LOG_EMPTY" "$P/gem.log" && ok "gem.log: a FAIL is logged" || bad "gem.log without the FAIL"
+    rm -f "$AL/gal-hook.log"; rung aa-log-save; rc_is 1; grep -q "^PMCP_FAIL=AA_LOG_EMPTY" "$P/gem.log" && ok "gem.log: a FAIL is logged" || bad "gem.log without the FAIL"
     i=0; while [ $i -lt 120 ]; do rung aa-status; i=$((i + 1)); done
     s0=$(ls -ln "$P/gem.log" | awk '{print $5}'); s1=$(ls -ln "$P/gem.log.1" 2>/dev/null | awk '{print $5}')
     [ -n "$s1" ] && [ "$s0" -le 40000 ] && [ "$s1" -le 40000 ] && ok "gem.log bounded: $s0 + $s1 B" || bad "gem.log sizes $s0 / $s1"
@@ -1414,7 +1414,7 @@ PEOF
     echo X > "$U/eso/hmi/lsd/jars/pmcp-zz.jar"; read s jars < "$U/carplaymaps/HMI_BOOT"; echo "$s+zz-0479f0fa $jars pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT"
     run switch map-clean; rc_is 0; expect_out "PMCP_SWITCH_OK variant=map-clean" "switch in PARTIAL (map files intact)"
     new_start; run cp-log-save; rc_is 0; grep -q "^--- state: PARTIAL" "$U/carplaymaps/logs/cp-log-1.txt" && ok "CarPlay log in PARTIAL: state recorded" || bad "cp log in PARTIAL"
-    echo "x event=aap.nav_msg msg_id=0x8006 bytes=1" > "$W/unit/ramdisk/pmcp-gal-hook.log"
+    mkdir -p "$W/unit/mnt/ota/pmcp/logs/aa"; echo "x event=aap.nav_msg msg_id=0x8006 bytes=1" > "$W/unit/mnt/ota/pmcp/logs/aa/gal-hook.log"
     run aa-log-save; rc_is 0
     rm -rf "$W/med3"; logcard
     grep -q "^RESULT=OK copied=2 aa_logs=1 cp_logs=1 dm_diag=0$" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card: one AA and one CarPlay log" || bad "log card: $(tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt")"
