@@ -1129,7 +1129,7 @@ def aa_invariants(car, phone, sessions_with_most=1, ts=True, decode=True, killed
           not os.path.exists(os.path.join(car.src, 'isotx2')))
     if decode and sessions_with_most and phone.x264 and shutil.which('ffmpeg'):
         rc, err, pics = phone.decode()
-        ka = max(0, snum(phone.status_before or phone.status(), 'keepalive:', 'wyslane'))
+        ka = max(0, snum(phone.status_before or phone.status(), 'keepalive:', 'sent'))
         check(f'{n}: AA TS decodes with ffmpeg, zero errors (AA I6)', rc == 0 and not err, err[:200])
         check(f'{n}: pictures decoded = phone frames + keep-alive ({len(phone.frames)} + {ka})',
               pics == len(phone.frames) + ka, pics)
@@ -1576,8 +1576,8 @@ def sc_aa_steal():
     check('aa-steal: reclaim dmdt (dc 72 by aa) after the steal', dm(car, '^dc 72 by=aa', after=st))
     st_text = car.aa.status()
     check('aa-steal: feeder status: one reclaim attempt, IDR replayed once',
-          snum(st_text, 'ponowne przejecie MOST:', 'proby') == 1 and
-          snum(st_text, 'ponowne przejecie MOST:', 'IDR_ponownie') == 1,
+          snum(st_text, 'most reclaim:', 'attempts') == 1 and
+          snum(st_text, 'most reclaim:', 'IDR_again') == 1,
           [l for l in st_text.split('\n') if l.startswith('ponowne')])
     car.aa_unplug()
     time.sleep(4)
@@ -1606,9 +1606,9 @@ def sc_aa_reverse():
     d = car.first_after(t_off, 'aa', 4)
     check('aa-reverse: AA picture on the AID within 2 s after reverse', d is not None and d < 2, d)
     lag = max([x for t, x in car.aa.lag if t_on <= t <= t_off] or [0])
-    held = snum(car.aa.status(), 'ACK wstrzymane:', 'razy')
+    held = snum(car.aa.status(), 'ACK hold:', 'times')
     check('aa-reverse: the feeder really held ACKs (phone at its 8-frame window, status razy >= 1)',
-          lag >= PARAMS['aa_window'] and held >= 1, 'max lag=%d razy=%d' % (lag, held))
+          lag >= PARAMS['aa_window'] and held >= 1, 'max lag=%d times=%d' % (lag, held))
     car.aa_unplug()
     time.sleep(4)
     car.shutdown()
@@ -1631,9 +1631,9 @@ def sc_aa_silence():
                                                                                   if t <= ts <= t + 9)))
     check('aa-silence: no giveback during the silence', not dm(car, 'by=aa', after=t, before=t + 9))
     st_text = car.aa.status()
-    ka = snum(st_text, 'keepalive:', 'wyslane')
+    ka = snum(st_text, 'keepalive:', 'sent')
     check('aa-silence: about 8 keep-alive pictures sent, no errors', 6 <= ka <= 10 and
-          snum(st_text, 'keepalive:', 'bledy') == 0, [l for l in st_text.split('\n') if l.startswith('keepalive')])
+          snum(st_text, 'keepalive:', 'errors') == 0, [l for l in st_text.split('\n') if l.startswith('keepalive')])
     car.aa_unplug()
     time.sleep(4)
     car.shutdown()
@@ -2086,11 +2086,11 @@ for _p in sorted(os.listdir(os.path.join(HERE, 'timelines'))) if os.path.isdir(o
 
 
 def print_params():
-    print('| parametr | wartość | źródło | opis |')
+    print('| parameter | value | source | description |')
     print('|---|---|---|---|')
     for k, v in PARAMS.items():
         src, text = PARAM_SRC.get(k, ('?', ''))
-        print('| %s | %s | %s | %s |' % (k, v, 'zmierzone' if src == 'M' else 'założenie',
+        print('| %s | %s | %s | %s |' % (k, v, 'measured' if src == 'M' else 'assumption',
                                          re.sub(r'^[MA]( \(\w+\))?:\s*', '', text)))
 
 

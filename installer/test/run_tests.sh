@@ -1034,9 +1034,9 @@ PEOF
     run aa-retry; rc_is 0; new_start
     o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "after retry: trial again" || bad "gal 4: $o"
     run aa-status; rc_is 0; expect_out "TRIAL in this start" "status shows the trial"; expect_out "No stream analysis yet" "no analysis yet"
-    printf 'PMCP AA FEEDER v9 mode=most czas=12s\ndawkowanie: 2000 kbit/s zapas 64 KB opoznione=3\n' > "$W/unit/ramdisk/pmcp-aa-feeder.txt"
-    printf 'RG AA: komunikaty 0x8003=1 0x8006=3 0x8007=9 prowadzenie=tak\nmanewry rozpoznane=3 nierozpoznane=0\n' > "$W/unit/ramdisk/pmcp-aa-rg.txt"
-    run aa-status; expect_out "  dawkowanie: 2000 kbit/s" "status shows the feeder summary"; expect_out "  manewry rozpoznane=3 nierozpoznane=0" "status shows the manoeuvre feed"
+    printf 'PMCP AA FEEDER 202611282223 (v21) mode=most time=12s\npacing: 2000 kbit/s burst 64 KB late=3\n' > "$W/unit/ramdisk/pmcp-aa-feeder.txt"
+    printf 'RG AA: messages 0x8003=1 0x8006=3 0x8007=9 guiding=yes\nmaneuvers: known=3 unknown=0\n' > "$W/unit/ramdisk/pmcp-aa-rg.txt"
+    run aa-status; expect_out "  pacing: 2000 kbit/s" "status shows the feeder summary"; expect_out "  maneuvers: known=3 unknown=0" "status shows the manoeuvre feed"
     run aa-confirm; rc_is 0; expect_out "PMCP_AA_CONFIRM_OK set=gamma-" "confirm in the trial start"
     run aa-confirm; rc_is 1; expect_out "AA_ALREADY_CONFIRMED" "second confirm refused"
     new_start
