@@ -118,6 +118,10 @@ uruchamia `altscreen-most-bridge` i nie tworzy ringu:
   MOST i hooka nawigacji AA (`pmcp_rg.c`) są teraz po angielsku (zasada projektu 2026-11-28), np. `gop replay:`,
   `most reclaim: attempts= IDR_again=`, `keepalive: sent= errors=`. Wersja to data (RRRRMMDDGGMM): nagłówek statusu
   `PMCP AA FEEDER 202611282223 (v21) mode=...`.
+- 202611282307 (v22, A254-AA, użytkownik 2026-11-28: żadnych logów w /ramdisk): logi w `/mnt/ota/pmcp/logs/aa` (eMMC, tylko
+  gdy istnieje `/mnt/ota/pmcp`): `feeder-1..3.txt` (status trzech ostatnich sesji, po ≤ 8 KB), `sessions.txt` (≤ 4 KB),
+  log hooka `gal-hook.log` + `.1` (po 12 KB, zapisywany co sekundę z osobnego wątku), surowy zrzut rg `rg-raw.txt` +
+  `.1` (po 6 KB). Przy wolnym < 1 MB nic nie jest pisane. Nagranie najwyżej 1 MB, tylko w całości i przy 1 MB zapasu.
 
 Diagnostyka w obu wyjściach: strażnik trzyma pierwsze 30 linii bridge'a (odczyty devctl) obok ostatnich;
 `PMCP_AA_CAPTURE_S=N` (domyślnie 0) nagrywa jednostki dostępu z telefonu przez N s do `PMCP_AA_CAPTURE_PATH` (tylko ze

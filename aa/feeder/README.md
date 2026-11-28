@@ -121,6 +121,15 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   `most reclaim: attempts= IDR_again=`, `keepalive: sent= errors=`, `RG AA: messages ... guiding=yes`. The version is a
   date (YYYYMMDDHHMM): the status header reads `PMCP AA FEEDER 202611282223 (v21) mode=...`; the old number stays in
   brackets.
+- 202611282307 (v22, A254-AA, user 2026-11-28: no logs on /ramdisk): the log files go to `/mnt/ota/pmcp/logs/aa` (eMMC, only
+  when `/mnt/ota/pmcp` exists; `PMCP_AA_LOGDIR`, environment only): `feeder-1..3.txt` = the status of the last three
+  sessions (at most 8 KB each; saved when a session ends, or at the next start for a killed one; replaces
+  `<status>-prev1..3`) and `sessions.txt` (at most 4 KB; was `/ramdisk/pmcp-aa-sessions.txt`). Nothing is written with
+  less than 1 MB free there, and never from the per-second loop. The live status `/ramdisk/pmcp-aa-feeder.txt` and the
+  exchange files stay. The gal wrapper puts the hook log there too (`gal-hook.log` + `.1`, 12 KB each; the hook writes
+  it from its own thread once a second, so no GAL thread waits for the flash), and the rg raw dump is
+  `rg-raw.txt` + `.1` (6 KB each). AA uses at most ~64 KB of the 512 KB log budget. The capture is at most 1 MB (was
+  6 MB) and is written only whole, with 1 MB left free on `/mnt/persist`.
 
 Diagnostics in both outputs: the guardian keeps the bridge's first 30 lines (devctl read-backs) besides the last ones;
 `PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,

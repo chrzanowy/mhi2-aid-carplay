@@ -46,13 +46,23 @@ if test $USE != no && test -r $AA/libgal_hook.so && test -r $AA/gal-hook.conf &&
     # The hook reads only this file (patch_no_sd.py removed the SD card and /tmp fallbacks) and starts only this player.
     export GAL_HOOK_CONF=$AA/gal-hook.conf
     export GAL_PLAYER_PATH=$AA/aa-most-feeder
-    export GAL_HOOK_LOG=/ramdisk/pmcp-gal-hook.log
-    export GAL_HOOK_LOG_MAX_KB=128   # /ramdisk: 20 MB, 16 MB of it the video ring
+    # A254-AA (user 2026-11-28: no logs on /ramdisk): the hook log is in the log directory on /mnt/ota (eMMC, the factory
+    # logs are there too), 12 KB + the previous 12 KB in .1, written by the hook's own thread once a second.
+    # /mnt/ota/pmcp is made by the installer: without it, with less than 1 MB free or no df answer the log goes nowhere.
+    LOGD=/mnt/ota/pmcp/logs/aa
+    HOOKLOG=/dev/null
+    if test -d /mnt/ota/pmcp && mkdir -p $LOGD 2>/dev/null; then
+        # free KB = the field before the "NN%" one (works with or without a header, whatever the column count)
+        FREE=$(df -k /mnt/ota 2>/dev/null | awk '{for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+%$/) f = $(i - 1)} END {print f + 0}')
+        test "${FREE:-0}" -ge 1024 2>/dev/null && HOOKLOG=$LOGD/gal-hook.log
+    fi
+    export GAL_HOOK_LOG=$HOOKLOG
+    export GAL_HOOK_LOG_MAX_KB=12
     if test $CAPTURE = yes; then
         # the environment wins over gal-hook.conf (the hook sets file keys with setenv(..., 0))
         export GAL_DUALSCREEN_AAP_MINOR=7
         export GAL_HOOK_NAV_LOG_MAX=60   # 0x8006 and 0x8007 each, whole message in hex
-        export GAL_HOOK_LOG_MAX_KB=512
+        export GAL_HOOK_LOG_MAX_KB=64   # one capture start only: 2 x 64 KB, over the 64 KB AA budget for that start
     fi
     export LD_PRELOAD=$AA/libgal_hook.so${LD_PRELOAD:+:$LD_PRELOAD}
 fi

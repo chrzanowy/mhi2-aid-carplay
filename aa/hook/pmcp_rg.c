@@ -26,7 +26,7 @@
  * Unknown NavigationType (M2): a new step index with no manoeuvre, so a following distance never lands on the
  * previous arrow.
  *   GAL_PMCP_RG_STATUS (default /ramdisk/pmcp-aa-rg.txt)      counters and the last manoeuvres, for pmcp aa-status
- *   GAL_PMCP_RG_RAW (default /ramdisk/pmcp-aa-rg-raw.txt, "0" = off)  experimental (A165): the navigation messages as a
+ *   GAL_PMCP_RG_RAW (default /mnt/ota/pmcp/logs/aa/rg-raw.txt (A254-AA, was /ramdisk), "0" = off)  experimental (A165): the navigation messages as a
  *                                                             protobuf tree, one line each (0x8006 when it changes,
  *                                                             0x8003 always, 0x8007 at most every 5 s), to see which
  *                                                             fields (road, lanes, destination/ETA) Google Maps sends;
@@ -45,6 +45,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -97,7 +98,8 @@ static unsigned long g_lane_events, g_road_bad;
 /* raw navigation dump (A165): copies queued on gal's reader thread, formatted and written on the writer thread */
 #define RAW_SLOTS   16u
 #define RAW_MSG_MAX 1024u
-#define RAW_FILE_MAX 65536L
+#define RAW_FILE_MAX 6144L        /* A254-AA: on /mnt/ota now, 2 files (this + .1) of the 64 KB AA log budget */
+#define RAW_FREE_MIN (1024ull * 1024ull)   /* nothing is written when the log file system has less free */
 typedef struct { uint64_t t; unsigned id, len, full; uint8_t d[RAW_MSG_MAX]; } raw_msg;
 static raw_msg g_raw[RAW_SLOTS];
 static unsigned g_raw_head, g_raw_n;
@@ -672,6 +674,14 @@ static unsigned long raw_write(const raw_msg *q, unsigned cnt)
     FILE *f;
     struct stat st;
     if (!cnt) return 0;
+    {   /* A254-AA: the raw dump lives on /mnt/ota (eMMC, the factory logs are there too): keep 1 MB free; no directory = off */
+        struct statvfs v;
+        char dir[160], *sl;
+        snprintf(dir, sizeof dir, "%s", g_raw_path);
+        sl = strrchr(dir, '/');
+        if (sl != NULL && sl != dir) *sl = '\0';
+        if (statvfs(dir, &v) != 0 || (unsigned long long)v.f_bavail * v.f_frsize < RAW_FREE_MIN) return 0;
+    }
     if (stat(g_raw_path, &st) == 0 && st.st_size >= RAW_FILE_MAX) {
         char old[160];
         snprintf(old, sizeof old, "%s.1", g_raw_path);
@@ -799,7 +809,7 @@ static int start(void)
     if (v) { unsigned long x = strtoul(v, NULL, 10); if (x >= 2000u && x <= 600000u) g_end_ms = (unsigned)x; }
     if (g_end_ms <= g_stale_ms) g_end_ms = g_stale_ms + 1000u;
     v = getenv("GAL_PMCP_RG_RAW");
-    snprintf(g_raw_path, sizeof g_raw_path, "%s", v == NULL ? "/ramdisk/pmcp-aa-rg-raw.txt" : (*v == '/' ? v : ""));
+    snprintf(g_raw_path, sizeof g_raw_path, "%s", v == NULL ? "/mnt/ota/pmcp/logs/aa/rg-raw.txt" : (*v == '/' ? v : ""));
     v = getenv("GAL_PMCP_RG_STATUS");
     snprintf(g_status, sizeof g_status, "%s", v && *v == '/' ? v : "/ramdisk/pmcp-aa-rg.txt");
     if (mkdir(g_dir, 0755) != 0 && errno != EEXIST) { g_on = 0; return 0; }

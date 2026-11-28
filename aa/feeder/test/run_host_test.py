@@ -31,7 +31,8 @@ def run(case, mode, n_frames=60, kill_after=None, rate=None, idr_every=30, conf=
     env = dict(os.environ, PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=P('status.txt'), PMCP_AA_RING=P('ring.bin'),
                PMCP_AA_BRIDGE=os.path.join(HERE, 'fake_bridge.sh'), PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
                PMCP_AA_ACK=ack_path, PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'),
-               FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d)
+               FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d,
+               PMCP_AA_LOGDIR=P('logs'))
     if env_add: env.update({k: v.replace('@DIR@', d) for k, v in env_add.items()})
     if pre: pre(P)
     if kf_at: env['FAKE_BRIDGE_KF_AT'] = ','.join(map(str, kf_at))
@@ -168,7 +169,7 @@ check(KS['H'] == 0, "H: no 'K' without a request (%d)" % KS['H'])
 
 # v4 checks on the default session (A was run with the default settle of 1 s)
 check(not os.path.exists(P_A('pmcp-aa-guard.pid')), 'A: v4 guardian marker removed after the restore')
-sess = open(P_A('pmcp-aa-sessions.txt')).read() if os.path.exists(P_A('pmcp-aa-sessions.txt')) else ''
+sess = open(P_A('logs/sessions.txt')).read() if os.path.exists(P_A('logs/sessions.txt')) else ''
 check('session start=' in sess and 'frames=60' in sess, 'A: v4 session line %r' % sess.strip())
 
 # I: the previous session's guardian is still alive for ~1.5 s: v4 waits, then takes MOST

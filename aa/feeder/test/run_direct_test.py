@@ -105,7 +105,8 @@ def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='
                PMCP_AA_ACK=ack_path, PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'),
                FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d,
                PMCP_AA_MODE='most', PMCP_AA_OUTPUT='direct', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
-               PMCP_AA_CP_READY=P('cp.ready'), PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'))
+               PMCP_AA_CP_READY=P('cp.ready'), PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'),
+               PMCP_AA_LOGDIR=P('logs'))
     if pre is not None: pre(P)                    # v16: e.g. an owner file left by CarPlay
     if extra is not None:
         with open(P('extra.conf'), 'w') as f: f.write(extra)
@@ -261,7 +262,7 @@ check('MOST taken (direct)' in r.mid.get('status', ''), 'steady: status mid-sess
 check('devctl start status=0 packets=64' in st and 'first block written' in st, 'steady: MOST events (devctl, first block)')
 check(num(line(st, 'AU direct:'), 'mismatch') == 0 and num(line(st, 'AU direct:'), 'sent') == 150, 'steady: AU counts %s' % line(st, 'AU direct:'))
 check('bridge:' not in st, 'steady: no bridge lines in direct mode')
-sess = open(r.P('pmcp-aa-sessions.txt')).read() if os.path.exists(r.P('pmcp-aa-sessions.txt')) else ''
+sess = open(r.P('logs/sessions.txt')).read() if os.path.exists(r.P('logs/sessions.txt')) else ''
 check('frames=150' in sess, 'steady: session line %r' % sess.strip())
 
 # 2. golden replay through the whole feeder: steady and the 48-frame burst (no window: the burst really arrives at once)
@@ -422,23 +423,31 @@ check('max 18000' not in line(r.status, 'PTS-PCR') and '(target 9000 min 4500 ma
       'gamma-direct: v13 lead max 130 ms: %s' % line(r.status, 'PTS-PCR'))
 
 # 12b. v13 (A152): a 3.5 s phone gap and a 4 s silence before the end are in the MOST events; the full status of the
-# earlier sessions is kept as <status>-prev1..3 and the session line has the gap and ACK counts
+# earlier sessions is kept (v22: in the log directory, feeder-1..3.txt, at most 8 KB each) and the session line has the gap
+# and ACK counts (v22: <logdir>/sessions.txt)
 SPATH = os.path.join(OUT, 'prev-status', 'status.txt')
+LDIR = os.path.join(OUT, 'prev-status', 'logs')
 shutil.rmtree(os.path.dirname(SPATH), ignore_errors=True); os.makedirs(os.path.dirname(SPATH))
 for k in range(4):
     r = run('prev%d' % k, plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=40 + k), status=SPATH,
-            pause={15: 3.5} if k == 3 else None, ack_idle=4.0 if k == 3 else 1.0)
+            pause={15: 3.5} if k == 3 else None, ack_idle=4.0 if k == 3 else 1.0, env_add={'PMCP_AA_LOGDIR': LDIR})
 check('phone gap 3' in r.status or 'phone gap 4' in r.status, 'gap: phone gap logged %s' % [l for l in r.status.split('\n') if 'phone gap' in l])
 bl = [l for l in r.status.split('\n') if 'no frames 3 s' in l]
 check(len(bl) == 2 and 'ACKs waiting 0 (held no)' in bl[-1] and 'queue 0 packets/0 AU' in bl[-1], 'gap: stall noted with ACK/queue state %s' % bl)
-pv = [open(SPATH + '-prev%d' % k).read() if os.path.exists(SPATH + '-prev%d' % k) else '' for k in (1, 2, 3)]
-check(all(x.startswith('PMCP AA FEEDER %s (v%s)' % (FEEDER_VERSION, FEEDER_REV)) for x in pv) and not os.path.exists(SPATH + '-prev4'), 'prev: 3 earlier full statuses kept')
-check([num(line(x, 'frames='), 'frames') for x in pv] == [30, 30, 30] and pv[0] != pv[1] != pv[2], 'prev: prev1..3 are separate sessions')
-sess = [l for l in open(os.path.join(OUT, 'prev3', 'pmcp-aa-sessions.txt')).read().split('\n') if l]
+pv = [open(os.path.join(LDIR, 'feeder-%d.txt' % k)).read() if os.path.exists(os.path.join(LDIR, 'feeder-%d.txt' % k)) else ''
+      for k in (1, 2, 3)]
+check(all(x.startswith('PMCP AA FEEDER %s (v%s)' % (FEEDER_VERSION, FEEDER_REV)) for x in pv) and not os.path.exists(os.path.join(LDIR, 'feeder-4.txt'))
+      and not any(f.startswith('status.txt-prev') for f in os.listdir(os.path.dirname(SPATH)))
+      and all(len(x) <= 8192 for x in pv), 'prev: 3 full statuses kept in the log directory (<= 8 KB), none on the status dir')
+check([num(line(x, 'frames='), 'frames') for x in pv] == [30, 30, 30] and pv[0] != pv[1] != pv[2], 'prev: feeder-1..3 are separate sessions')
+check(pv[0] == open(SPATH).read() and os.path.exists(SPATH + '.saved'), 'prev: feeder-1 = the last session, saved when it ended')
+sess = [l for l in open(os.path.join(LDIR, 'sessions.txt')).read().split('\n') if l]
+check(not os.path.exists(os.path.join(OUT, 'prev3', 'pmcp-aa-sessions.txt')), 'session line: no longer in the run directory')
+sess = sess[-1:]
 check(len(sess) == 1 and '>3s=1' in sess[0] and 'ACK=30' in sess[0]
       and ('last frame 4s before the end' in sess[0] or 'last frame 5s before the end' in sess[0]), 'session line: gaps, last frame, ACKs %s' % sess)
 
-# 13. capture: 2 s of a 5 s stream, Annex B with an AUD per AU, replayable; plus the 6 MB limit
+# 13. capture: 2 s of a 5 s stream, Annex B with an AUD per AU, replayable; plus the limit (v22: 1 MB, was 6 MB)
 r = run('capture', plan_synth(STEADY, seed=18),
         env_add={'PMCP_AA_CAPTURE_S': '2', 'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'cap', 'aa.h264')})
 cp = os.path.join(OUT, 'capture-files', 'cap', 'aa.h264')
@@ -462,7 +471,7 @@ check('capture: written' in r.status, 'capture: status %s' % line(r.status, 'cap
 r = run('capture-limit', plan_synth([(1, 1, 20000, 20000, False), (79, 0, 95000, 105000, False)], seed=19),
         env_add={'PMCP_AA_CAPTURE_S': '600', 'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'big.h264')}, ack_idle=2.0)
 sz = os.path.getsize(os.path.join(OUT, 'capture-files', 'big.h264')) if os.path.exists(os.path.join(OUT, 'capture-files', 'big.h264')) else 0
-check(5 * 2 ** 20 < sz <= 6 * 2 ** 20 and 'capture: written' in r.status, 'capture-limit: stopped at the 6 MB limit (%d bytes)' % sz)
+check(0.85 * 2 ** 20 < sz <= 2 ** 20 and 'capture: written' in r.status, 'capture-limit: stopped at the 1 MB limit (%d bytes)' % sz)
 
 # 14. PMCP_AA_OUTPUT=ring explicitly: today's path (fake bridge, ring), no device touched
 r = run('ring-explicit', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6000, False)], seed=20),
@@ -748,6 +757,15 @@ gl = line(r.status, 'gop replay:')
 check(num(gl, 'replays') == 1 and 'state=freed (after window)' in gl and 'record freed' in r.status
       and 'MOST ours again' in r.status and r.acks == 120 and r.rc == 0,
       'gop-last-attempt: replayed once, then freed (no attempt left) (%r)' % gl)
+
+# 20c. v22 (A254-AA): a session killed before it could save itself (no <status>.saved marker) is saved at the next start
+def pre_killed(P):
+    open(P('status.txt'), 'w').write('PMCP AA FEEDER killed-session\nframes=7\n')
+r = run('log-killed', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=23), pre=pre_killed)
+lf = [open(r.P('logs/feeder-%d.txt' % k)).read() if os.path.exists(r.P('logs/feeder-%d.txt' % k)) else '' for k in (1, 2)]
+check(lf[1].startswith('PMCP AA FEEDER killed-session') and lf[0].startswith('PMCP AA FEEDER %s' % FEEDER_VERSION)
+      and os.path.exists(r.P('status.txt.saved')) and os.path.exists(r.P('logs/sessions.txt')),
+      'log-killed: the killed session saved at the start (feeder-2), this one at its end (feeder-1)')
 
 # 18. v18 (A235-AA, CP's car simulator): the feeder SIGKILLed right after the dmdt release (gal dying in the first second
 # of an AA session), before the device opens or the stream connects: the guardian still gives MOST back, exactly once,

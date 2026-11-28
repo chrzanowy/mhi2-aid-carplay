@@ -77,6 +77,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   "CP save log" includes the bridge and supervisor logs on every card. Confirmed in the car on 2026-11-22 with an
   experimental card (cable and wireless, the VW map back after the phone left); a cold start and the cable unplug test
   without the WL receiver are still open.
+- **Android Auto logs on the eMMC, not in RAM (A254-AA):** the AA logs (the last three feeder session summaries, the
+  session lines, the gal hook log and the raw navigation dump) are now kept in `/mnt/ota/pmcp/logs/aa`, at most ~64 KB,
+  and nothing is written there with less than 1 MB free. The gal hook writes its log once a second from its own
+  thread, so Android Auto never waits for the flash. The AA stream capture (GEM button) is at most 1 MB. New AA set:
+  one trial start, then "5. Confirm". Feeder `daadab82…` (202611282307), gal hook `8cf95553…`, gal wrapper changed (user OK for this).
 - **Android Auto texts in English, version as a date (A253-AA):** the AA feeder's status file, its events and
   errors, and the AA route guidance status (`pmcp-aa-rg.txt`) are now in English; the feeder status header shows the
   version as a date, `PMCP AA FEEDER 202611282223 (v21)`. Nothing else changes. New AA set: one trial start, then

@@ -166,16 +166,16 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
 # The three QNX binaries are prebuilt in aa/prebuilt/ (built with Docker, see aa/prebuilt/README.md), so install.sh
 # needs no QNX toolchain: hook g2 (A-AA24), libdmdt_flush.so (unchanged since AA 1), feeder v10 (A-AA33).
 PAYLOAD_BY_PROFILE["MU1161"].update({
-    "AA_WRAPPER": (PROJ / "aa/unit/gal.wrapper.sh", "57b63037a7d82d45f47773ec76e99ad659490f6d29d540f20de90930f0d65137", 3259, "aa/gal.wrapper.sh"),
+    "AA_WRAPPER": (PROJ / "aa/unit/gal.wrapper.sh", "23ec7f669bd944e31bbd535ddb3bb3dbe387e7c55330f9f261b6cc3688877867", 4067, "aa/gal.wrapper.sh"),
     # v1.7.0: hook g2 + raw dump of the navigation messages (/ramdisk/pmcp-aa-rg-raw.txt, A166) + road name, lanes and
     # destination into the rg mailbox (AA 1.1, A171); v1.7.0/v1.7.1 had cbf2e388 (an earlier set, "old"). Since A185: file writes
     # outside the rg mutex, the raw dump no longer rewrites latest.bin, 0x8006 dedupe over the whole message (review A176)
-    "AA_HOOK": (PROJ / "aa/prebuilt/libgal_hook.so", "ec8192730154ca7e3962311ba3547e4bf4505302745d2d3e8b604233836275c2", 143597, "aa/libgal_hook.so"),
+    "AA_HOOK": (PROJ / "aa/prebuilt/libgal_hook.so", "8cf95553478c3e89b667b2a8ddd1917ecbc0c8537ed61c1da39952743e2c7450", 144862, "aa/libgal_hook.so"),
     "AA_DMDT_FLUSH": (PROJ / "aa/prebuilt/libdmdt_flush.so", "4e3202f0f41b5ad5a96d86ff49adbe574ce550f7b168c9a5f385069ca0e5222f", 5328, "aa/libdmdt_flush.so"),
     # AA 1.0 (A153): feeder v14 = v13 (pmcp's own MOST writer, direct) + only direct|ring taken from PMCP_AA_OUTPUT
     # v1.7.0: feeder v15 = v14 + MOST taken back when the factory encoder grabs isoTX2 early after boot (A166; in the car
     # with cards b542b2d4 and 9c0c4493)
-    "AA_FEEDER": (PROJ / "aa/prebuilt/aa-most-feeder", "cd510e8dba6cb5e176353027829fefeb9db5c4657b45a3b4997942ea5699b69c", 71492, "aa/aa-most-feeder"),
+    "AA_FEEDER": (PROJ / "aa/prebuilt/aa-most-feeder", "daadab82c002aec21213f738c078bc51349a28dfa8f31519ada272685cdcfc6f", 72520, "aa/aa-most-feeder"),
     "AA_HOOK_CONF": (PROJ / "aa/unit/gal-hook-gamma.conf", "716516eb36b50f7b7230ff36ad8057713ba2b1c97c2fd0b55afe2c8f17559173", 1839, "aa/gal-hook.conf"),
     "AA_MODE": (PROJ / "aa/unit/feeder-gamma.conf", "08daec96ae34f93557792ef2289e968b049f45c1b1f30802095302eae1a40a47", 1566, "aa/feeder.conf"),
 })

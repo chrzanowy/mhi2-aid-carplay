@@ -98,7 +98,7 @@
  * closes isoTX2 before it closes the pipe. A write error, a short write or a stuck write gives MOST back mid-session
  * and the session goes on as analysis, as when the bridge dies. Diagnostics for both outputs: the guardian keeps the
  * first 30 bridge lines (the devctl read-backs) besides the last ones, and PMCP_AA_CAPTURE_S=N records the phone's
- * access units for N s (Annex B with an AUD per AU, at most 6 MB, plus an .idx with their times) to
+ * access units for N s (Annex B with an AUD per AU, at most 6 MB (v22: 1 MB), plus an .idx with their times) to
  * PMCP_AA_CAPTURE_PATH (default /mnt/persist/pmcp/aa-stream.h264).
  *
  * v12 (car test A147: direct ran 890 s with no error): direct mode drops the v10 pacing (it only kept the mathsls bridge
@@ -157,6 +157,13 @@
  * replays SPS/PPS + the whole chain from the IDR at PMCP_AA_REPLAY_FPS (default 60) while the queue is below the ACK
  * release mark; phone frames meanwhile join the record behind it, an IDR from the phone restarts it.
  *
+ * v22 (A254-AA, user 2026-11-28: no logs on /ramdisk): the log files go to PMCP_AA_LOGDIR (environment only, default
+ * /mnt/ota/pmcp/logs/aa, eMMC; only when /mnt/ota/pmcp exists): feeder-1..3.txt = the status of the last 3 sessions (at most 8 KB each, saved when a session
+ * ends, or at the next start for a killed one; replaces <status>-prev1..3) and sessions.txt (at most 4 KB, replaces
+ * <rundir>/pmcp-aa-sessions.txt). Nothing is written when /mnt/ota has less than 1 MB free, and never from the
+ * per-second loop. The live status (PMCP_AA_STATUS) and the exchange files stay on /ramdisk. The capture is at most
+ * 1 MB and written only whole, with 1 MB left free on /mnt/persist (its path is unchanged).
+ *
  * v20 (A246-AA, A249-AA): every PTS is at least PMCP_AA_PTS_MIN_STEP_MS (default 2, 0 = one tick as before) after the
  * previous one, and a rebase down stops there: the old jump gave the next AUs PTS one tick apart (car 27.11: 31 down,
  * 14 forced steps in 191 s) and the AID drops such AUs, picture broken until the next IDR (CP A249, same ts_mux).
@@ -202,8 +209,8 @@
 #include "../most/most_writer.h"
 #include "h264_ka.h"
 
-#define FEEDER_VERSION "202611282223"   /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
-#define FEEDER_REV "21"            /* the old sequence number, kept for the audit and the READMEs */
+#define FEEDER_VERSION "202611282307"  /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
+#define FEEDER_REV "22"            /* the old sequence number, kept for the audit and the READMEs */
 
 #define RING_MAGIC      0x43505247u
 #define RING_VERSION    1u
@@ -233,14 +240,17 @@
 #define EV_FIRST        30u               /* v11: first and last MOST events kept for the status */
 #define EV_LAST         24u
 #define BO_FIRST        30u               /* v11: first bridge lines kept by the guardian (devctl read-backs) */
-#define CAP_MAX         (6u * 1024u * 1024u)   /* v11: capture limit, H.264 + index */
+#define CAP_MAX         (1u * 1024u * 1024u)   /* v11: capture limit, H.264 + index (v22: 1 MB, was 6 MB) */
 #define CAP_CFG_MAX     1024u
-#define CAP_RESERVE     (4ull * 1024u * 1024u)  /* v13: free space the capture leaves on the partition (v12: 8 MB, v11: 16 MB;
-                                                   * the car has ~7 MB free on /mnt/persist, A152) */
-#define CAP_MIN         (256u * 1024u)          /* v12: a cut capture smaller than this is not written */
+#define CAP_RESERVE     (1ull * 1024u * 1024u)  /* v22: free space that always stays on /mnt/persist (8 MB, shared with the
+                                                   * radio's settings): the capture is written only whole, with this left */
+#define LOG_FREE_MIN    (1ull * 1024u * 1024u)  /* v22: no log is written when the log file system has less free */
+#define LOG_STATUS_MAX  (8u * 1024u)            /* v22: one saved session status in the log directory (3 kept) */
+#define LOG_SESS_MAX    (4u * 1024u)            /* v22: the session lines file */
 
 static const char *g_mode, *g_status_path, *g_ring_path, *g_bridge_path, *g_dmdt_path, *g_ack_path;
 static const char *g_flush_dev, *g_kf_req_path, *g_run_dir;
+static const char *g_log_dir;                  /* v22: PMCP_AA_LOGDIR, default /mnt/ota/pmcp/logs/aa (environment only) */
 static unsigned long g_wait_ms, g_settle_ms, g_cp_wait_ms;
 static const char *g_cp_ready_path;
 static unsigned long g_sync_hold_ms, g_sync_repeat_ms;
@@ -454,6 +464,57 @@ static const char *run_path(char *buf, size_t n, const char *name)
     return buf;
 }
 
+/* v22: a file in the log directory on /mnt/ota (eMMC; no logs on /ramdisk any more, user 2026-11-28). */
+static const char *log_path(char *buf, size_t n, const char *name)
+{
+    snprintf(buf, n, "%s/%s", g_log_dir, name);
+    return buf;
+}
+
+/* v22: 1 if the log directory can be used and its file system has LOG_FREE_MIN free; 0 = write nothing. The directory is
+ * <root>/logs/aa: <root> (/mnt/ota/pmcp, made by the installer, removed by restore) must exist; logs/ and aa/ are made. */
+static int log_room(void)
+{
+    char dir[256], *sl;
+    struct statvfs v;
+    struct stat st;
+    snprintf(dir, sizeof dir, "%s", g_log_dir);
+    if ((sl = strrchr(dir, '/')) == NULL || sl == dir) return 0;
+    *sl = '\0';                                   /* <root>/logs */
+    if ((sl = strrchr(dir, '/')) == NULL || sl == dir) return 0;
+    *sl = '\0';                                   /* <root> */
+    if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) return 0;
+    *sl = '/';
+    (void)mkdir(dir, 0755);
+    (void)mkdir(g_log_dir, 0755);
+    if (statvfs(g_log_dir, &v) != 0) return 0;
+    return (uint64_t)v.f_bavail * v.f_frsize >= LOG_FREE_MIN;
+}
+
+/* v22: the session status (the /ramdisk file read live) goes to <logdir>/feeder-1.txt, the older ones to -2 / -3, at most
+ * LOG_STATUS_MAX bytes each (cut at a line end). Called when a session ends, and at the start for one that was killed. */
+static void status_to_log(void)
+{
+    static char buf[LOG_STATUS_MAX];
+    char a[280], b[280], tmp[290];
+    size_t n;
+    int k, cut = 0;
+    FILE *in, *out;
+    if ((in = fopen(g_status_path, "r")) == NULL) return;
+    n = fread(buf, 1, sizeof buf - 16u, in);
+    if (fgetc(in) != EOF) cut = 1;
+    fclose(in);
+    if (n == 0u || !log_room()) return;
+    if (cut) { while (n > 0u && buf[n - 1u] != '\n') --n; memcpy(buf + n, "(cut)\n", 6); n += 6u; }
+    for (k = 3; k > 1; --k) (void)rename(log_path(a, sizeof a, k == 3 ? "feeder-2.txt" : "feeder-1.txt"),
+                                         log_path(b, sizeof b, k == 3 ? "feeder-3.txt" : "feeder-2.txt"));
+    log_path(b, sizeof b, "feeder-1.txt");
+    snprintf(tmp, sizeof tmp, "%s.tmp", b);
+    if ((out = fopen(tmp, "w")) == NULL) return;
+    if (fwrite(buf, 1, n, out) != n) { fclose(out); (void)unlink(tmp); return; }
+    if (fclose(out) == 0) (void)rename(tmp, b); else (void)unlink(tmp);
+}
+
 /* Copies a small text file into the status, each line prefixed. */
 static void copy_lines(FILE *f, const char *path, const char *prefix)
 {
@@ -589,7 +650,7 @@ static void write_status(void)
                 S.cap_state == 3 && S.cap_rc != 0 ? (S.cap_rc == ENOMEM ? " (no memory)" : S.cap_rc == ENOSPC ?
                 " (no space)" : " (write failed)") : "", S.cap_rc, S.cap_free_kb, S.cap_written_kb,
                 S.cap_cut ? " (cut to free space)" : "");
-    copy_lines(f, run_path(pb, sizeof pb, "pmcp-aa-sessions.txt"), "previous ");
+    copy_lines(f, log_path(pb, sizeof pb, "sessions.txt"), "previous ");
     if (fclose(f) == 0) rename(tmp, g_status_path);
 }
 
@@ -1881,27 +1942,15 @@ static void *cap_write(void *arg)
         *slash = '/';
     }
     snprintf(idx, sizeof idx, "%s.idx", g_cap_path);
-    {   /* never fill the persistent partition: CAP_RESERVE must stay free. v12: in the car (A147) the whole 6 MB did
-         * not fit with v11's 16 MB reserve, so the capture is cut at an AU boundary to what fits (at least 256 KB) */
+    {   /* never fill the persistent partition: v22: the capture (at most CAP_MAX) is written only whole and only when
+         * CAP_MAX + CAP_RESERVE are free (user 2026-11-28: 1 MB, and 1 MB always left) */
         struct statvfs v;
         *strrchr(dir, '/') = '\0';
-        if (statvfs(dir, &v) == 0) {
+        if (statvfs(dir, &v) != 0) { S.cap_rc = errno; S.cap_state = 3; return NULL; }
+        {
             uint64_t fr = (uint64_t)v.f_bavail * v.f_frsize;
-            uint64_t room = fr > CAP_RESERVE ? fr - CAP_RESERVE : 0u;
             S.cap_free_kb = (unsigned long)(fr / 1024u);
-            if (room < (uint64_t)g_cap_len + g_cap_idx_len) {
-                size_t len = 0u, il = 0u;
-                while (il < g_cap_idx_len) {          /* "us bytes idr\n" per AU */
-                    unsigned long long us; unsigned b; int idr;
-                    char *nl = memchr(g_cap_idx + il, '\n', g_cap_idx_len - il);
-                    if (nl == NULL || sscanf(g_cap_idx + il, "%llu %u %d", &us, &b, &idr) != 3) break;
-                    if ((uint64_t)len + b + (size_t)(nl + 1 - g_cap_idx) > room) break;
-                    len += b; il = (size_t)(nl + 1 - g_cap_idx);
-                }
-                if (len < CAP_MIN) { S.cap_rc = ENOSPC; S.cap_state = 3; return NULL; }
-                g_cap_len = len; g_cap_idx_len = il;
-                S.cap_cut = 1;
-            }
+            if (fr < (uint64_t)CAP_MAX + CAP_RESERVE) { S.cap_rc = ENOSPC; S.cap_state = 3; return NULL; }
         }
     }
     S.cap_rc = write_all(g_cap_path, g_cap, g_cap_len);
@@ -2457,7 +2506,7 @@ static int connect_stream(const char *url)
     return fd;
 }
 
-/* One line per session in <rundir>/pmcp-aa-sessions.txt, the last 10 kept (small /ramdisk). */
+/* One line per session in <logdir>/sessions.txt, the last 10 kept, at most LOG_SESS_MAX bytes (v22: was <rundir>). */
 static void append_session(void)
 {
     char path[256], tmp[260], line[1400];
@@ -2466,7 +2515,8 @@ static void append_session(void)
     FILE *f;
     uint64_t t = now_us();
     double secs = (double)(t - S.t_start_us) / 1e6, fsecs = S.t_first_frame_us ? (double)(t - S.t_first_frame_us) / 1e6 : 0.0;
-    run_path(path, sizeof path, "pmcp-aa-sessions.txt");
+    log_path(path, sizeof path, "sessions.txt");
+    if (!log_room()) return;
     if ((f = fopen(path, "r")) != NULL) {
         while (fgets(line, (int)sizeof line, f) != NULL) {
             line[strcspn(line, "\r\n")] = '\0';
@@ -2482,10 +2532,16 @@ static void append_session(void)
              (unsigned long)(S.gap_max_us / 1000u), S.gaps_3s,
              S.last_frame_us && t > S.last_frame_us ? (unsigned long)((t - S.last_frame_us) / 1000000u) : 0ul,
              S.acks_sent, S.hold_n, S.most_state[0] ? S.most_state : "-", S.last_error[0] ? S.last_error : "-");
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    if ((f = fopen(tmp, "w")) == NULL) return;
-    for (i = 0; i < n; ++i) fprintf(f, "%s\n", keep[i]);
-    if (fclose(f) == 0) rename(tmp, path);
+    {   /* drop the oldest lines until the file fits LOG_SESS_MAX */
+        size_t tot = 0u;
+        for (i = 0; i < n; ++i) tot += strlen(keep[i]) + 1u;
+        i = 0;
+        while (tot > LOG_SESS_MAX && i + 1u < n) tot -= strlen(keep[i++]) + 1u;
+        snprintf(tmp, sizeof tmp, "%s.tmp", path);
+        if ((f = fopen(tmp, "w")) == NULL) return;
+        for (; i < n; ++i) fprintf(f, "%s\n", keep[i]);
+        if (fclose(f) == 0) rename(tmp, path); else (void)unlink(tmp);
+    }
 }
 
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -2514,6 +2570,7 @@ int main(int argc, char **argv)
     g_flush_dev = env_or("PMCP_AA_FLUSH_DEV", "/dev/mlb/debug/isoTX2");
     g_kf_req_path = env_or("PMCP_AA_KF_REQ", "/ramdisk/carplay-alt-force-idr.request");
     g_run_dir = env_or("PMCP_AA_RUNDIR", "/ramdisk");
+    g_log_dir = env_or("PMCP_AA_LOGDIR", "/mnt/ota/pmcp/logs/aa");                 /* v22, environment only */
     g_wait_ms = env_ul("PMCP_AA_WAIT_MS", 6000ul, 0ul, 20000ul);
     g_settle_ms = env_ul("PMCP_AA_SETTLE_MS", 1000ul, 0ul, 15000ul);
     g_cp_wait_ms = env_ul("PMCP_AA_CP_WAIT_MS", 20000ul, 0ul, 60000ul);
@@ -2609,16 +2666,14 @@ int main(int argc, char **argv)
         if (g_cap != NULL && g_cap_idx != NULL) S.cap_state = 1;
         else { free(g_cap); free(g_cap_idx); g_cap = NULL; g_cap_idx = NULL; S.cap_rc = ENOMEM; S.cap_state = 3; }
     }
-    {   /* v13 (A152): keep the full status of the last 3 sessions, prev1 newest (a lost picture is in the one before) */
-        char a[280], b[280];
-        int k;
-        for (k = 3; k > 1; --k) {
-            snprintf(a, sizeof a, "%s-prev%d", g_status_path, k - 1);
-            snprintf(b, sizeof b, "%s-prev%d", g_status_path, k);
-            (void)rename(a, b);
-        }
-        snprintf(b, sizeof b, "%s-prev1", g_status_path);
-        (void)rename(g_status_path, b);
+    {   /* v13 (A152) / v22: the last 3 session statuses are kept in the log directory, feeder-1 newest. A session that
+         * ended normally saved itself (marker <status>.saved); one that was killed is saved here from what it left. */
+        char mk[280];
+        struct stat st;
+        snprintf(mk, sizeof mk, "%s.saved", g_status_path);
+        if (stat(mk, &st) != 0 && stat(g_status_path, &st) == 0) status_to_log();
+        (void)unlink(mk);
+        (void)unlink(g_status_path);
     }
     snprintf(pidbuf, sizeof pidbuf, "%ld\n", (long)getpid());
     {
@@ -2702,6 +2757,13 @@ int main(int argc, char **argv)
     if (g_cap_th_on) pthread_join(g_cap_th, NULL);
     write_status();
     append_session();
+    status_to_log();                              /* v22: to the log directory on /mnt/persist, then the marker */
+    {
+        char mk[280];
+        int mfd;
+        snprintf(mk, sizeof mk, "%s.saved", g_status_path);
+        if ((mfd = open(mk, O_WRONLY | O_CREAT | O_TRUNC, 0644)) >= 0) close(mfd);
+    }
     if (g_ack_fd >= 0) close(g_ack_fd);
     return 0;
 }
