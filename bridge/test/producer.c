@@ -22,6 +22,10 @@
  * for --old-tail-ms (every 4th tail frame an IDR). The child is killed --kill-old-ms after the switch
  * (-1: only at the end). Synthetic frames only.
  * --gop N makes every N-th synthetic frame an IDR (default: only the first);
+ * --keyframe-ms MS makes a synthetic frame an IDR when MS ms passed since the
+ * last IDR (a time-based keyframe interval, with or without --gop);
+ * --burst-delta COUNT:BYTES = --burst-count COUNT --burst-size BYTES
+ * --burst-paced 1 (large P frames at the stream's frame rate: big map motion);
  * --repeat-avcc 1 writes the avcC again before every IDR (core.so does that
  * in the car); --pause-at K --pause-ms MS holds frame K back MS ms (a frame
  * gap in the ring; the frame timestamps follow the real time).
@@ -463,7 +467,7 @@ static void usage(void)
         "  [--idr-on-request N] [--session-dir D --src NAME --gen G --stop-after K --stop-hold-ms MS]\n"
         "  [--session-dir D --switch-after K [--kind K] [--new-src S] [--new-kind K] [--old-tail-ms T]\n"
         "   [--new-delay-ms D] [--kill-old-ms X] [--new-frames N]]\n"
-        "  [--gop N] [--repeat-avcc 0|1] [--pause-at K --pause-ms MS]\n");
+        "  [--gop N] [--keyframe-ms MS] [--burst-delta COUNT:BYTES] [--repeat-avcc 0|1] [--pause-at K --pause-ms MS]\n");
     exit(2);
 }
 
@@ -478,6 +482,8 @@ int main(int argc, char **argv)
     unsigned stop_hold_ms = 2000;
     int repeat_avcc = 0, pause_at = -1, pause_ms = 0;
     unsigned gop = 0;
+    unsigned keyframe_ms = 0;  /* --keyframe-ms: an IDR when this much time passed since the last one (0 = off) */
+    uint64_t last_idr_ns = 0;
     unsigned attach_ms = 10000; /* --attach-ms: how long to wait for the bridge's ring (0 = as long as it lives) */
     SwitchOpts sw;
     char path[512], line[256];
@@ -528,6 +534,12 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--new-frames")) sw.new_frames = (unsigned)atoi(v);
         else if (!strcmp(a, "--repeat-avcc")) repeat_avcc = atoi(v);
         else if (!strcmp(a, "--gop")) gop = (unsigned)atoi(v);
+        else if (!strcmp(a, "--keyframe-ms")) keyframe_ms = (unsigned)atoi(v);
+        else if (!strcmp(a, "--burst-delta")) {
+            const char *c = strchr(v, ':');
+            if (!c) usage();
+            burst_count = atoi(v); burst_size = (size_t)atol(c + 1); burst_paced = 1;
+        }
         else if (!strcmp(a, "--pause-at")) pause_at = atoi(v);
         else if (!strcmp(a, "--attach-ms")) attach_ms = (unsigned)atoi(v);
         else if (!strcmp(a, "--pause-ms")) pause_ms = atoi(v);
@@ -619,10 +631,11 @@ int main(int argc, char **argv)
             each_nal(g_cap + au->off, au->len, to_avcc_nal, &frame);
             if (!avcc_sent && (!g_sps_n || !g_pps_n)) continue; /* nothing decodable yet */
         } else {
-            idr = idx == 0 || (gop && idx % gop == 0);
+            idr = idx == 0 || (gop && idx % gop == 0)
+                  || (keyframe_ms && now_ns() - last_idr_ns >= (uint64_t)keyframe_ms * 1000000ULL);
             size = burst ? burst_size : p_min + (size_t)((idx * 2654435761U) % (unsigned)(p_max - p_min + 1));
             if (pending == 0 && !idr) { idr = 1; forced = 1; }
-            if (idr) size = idr_size;
+            if (idr) { size = idr_size; last_idr_ns = now_ns(); }
             make_frame(&frame, seed, idx, idr, size);
         }
         if (pending == 0) pending = -1;

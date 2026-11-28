@@ -43,6 +43,10 @@ PARAMS = {
     'wl_idle_ms': 5000,       # M: WL cluster_owner_idle_ms default 5000 (airplayd ap_conf.c, WL 2026-11-24)
     'chan_loss': 0.0,         # A (experiments only): silent loss per accepted block on MOST/AID - the bridge never sees it
     'aid_min_pts_gap_ms': 1.0, # A: the AID decoder drops an AU whose PTS is less than this after the previous one
+    'aid_stc': 'pcr',         # A: AID decoder clock: 'pcr' = locked to the last PCR (assumption A, default); 'pll' = runs at 90 kHz wall time from the first PCR, pulled to the PCRs with aid_pll_tau_s (a writer below line rate makes AUs late)
+    'aid_pll_tau_s': 2.0,     # A: 'pll' clock: time constant of the pull towards the PCR (not measured; > 0.5 s error = re-lock)
+    'aid_cpb_bytes': 0,       # A (experiments): AID coded picture buffer; an AU that does not fit next to the AUs still waiting for their PTS is dropped (0 = unlimited, default)
+    'chan_stall_ms': 12,      # A (experiments):extra time one accepted block costs the writer inside a stall window (Channel.stall_win); block time at line rate 7.8 ms
     'screen_hold_ms': 1500,   # A: stricter than the car (AA: the AID drops the picture after ~15 s without data)
 }
 # Source of every parameter: M = measured in the car (where), A = assumption. `fakecar.py BUILD --params` prints it.
@@ -99,6 +103,8 @@ class Handle:
         self.bad_blocks = 0
         self.cap = None          # every accepted byte of this handle (chan-<id>-<tag>.ts)
         self.dec = AidDecoder()   # AID decoder model (PCR/PTS of the accepted packets)
+        # aid_stc_both (experiments): a second decoder with the other clock model on the same packets
+        self.dec2 = AidDecoder('pll' if self.dec.mode == 'pcr' else 'pcr') if PARAMS.get('aid_stc_both') else None
 
 
 class AidDecoder:
@@ -107,41 +113,85 @@ class AidDecoder:
     the last PCR received (STC = PCR + time since its arrival). An AU (video PES, ends at the next PES start) is
     dropped when its last packet arrives after its PTS (late) or when its PTS is not at least aid_min_pts_gap_ms after
     the previous AU's (a PTS step the decoder takes as a duplicate). A dropped P frame breaks the picture until the
-    next keyframe that is decoded."""
-    def __init__(self):
+    next keyframe that is decoded.
+    mode 'pll' (PARAMS aid_stc, or a second decoder per handle with aid_stc_both): the clock starts at the first PCR and
+    runs at 90 kHz of wall time; each PCR pulls it by error * dt / aid_pll_tau_s (an error above 0.5 s re-locks). TS
+    data that reaches the AID later than the line rate (a stalled writer) then makes AUs late, which mode 'pcr' cannot
+    see because it re-locks to every PCR."""
+    def __init__(self, mode=None):
+        self.mode = mode or PARAMS['aid_stc']
+        self.pll = None           # (stc90k at t, t)
         self.pcr = None           # (pcr90k, t)
         self.cur = None           # [pts, key, t_first, t_last]
         self.prev_pts = None
         self.late = self.close = self.decoded = 0
+        self.late_ms_max = 0.0
+        self.overflow = 0         # AUs dropped because the coded picture buffer was full (aid_cpb_bytes)
+        self.pending = []         # (pts, bytes) received, not yet decoded
+        self.cpb_max = 0
+        self.last_decoded_t = None
+        self.freeze_max = 0.0
         self.broken_since = None
         self.broken = []
         self.gaps_ms = []         # PTS steps between consecutive AUs (ms)
 
     def stc(self, t):
+        if self.mode == 'pll':
+            return None if self.pll is None else self.pll[0] + (t - self.pll[1]) * 90000.0
         return None if self.pcr is None else self.pcr[0] + (t - self.pcr[1]) * 90000.0
+
+    def pll_pcr(self, b, t):
+        if self.pll is None:
+            self.pll = (float(b), t)
+            return
+        cur = self.pll[0] + (t - self.pll[1]) * 90000.0
+        err = b - cur
+        if abs(err) > 45000:      # 0.5 s: a new stream or a discontinuity, start again from this PCR
+            self.pll = (float(b), t)
+            return
+        dt = t - self.pll[1]
+        self.pll = (cur + err * min(1.0, dt / PARAMS['aid_pll_tau_s']), t)
 
     def finish(self):
         c, self.cur = self.cur, None
         if c is None:
             return
-        pts, key, t0, t1 = c
+        pts, key, t0, t1, nbytes = c
+        stc = self.stc(t1)
+        cpb = PARAMS['aid_cpb_bytes']
+        if cpb and stc is not None:
+            # coded picture buffer: AUs received and not yet decoded (PTS still ahead of the clock) plus this one
+            self.pending = [(p_, b_) for p_, b_ in self.pending if p_ > stc]
+            occ = sum(b_ for _, b_ in self.pending) + nbytes
+            self.cpb_max = max(self.cpb_max, occ)
+            if occ > cpb:
+                self.overflow += 1
+                self.prev_pts = pts
+                if not key and self.broken_since is None:
+                    self.broken_since = t1
+                return
+            self.pending.append((pts, nbytes))
         gap_ok = True
         if self.prev_pts is not None:
             d = (pts - self.prev_pts) / 90.0
             self.gaps_ms.append(d)
             gap_ok = d >= PARAMS['aid_min_pts_gap_ms']
-        stc = self.stc(t1)
         late = stc is not None and stc > pts
         self.prev_pts = pts
         if late or not gap_ok:
             if late:
                 self.late += 1
+                self.late_ms_max = max(self.late_ms_max, (stc - pts) / 90.0)
             else:
                 self.close += 1
             if not key and self.broken_since is None:
                 self.broken_since = t1
             return
         self.decoded += 1
+        if self.last_decoded_t is not None:
+            # a frozen picture: the longest time without a new decoded AU (the bridge waiting for a keyframe, a stall)
+            self.freeze_max = max(self.freeze_max, t1 - self.last_decoded_t)
+        self.last_decoded_t = t1
         if key and self.broken_since is not None:
             self.broken.append((self.broken_since, t1))
             self.broken_since = None
@@ -151,6 +201,8 @@ class AidDecoder:
         if pid == 0x1000 and p[3] & 0x20 and p[4] >= 7 and p[5] & 0x10:
             b = p[6] << 25 | p[7] << 17 | p[8] << 9 | p[9] << 1 | p[10] >> 7
             self.pcr = (b, t)
+            if self.mode == 'pll':
+                self.pll_pcr(b, t)
         elif pid == 0x11:
             off = 4
             if p[3] & 0x20:
@@ -162,14 +214,16 @@ class AidDecoder:
                     h = q[9:14]
                     pts = ((h[0] >> 1) & 7) << 30 | h[1] << 22 | (h[2] >> 1) << 15 | h[3] << 7 | h[4] >> 1
                     key = re.search(rb'\x00\x00\x01[\x25\x45\x65]', bytes(q)) is not None
-                    self.cur = [pts, key, t, t]
+                    self.cur = [pts, key, t, t, len(q)]
             elif self.cur is not None:
                 self.cur[3] = t
+                self.cur[4] += len(p) - off
 
     def summary(self):
         span = sum(b - a for a, b in self.broken)
         return dict(decoded=self.decoded, late=self.late, close=self.close, broken_s=span,
-                    broken_open=self.broken_since is not None)
+                    broken_open=self.broken_since is not None, late_ms_max=round(self.late_ms_max, 1),
+                    overflow=self.overflow, cpb_max=self.cpb_max, freeze_ms_max=int(round(1000 * self.freeze_max)))
 
 
 class Channel:
@@ -184,6 +238,8 @@ class Channel:
         self.handles = {}
         self.rate = 1.0           # drain multiplier: < 1 while the unit is starved (reverse gear, A203/A208)
         self.capdir = None
+        self.stall_win = None     # (from, to) monotonic: every accepted block costs the writer chan_stall_ms more
+        self.stalls = 0
 
     def open(self, tag, pid, path):
         with self.lock:
@@ -223,6 +279,16 @@ class Channel:
         return ENOTTY, 0
 
     def write(self, h, data):
+        r = self._write(h, data)
+        w = self.stall_win
+        if r[0] > 0 and w is not None and w[0] <= now() < w[1]:
+            # a slow write under load (A, chan_stall_ms): the writer gets the answer late, the FIFO drains meanwhile,
+            # so the TS reaches the AID below line rate while the bridge's PCR still counts packets at line rate
+            self.stalls += 1
+            time.sleep(PARAMS['chan_stall_ms'] / 1000.0)
+        return r
+
+    def _write(self, h, data):
         with self.lock:
             if h.stolen:
                 return -1, ENOMEM
@@ -241,7 +307,10 @@ class Channel:
             # the packets reach the AID spread over the block's transmit time (bps), not all at once
             npk = len(data) // 188
             for k in range(npk):
-                h.dec.packet(data[k * 188:(k + 1) * 188], t + (self.level - len(data) + (k + 1) * 188) * 8.0 / (PARAMS['bps'] * self.rate))
+                tk = t + (self.level - len(data) + (k + 1) * 188) * 8.0 / (PARAMS['bps'] * self.rate)
+                h.dec.packet(data[k * 188:(k + 1) * 188], tk)
+                if h.dec2 is not None:
+                    h.dec2.packet(data[k * 188:(k + 1) * 188], tk)
             for i in range(0, len(data) - 187, 188):
                 if data[i + 1] & 0x40 and ((data[i + 1] & 0x1f) << 8 | data[i + 2]) == 0x11:
                     h.last_picture = t
@@ -1185,6 +1254,119 @@ def sc_zoom():
         common_invariants(car)
 
 
+# intersection (car 28.11, A251): at kf30 big map motion (a large junction) gave artifacts on the AID that kf5 did not
+# show; zoom was already fixed (A249). One cell = keyframe rule x maxFPS x writer stall. The burst: ISX_BURST_S seconds
+# of large P frames (ISX_P_BYTES) at the stream's frame rate, IDRs ISX_IDR_BYTES (a big map picture).
+ISX_KF = {'kf5': ['--gop', '5'], 'kf10': ['--gop', '10'], 'kf30': ['--gop', '30'],
+          'time1s': ['--gop', '0', '--keyframe-ms', '1000']}
+ISX_P_BYTES, ISX_IDR_BYTES, ISX_BURST_S, ISX_LEAD_S = 40000, 50000, 3.0, 4.0
+
+
+def bridge_counters(car):
+    """The bridge's own view, read from its logs only: last metrics line, exit line of events.log, reset lines."""
+    d = os.path.join(car.ram, 'pmcp-most')
+    log = ''
+    for n in ('bridge.log.1', 'bridge.log'):
+        try:
+            log += open(os.path.join(d, n), errors='replace').read()
+        except OSError:
+            pass
+    try:
+        ev = open(os.path.join(d, 'events.log'), errors='replace').read()
+    except OSError:
+        ev = ''
+    r = {}
+    met = [l for l in log.splitlines() if 'bridge: metrics ' in l]
+    if met:
+        m = met[-1]
+        for k in ('queue_hi', 'drops', 'pts_slew', 'pts_forced', 'lead_last_min'):
+            x = re.search(r'\b%s=(-?\d+)' % k, m)
+            r[k] = int(x.group(1)) if x else None
+        x = re.search(r'pts_rebase=(\d+)/(\d+)', m)
+        r['rebase_up'], r['rebase_down'] = (int(x.group(1)), int(x.group(2))) if x else (None, None)
+    ex = [l for l in ev.splitlines() if ' exit result=' in l or l.startswith('exit result=')]
+    for k in ('drops', 'overruns', 'latency_resets', 'queue_hi'):
+        x = re.search(r'\b%s=(\d+)' % k, ex[-1]) if ex else None
+        if x:
+            r[k] = max(r.get(k) or 0, int(x.group(1)))
+    r['latency_reset_lines'] = ev.count('latency-reset ')
+    waits = [int(x) for x in re.findall(r'idr-resume seq=\d+ wait_ms=(\d+)', ev)]
+    r['idr_wait_ms_max'] = max(waits) if waits else 0
+    r['idr_wait_ms_sum'] = sum(waits)
+    return r
+
+
+def isx_cell(kf, fps, stall):
+    """One intersection cell; returns the result dict (also BUILD/isx-<cell>.json). Both AID clock models decode the
+    same packets (aid_stc_both)."""
+    name = 'isx-%s-fps%d-%s' % (kf, fps, 'stall' if stall else 'nostall')
+    keep = dict(PARAMS)
+    PARAMS['aid_stc_both'] = True
+    try:
+        car = Car(name)
+        car.boot()
+        time.sleep(1.0)
+        k = int(ISX_LEAD_S * fps)
+        car.cable_plug(['--fps', str(fps), '--idr-size', str(ISX_IDR_BYTES), '--burst-at', str(k),
+                        '--burst-delta', '%d:%d' % (int(ISX_BURST_S * fps), ISX_P_BYTES)] + ISX_KF[kf]
+                       # isx_idr_on_request (experiments): -1 = the phone/core.so ignores the bridge's IDR request
+                       + ['--idr-on-request', str(PARAMS.get('isx_idr_on_request', 1))])
+        t_plug = car.marks['plug'][-1]
+        if stall:
+            # isx_stall_s (FAKECAR_PARAMS, experiments): a shorter stall in the middle of the burst (0 = the whole burst)
+            dur = PARAMS.get('isx_stall_s') or ISX_BURST_S
+            s0 = t_plug + ISX_LEAD_S + (ISX_BURST_S - dur) / 2.0
+            car.chan.stall_win = (s0, s0 + dur)
+        time.sleep(ISX_LEAD_S + ISX_BURST_S + 4.0)
+        car.cable_unplug()
+        time.sleep(1.5)
+        car.shutdown()
+    finally:
+        PARAMS.clear()
+        PARAMS.update(keep)
+    hs = [h for h in car.chan.handles.values() if h.tag == 'cp']
+    res = {'cell': name, 'kf': kf, 'fps': fps, 'stall': stall, 'stalls': car.chan.stalls, 'handles': len(hs)}
+    for key in ('pcr', 'pll'):
+        sm = []
+        for h in hs:
+            dec = h.dec if h.dec.mode == key else h.dec2
+            if dec is None:
+                continue
+            dec.finish()
+            sm.append(dec.summary())
+        res[key] = dict(late=sum(x['late'] for x in sm), close=sum(x['close'] for x in sm),
+                        broken_ms=int(round(1000 * sum(x['broken_s'] for x in sm))),
+                        broken_open=any(x['broken_open'] for x in sm),
+                        late_ms_max=max([x['late_ms_max'] for x in sm] or [0]),
+                        decoded=sum(x['decoded'] for x in sm), overflow=sum(x['overflow'] for x in sm),
+                        cpb_max=max([x['cpb_max'] for x in sm] or [0]),
+                        freeze_ms_max=max([x['freeze_ms_max'] for x in sm] or [0]))
+    res['bridge'] = bridge_counters(car)
+    with open(os.path.join(BUILD, name + '.json'), 'w') as f:
+        json.dump(res, f, sort_keys=True)
+    print('       ISX %s' % json.dumps(res, sort_keys=True), flush=True)
+    common_invariants(car)
+    return res
+
+
+def sc_intersection():
+    """Guard in the default suite (assumption A, AID clock locked to the PCR, no writer stall): a 3 s run of large P frames
+    at 40 fps is decoded completely at kf5 and at kf30 (like zoom). The full matrix (keyframe rule x fps x stall, both
+    clock models) runs only by name: isx-<kf>-fps<30|40>-<stall|nostall> or intersection-matrix (docs/28)."""
+    for kf in ('kf5', 'kf30'):
+        r = isx_cell(kf, 40, False)
+        check('intersection-%s-fps40: AID model (PCR clock) decodes every AU, no broken picture' % kf,
+              r['handles'] >= 1 and r['pcr']['late'] == 0 and r['pcr']['close'] == 0 and r['pcr']['broken_ms'] == 0
+              and not r['pcr']['broken_open'], r['pcr'])
+
+
+def isx_scenario(kf, fps, stall):
+    def run():
+        r = isx_cell(kf, fps, stall)
+        check('%s: ran to the end with a CP handle' % r['cell'], r['handles'] >= 1, r['handles'])
+    return run
+
+
 def sc_boot_steal():
     """Cold start: the encoder takes isoTX2 back from the bridge (A184/A201/A208): ENOMEM -> reclaim -> keyframe."""
     car = Car('boot-steal')
@@ -1627,7 +1809,18 @@ SCENARIOS = {'zoom': sc_zoom, 'session': sc_session, 'boot-steal': sc_boot_steal
              'wl-preempted': sc_wl_preempted,
              'aa-session': sc_aa_session, 'aa-kill': sc_aa_kill, 'aa-holds': sc_aa_holds, 'cp-then-aa': sc_cp_then_aa,
              'aa-steal': sc_aa_steal, 'aa-steal-late': sc_aa_steal_late, 'aa-reverse': sc_aa_reverse,
-             'aa-silence': sc_aa_silence, 'aa-silence-noka': sc_aa_silence_noka}
+             'aa-silence': sc_aa_silence, 'aa-silence-noka': sc_aa_silence_noka,
+             'intersection': sc_intersection}
+# the intersection matrix: only when named (each cell, or intersection-matrix for all 16)
+EXPLICIT = set()
+for _kf in ISX_KF:
+    for _fps in (40, 30):
+        for _st in (False, True):
+            _n = 'isx-%s-fps%d-%s' % (_kf, _fps, 'stall' if _st else 'nostall')
+            SCENARIOS[_n] = isx_scenario(_kf, _fps, _st)
+            EXPLICIT.add(_n)
+if 'intersection-matrix' in ONLY:
+    ONLY = [n for n in ONLY if n != 'intersection-matrix'] + sorted(EXPLICIT)
 
 
 # ---------------------------------------------------------------------- chaos (stage 4)
@@ -1943,11 +2136,11 @@ def main():
     if '--params' in sys.argv:
         print_params()
         return 0
-    names = [n for n in SCENARIOS if not ONLY or n in ONLY]
+    names = [n for n in SCENARIOS if (not ONLY and n not in EXPLICIT) or n in ONLY]
     if JOBS > 1 and len(names) > 1:
         return run_parallel(names)
     for name, fn in SCENARIOS.items():
-        if ONLY and name not in ONLY:
+        if (ONLY and name not in ONLY) or (not ONLY and name in EXPLICIT):
             continue
         print('== scenario %s' % name, flush=True)
         try:
