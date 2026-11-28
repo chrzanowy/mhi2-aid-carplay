@@ -13,7 +13,7 @@ import re
 import sys
 
 MANIFESTS = {"BUILD-MANIFEST.txt", "PMCP_CARD_MANIFEST.txt"}
-BUILD_ID = re.compile(rb"(pmcp-\d+\.\d+\.\d+-(?:exp-)?[a-z0-9]+(?:-[a-z0-9]+)*?-)[0-9a-f]{8}(?![0-9a-f])")
+BUILD_ID = re.compile(rb"(pmcp-\d+\.\d+\.\d+-(?:exp-)?[a-z0-9]+(?:-[a-z0-9]+)*?-)(?:[0-9a-f]{8}|\d{12})(?![0-9a-f])")
 
 
 def tree(root):

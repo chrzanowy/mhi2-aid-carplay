@@ -5,6 +5,15 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased (experimental)
 
+- **Versions are dates:** a build is named after its local build time, `pmcp-<x.y.z>-…-YYYYMMDDHHMM` (e.g.
+  `202611282146`), and GEM shows that date instead of a hash (A251).
+- **Main menu 2 no longer removes everything:** a CarPlay map file that is neither this card's nor factory (an earlier
+  card's bridge, wrapper or supervisor, an interrupted action) is overwritten with this card's; Android Auto, route
+  guidance and the additional features stay. Only verified copies of the factory files are required first (A251; the
+  card of 2026-11-28 removed AA and the Java set because it did not know the previous bridge).
+- **Late frames are counted:** pmcp-most estimates how far its MOST writes fall behind the line rate and counts the
+  frames that reach the AID after their presentation time (`aus_late`, `aus_tight`, `lag_ms_max`, `pts_gap_small` in
+  its metrics, a `late-aus` event in `events.log`), to find the artifacts at a keyframe every 30 frames (A251).
 - **Wireless CarPlay HMI hook `wl` (experimental cards only):** wl never takes the screen from the car (notifications,
   driving profile, navigation prompts keep it); when the car's own use ends, CarPlay comes back instead of a black
   screen (at most 3 times a minute). Hands-free drop on unplug is in but off unless `/mnt/persist/wlcp/HFP_DROP_ON`

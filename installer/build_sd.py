@@ -18,6 +18,7 @@ import os
 import pathlib
 import shutil
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent  # workspace: upstream/, backup/, archives/ next to this project
@@ -43,7 +44,8 @@ PMCP_BASE_VERSION = "pmcp-0.9.0-" + FW["version_tag"]
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
     PMCP_BASE_VERSION = "pmcp-0.9.0-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
-PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + first 8 hex of payload manifest, pmcp.sh and menu (set in main): one id per build
+PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
+PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
 
 # M.I.B. backup of the unit (folder named after the unit; every file read from it is pinned by sha256 below)
 BACKUP_ROOT = pathlib.Path(os.environ.get("PMCP_BACKUP", REPO / "backup" / FW["backup_dir"]))
@@ -816,11 +818,18 @@ def main():
     # build id: payload manifest, installer template and the whole menu (labels and button scripts)
     menus = menu_entries()
     menu_text = esd_block("@@VERSION@@", *menus) + "".join(n + "\n" + menu_script(a, l) for scr in menus for n, a, l in scr)
-    global PMCP_VERSION
-    PMCP_VERSION = PMCP_BASE_VERSION + "-" + sha((manifest + "\n" + "\n".join(known) + "\n" + renamed + "\n"
-                                                  + "\n".join(lsd_known) + "\n"
-                                                  + template_for_id((HERE / "template/pmcp.sh.in").read_text())
-                                                  + menu_text).encode())[:8]
+    global PMCP_VERSION, PMCP_CONTENT_ID
+    PMCP_CONTENT_ID = sha((manifest + "\n" + "\n".join(known) + "\n" + renamed + "\n"
+                           + "\n".join(lsd_known) + "\n"
+                           + template_for_id((HERE / "template/pmcp.sh.in").read_text())
+                           + menu_text).encode())[:8]
+    # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it
+    # (tests, a rebuild that must keep its name)
+    stamp = os.environ.get("PMCP_BUILD_STAMP") or time.strftime("%Y%m%d%H%M")
+    if len(stamp) != 12 or not stamp.isdigit():
+        sys.exit("PMCP_BUILD_STAMP must be YYYYMMDDHHMM (12 digits), got %r" % stamp)
+    PMCP_VERSION = PMCP_BASE_VERSION + "-" + stamp
+    print("build %s (content id %s)" % (PMCP_VERSION, PMCP_CONTENT_ID))
     tpl = render_template((HERE / "template/pmcp.sh.in").read_text())
     # @@UNSUP_PKGS@@ only lives in the UNSUP block, which render_template keeps only for a profile with unsupported packages
     unsup_values = {"@@UNSUP_PKGS@@": " ".join(UNSUPPORTED)} if UNSUPPORTED else {}
