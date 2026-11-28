@@ -157,6 +157,15 @@
  * replays SPS/PPS + the whole chain from the IDR at PMCP_AA_REPLAY_FPS (default 60) while the queue is below the ACK
  * release mark; phone frames meanwhile join the record behind it, an IDR from the phone restarts it.
  *
+ * v20 (A246-AA, A249-AA): every PTS is at least PMCP_AA_PTS_MIN_STEP_MS (default 2, 0 = one tick as before) after the
+ * previous one, and a rebase down stops there: the old jump gave the next AUs PTS one tick apart (car 27.11: 31 down,
+ * 14 forced steps in 191 s) and the AID drops such AUs, picture broken until the next IDR (CP A249, same ts_mux).
+ * CP's slew (PMCP_AA_SLEW_DOWN_MS, default 0 here) is not used: with MOST slower than the phone 2 ms per AU cannot
+ * keep up and the lead ran away to seconds in the host test. The reclaim record is 8192 KB by default
+ * (car 27.11: 4096 KB was full after ~105 s without an IDR) and lives only while a reclaim can still come: not taken
+ * when the session starts after the window (PMCP_AA_RECLAIM_S) or with reclaims off, freed when the window ends or the
+ * attempts are used up (not during a replay).
+ *
  * Modes (PMCP_AA_MODE): "analyze" (default) only reads, ACKs and writes a summary; the cluster keeps
  * the VW map. "most" also takes the MOST channel over. The summary is rewritten once a second to
  * PMCP_AA_STATUS (default /ramdisk/pmcp-aa-feeder.txt); nothing grows without bound.
@@ -193,7 +202,7 @@
 #include "../most/most_writer.h"
 #include "h264_ka.h"
 
-#define FEEDER_VERSION "19"
+#define FEEDER_VERSION "20"
 
 #define RING_MAGIC      0x43505247u
 #define RING_VERSION    1u
@@ -318,7 +327,9 @@ static const char *const CONF_KEYS[] = { "PMCP_AA_MODE", "PMCP_AA_RATE_KBPS", "P
                                          /* v17 */
                                          "PMCP_AA_KEEPALIVE_MS",
                                          /* v19 */
-                                         "PMCP_AA_RECLAIM_GOP_KB", "PMCP_AA_REPLAY_FPS", NULL };
+                                         "PMCP_AA_RECLAIM_GOP_KB", "PMCP_AA_REPLAY_FPS",
+                                         /* v20 */
+                                         "PMCP_AA_PTS_MIN_STEP_MS", "PMCP_AA_SLEW_DOWN_MS", NULL };
 
 /* v11: GEM switches (pmcp.sh aa-output / aa-capture) write a second, unpinned file on /mnt/persist: only these keys,
  * never a path, read before the pinned settings so the switch wins over them (the environment still wins). */
@@ -342,6 +353,8 @@ static int g_replay;                            /* replaying the record after a 
 static unsigned g_gop_cur;                      /* next record entry to replay */
 static uint64_t g_replay_next;
 static unsigned long g_replay_fps;              /* PMCP_AA_REPLAY_FPS, 0 = as fast as the queue takes them */
+static int g_gop_life;                          /* v20: 0 = as configured, 1 = not taken (after the window / reclaim
+                                                   off), 2 = freed when the window ended */
 /* v16: priority and MOST owner file */
 static const char *g_owner_path;               /* PMCP_AA_OWNER, "off" = no file (environment only, host tests) */
 static unsigned long g_prio_target;            /* PMCP_AA_PRIO, 0 = off */
@@ -1576,6 +1589,20 @@ static void gop_note(const uint8_t *au, unsigned len)
     g_gop_len += len;
 }
 
+/* v20: no reclaim can come any more (window over, or attempts used up): the record goes, its memory back to the unit.
+ * Never during a replay (it reads the record); called from the main loop. */
+static void gop_expire(uint64_t t)
+{
+    unsigned long up_s = (unsigned long)(t / 1000000u);
+    if (g_gop == NULL || g_replay) return;
+    if (up_s < g_reclaim_s && S.reclaims < g_reclaim_max) return;
+    free(g_gop); free(g_gop_e);
+    g_gop = NULL; g_gop_e = NULL;
+    g_gop_len = 0u; g_gop_n = 0u; g_gop_ok = 0; g_gop_cur = 0u;
+    g_gop_life = 2;
+    ev_log("powtorka GOP: zapis zwolniony (%lus od startu radia, proby %lu/%lu)", up_s, S.reclaims, g_reclaim_max);
+}
+
 /* v19: the rest of the record into the queue now (it is full, or the replay must end). */
 static void replay_rest(void)
 {
@@ -1773,7 +1800,8 @@ static void write_status_direct(FILE *f)
                 S.reclaims, S.reclaim_fail, S.reclaim_idr, S.reclaim_last_s, g_reclaim_s, g_reclaim_max);
         fprintf(f, "powtorka GOP: zapis=%uKB/%uKB klatki=%u stan=%s powtorki=%lu klatki_powtorzone=%lu bez_GOP=%lu "
                 "przepelnienia=%lu skrocone=%lu wyrzucone_z_kolejki=%lu tempo=%lufps\n",
-                g_gop_len / 1024u, g_gop_cap / 1024u, g_gop_n, g_gop == NULL ? "wylaczony" : g_replay ? "powtarza" :
+                g_gop_len / 1024u, g_gop_cap / 1024u, g_gop_n, g_gop_life == 1 ? "bez zapisu (po oknie)" : g_gop_life == 2 ? "zwolniony (po oknie)" :
+                g_gop == NULL ? "wylaczony" : g_replay ? "powtarza" :
                 g_gop_ok ? "gotowy" : "brak IDR/pelny", S.gop_replays, S.gop_frames, S.gop_fallback, S.gop_overflow,
                 S.gop_cut, S.gop_flushed, g_replay_fps);
         fprintf(f, "czas zapisu bloku: <5ms=%llu <10ms=%llu <30ms=%llu <50ms=%llu <100ms=%llu >=100ms=%llu max=%lluus sr=%lluus\n",
@@ -1782,11 +1810,12 @@ static void write_status_direct(FILE *f)
                 (unsigned long long)w.write_us_max, (unsigned long long)(w.blocks ? w.write_us_sum / w.blocks : 0u));
         if (m.have_lead)
             fprintf(f, "PTS-PCR (90kHz): pierwszy pakiet min=%lld max=%lld ostatnio=%lld, ostatni pakiet min=%lld;"
-                    " przesuniecia w gore=%llu w dol=%llu krok+1=%llu (cel %u min %u max %u)\n",
+                    " przesuniecia w gore=%llu w dol=%llu lagodnie_w_dol=%llu krok+1=%llu (cel %u min %u max %u min_krok %u lagodnie %u)\n",
                     (long long)m.lead_first_min, (long long)m.lead_first_max, (long long)m.lead_first_last,
                     (long long)m.lead_last_min, (unsigned long long)m.pts_rebase_up, (unsigned long long)m.pts_rebase_down,
-                    (unsigned long long)m.pts_forced_step, (unsigned)g_mux_cfg.lead_90k, (unsigned)g_mux_cfg.lead_min_90k,
-                    (unsigned)g_mux_cfg.lead_max_90k);
+                    (unsigned long long)m.pts_slew_down, (unsigned long long)m.pts_forced_step, (unsigned)g_mux_cfg.lead_90k,
+                    (unsigned)g_mux_cfg.lead_min_90k, (unsigned)g_mux_cfg.lead_max_90k, (unsigned)g_mux_cfg.min_step_90k,
+                    (unsigned)g_mux_cfg.slew_down_90k);
         else
             fprintf(f, "PTS-PCR (90kHz): -\n");
         fprintf(f, "AU direct: przyjete=%llu wyslane=%llu kluczowe=%llu bez SPS/PPS=%llu pakiety video=%llu null=%llu niezgodne=%llu\n",
@@ -2522,6 +2551,10 @@ int main(int argc, char **argv)
         g_mux_cfg.lead_min_90k = (uint32_t)env_ul("PMCP_AA_LEAD_MIN_MS", 50ul, 0ul, 1000ul) * 90u;
         g_mux_cfg.lead_max_90k = (uint32_t)env_ul("PMCP_AA_LEAD_MAX_MS", 130ul, 0ul, 10000ul) * 90u;   /* 0 = never down; v13: 130 (A152: 200 let the lead sit at ~150 ms) */
         g_mux_cfg.discontinuity_first = env_ul("PMCP_AA_DISC_FIRST", 1ul, 0ul, 1ul) == 1ul;
+        /* v20 (A249-AA): PTS steps of at least 2 ms, also after a rebase down (no run of AUs one tick apart);
+         * CP's slew stays off (it cannot follow a lead that grows faster than 2 ms per AU) */
+        g_mux_cfg.min_step_90k = (uint32_t)env_ul("PMCP_AA_PTS_MIN_STEP_MS", 2ul, 0ul, 50ul) * 90u;
+        g_mux_cfg.slew_down_90k = (uint32_t)env_ul("PMCP_AA_SLEW_DOWN_MS", 0ul, 0ul, 50ul) * 90u;
         g_mw_cfg.dev = env_or("PMCP_AA_MOST_DEV", "/dev/mlb/isoTX2");   /* environment only (host tests), never the file */
         g_mw_cfg.wait = strcmp(wait, "poll") == 0 ? MOST_WAIT_POLL : strcmp(wait, "sleep") == 0 ? MOST_WAIT_SLEEP :
                         strcmp(wait, "block") == 0 ? MOST_WAIT_BLOCK : MOST_WAIT_AUTO;
@@ -2540,9 +2573,12 @@ int main(int argc, char **argv)
             uint8_t *a = (uint8_t *)malloc(AU_BUF_MAX), *b = (uint8_t *)malloc(AU_BUF_MAX);
             if (a != NULL && b != NULL) { g_au = a; g_sync_idr = b; g_sync_idr_cap = AU_BUF_MAX; } else { free(a); free(b); }
         }
-        /* v19: the reclaim record (0 = off: the v15 replay of the last IDR only) and its replay rate */
-        g_gop_cap = (unsigned)env_ul("PMCP_AA_RECLAIM_GOP_KB", 4096ul, 0ul, 16384ul) * 1024u;
+        /* v19: the reclaim record (0 = off: the v15 replay of the last IDR only) and its replay rate;
+         * v20: 8192 KB, and only taken while a reclaim can still come (freed later by gop_expire) */
+        g_gop_cap = (unsigned)env_ul("PMCP_AA_RECLAIM_GOP_KB", 8192ul, 0ul, 16384ul) * 1024u;
         g_replay_fps = env_ul("PMCP_AA_REPLAY_FPS", 60ul, 0ul, 1000ul);
+        if (g_gop_cap != 0u && (g_reclaim_s == 0u || g_reclaim_max == 0u ||
+                                (unsigned long)(now_us() / 1000000u) >= g_reclaim_s)) { g_gop_cap = 0u; g_gop_life = 1; }
         if (g_gop_cap != 0u) {
             g_gop = (uint8_t *)malloc(g_gop_cap);
             g_gop_e = (gop_e_t *)malloc(GOP_MAX_ENTRIES * sizeof *g_gop_e);
@@ -2630,7 +2666,7 @@ int main(int argc, char **argv)
         }
         sync_poll(now_us());
         pace_poll(now_us());
-        if (g_direct) { direct_check(now_us()); replay_poll(now_us()); direct_hold_update(now_us()); ka_poll(now_us()); }   /* v11, v19, v17 */
+        if (g_direct) { direct_check(now_us()); replay_poll(now_us()); gop_expire(now_us()); direct_hold_update(now_us()); ka_poll(now_us()); }   /* v11, v19, v20, v17 */
         ack_send_due(now_us());
         kf_poll(now_us());
         if (S.cap_state == 1 && g_cap_t0 != 0u && now_us() - g_cap_t0 > (uint64_t)g_cap_s * 1000000u) cap_finish(0);

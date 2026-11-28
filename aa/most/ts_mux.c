@@ -101,6 +101,7 @@ void ts_mux_default_cfg(ts_mux_cfg_t *cfg)
     cfg->lead_max_90k = 18000u;
     cfg->discontinuity_first = 1;
     cfg->slew_down_90k = 0;
+    cfg->min_step_90k = 0;
 }
 
 int ts_mux_init(ts_mux_t *m, uint32_t pool_bytes, uint32_t max_entries, const ts_mux_cfg_t *cfg)
@@ -275,12 +276,20 @@ static uint64_t assign_pts(ts_mux_t *m, uint64_t n, uint32_t packets, uint64_t t
             pts -= m->cfg.slew_down_90k;
             m->st.pts_slew_down++;
         } else {
-            m->origin_pts -= pts - target;
-            pts = target;
-            m->st.pts_rebase_down++;
+            uint64_t to = target;                      /* min_step: never below the previous PTS + the step */
+            if (m->cfg.min_step_90k != 0u && m->sent_first && to < m->last_pts + m->cfg.min_step_90k)
+                to = m->last_pts + m->cfg.min_step_90k;
+            if (to < pts) {
+                m->origin_pts -= pts - to;
+                pts = to;
+                m->st.pts_rebase_down++;
+            }
         }
     }
-    if (m->sent_first && pts <= m->last_pts) { pts = m->last_pts + 1u; m->st.pts_forced_step++; }
+    {
+        uint64_t step = m->cfg.min_step_90k != 0u ? m->cfg.min_step_90k : 1u;
+        if (m->sent_first && pts < m->last_pts + step) { pts = m->last_pts + step; m->st.pts_forced_step++; }
+    }
     m->last_pts = pts;
     {
         int64_t lf = (int64_t)pts - (int64_t)pcr_first, ll = (int64_t)pts - (int64_t)pcr_last;

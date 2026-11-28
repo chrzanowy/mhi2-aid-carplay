@@ -105,6 +105,15 @@ uruchamia `altscreen-most-bridge` i nie tworzy ringu:
   klatkami keep-alive w zapisie): obraz po ponownym otwarciu zaczyna się od SPS/PPS + IDR, dekoduje się sam bez
   jednego błędu i daje dokładnie oryginalne obrazy od tego IDR; z wyłączonym zapisem 82 ze 148 obrazów różni się od
   obrazów telefonu (v18 nie przechodzi tej sekcji).
+- v20 (A246-AA, A249-AA): każdy PTS jest co najmniej `PMCP_AA_PTS_MIN_STEP_MS` (domyślnie 2, 0 = jeden tick jak dotąd)
+  po poprzednim, a przesunięcie opóźnienia w dół zatrzymuje się na tej granicy (`ts_mux_cfg_t.min_step_90k`, dodane,
+  dla pmcp-most domyślnie 0). Stary skok dawał kolejnym AU PTS jeden tick od siebie (auto 27.11: 31 przesunięć w dół,
+  14 wymuszonych kroków w 191 s); AID odrzuca takie AU i obraz jest zepsuty do następnego IDR (CP A249). Łagodne
+  przesuwanie CP (`PMCP_AA_SLEW_DOWN_MS`, tu domyślnie 0) nie jest używane: przy MOST wolniejszym od telefonu 2 ms na
+  AU nie nadąża i w teście hosta opóźnienie uciekło do 4,2 s. Zapis do powtórki ma domyślnie 8192 KB (auto 27.11:
+  4096 KB zapełnione po ~105 s bez IDR) i istnieje tylko, dopóki ponowne przejęcie jest możliwe: nie jest brany, gdy
+  sesja zaczyna się po `PMCP_AA_RECLAIM_S` od startu radia albo przejęcie jest wyłączone; jest zwalniany po końcu okna
+  albo po ostatniej próbie (nigdy w trakcie powtórki). Test hosta sekcja 20.
 
 Diagnostyka w obu wyjściach: strażnik trzyma pierwsze 30 linii bridge'a (odczyty devctl) obok ostatnich;
 `PMCP_AA_CAPTURE_S=N` (domyślnie 0) nagrywa jednostki dostępu z telefonu przez N s do `PMCP_AA_CAPTURE_PATH` (tylko ze

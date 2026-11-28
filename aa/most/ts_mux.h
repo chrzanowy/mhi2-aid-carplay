@@ -75,6 +75,10 @@ typedef struct {
                                  spacing); 0 = jump down to the target at once (default, AA). pmcp-most: 180 (2 ms),
                                  A249: a jump gave the next AUs PTS 1 tick apart, the AID dropped them, picture broken
                                  until the next IDR (zoom artifacts, car 27.11) */
+    uint32_t min_step_90k;    /* every PTS at least this after the previous one: the forced step (default 0 = 1 tick)
+                                 and a rebase down stop there, so a down jump never leaves a run of AUs one tick apart;
+                                 aa-most-feeder v20: 180 (2 ms) with slew 0 (A249-AA: a slew of 2 ms per AU let the lead
+                                 run away to seconds when MOST is slower than the phone) */
 } ts_mux_cfg_t;
 
 /* Queue entry: one AU (AVCC with 4-byte lengths, as in the ring) or one parameter set update. */

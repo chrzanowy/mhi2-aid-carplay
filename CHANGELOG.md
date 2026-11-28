@@ -77,6 +77,12 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   "CP save log" includes the bridge and supervisor logs on every card. Confirmed in the car on 2026-11-22 with an
   experimental card (cable and wireless, the VW map back after the phone left); a cold start and the cable unplug test
   without the WL receiver are still open.
+- **Android Auto feeder v20 (no broken picture after a timing correction; replay memory only while needed):** when the
+  feeder pulled the picture timing back, the next pictures could get almost the same time stamp, and the AID throws such
+  pictures away: a damaged map until the phone's next full picture. Pictures are now always at least 2 ms apart. The
+  replay memory of v19 is 8 MB (4 MB filled up after ~105 s with a phone that rarely sends a full picture) and is only
+  kept in the first 3 minutes after the radio starts, when it can be needed; after that it is given back. Host tests
+  added. New AA set: one trial start, then "5. Confirm". Feeder `9f6ea69e…` (was `48d6fc56…`).
 - **Android Auto feeder v19 (clean picture after the channel is taken back at boot):** in the first 3 minutes after the
   radio starts, the factory encoder can take the cluster's MOST channel; the feeder takes it back (since v15), but the
   AID could then show a damaged map until the phone's next full picture, a minute or more. The feeder now keeps the

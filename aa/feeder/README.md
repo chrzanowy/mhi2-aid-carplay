@@ -104,6 +104,17 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   (libx264, IDR every 90 pictures, a slow device, ENOMEM mid-stream; also with keep-alive pictures in the record): the
   video after the reopen starts with SPS/PPS + IDR, decodes on its own without one error and gives exactly the original
   pictures from that IDR; with the record off, 82 of 148 pictures differ from the phone's (v18 fails the section).
+- v20 (A246-AA, A249-AA): every PTS is at least `PMCP_AA_PTS_MIN_STEP_MS` (default 2, 0 = one tick as before) after the
+  previous one, and a rebase down of the lead stops there (`ts_mux_cfg_t.min_step_90k`, additive, default 0 for
+  pmcp-most). The old jump gave the next AUs PTS one tick apart (car 27.11: 31 rebases down, 14 forced steps in 191 s);
+  the AID drops such AUs and the picture stays broken until the next IDR (CP A249). CP's slew
+  (`PMCP_AA_SLEW_DOWN_MS`, default 0 here) is not used: with MOST slower than the phone, 2 ms per AU cannot keep up and
+  the lead ran away to 4.2 s in the host test. The reclaim record is 8192 KB by default (car 27.11: 4096 KB was full
+  after ~105 s without an IDR) and only exists while a reclaim can come: not taken when the session starts after
+  `PMCP_AA_RECLAIM_S` of uptime or with reclaims off, freed when the window ends or the last attempt was used (never
+  during a replay). Host test section 20: PTS step >= 180 ticks and lead 50..132 ms on a slow device, a burst and a 2 s
+  stall (controls with the step 0 give one-tick steps); record not taken / freed at the window end / freed after the
+  last attempt.
 
 Diagnostics in both outputs: the guardian keeps the bridge's first 30 lines (devctl read-backs) besides the last ones;
 `PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,

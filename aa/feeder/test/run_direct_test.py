@@ -250,7 +250,7 @@ STEADY = [(1, 1, 20000, 20000, False), (149, 0, 1500, 6000, False)]
 r = analyse(run('steady', plan_synth(STEADY)))
 common(r, 'steady', 150, lead_min=4500)
 st = r.status
-check(st.startswith('PMCP AA FEEDER v19 mode=most wyjscie=direct'), 'steady: status header %r' % st.split('\n')[0])
+check(st.startswith('PMCP AA FEEDER v20 mode=most wyjscie=direct'), 'steady: status header %r' % st.split('\n')[0])
 for p in ('kolejka direct:', 'ACK wstrzymane:', 'zapis MOST:', 'czas zapisu bloku:', 'PTS-PCR (90kHz):', 'devctl: interfejs=0 (status 0)',
           'MOST poczatek 01: ', 'AU direct:'):
     check(any(l.startswith(p) for l in st.split('\n')), 'steady: status line %r' % p)
@@ -415,7 +415,7 @@ check('wyjscie=direct' in r.status.split('\n')[0] and 'dawkowanie: wylaczone (di
       'gamma-direct: output from feeder.conf, v12: pacing off in direct (PACE_KBPS ignored), sync on')
 check(r.acks == 60 and num(line(r.status, 'AU direct:'), 'wyslane') >= 60, 'gamma-direct: every frame (%s)' % line(r.status, 'AU direct:'))
 check('plan 1500ms' in line(r.status, 'sync startu'), 'gamma-direct: v13 direct hold 1500 ms, not feeder.conf\'s: %s' % line(r.status, 'sync startu'))
-check('max 18000' not in line(r.status, 'PTS-PCR') and '(cel 9000 min 4500 max 11700)' in line(r.status, 'PTS-PCR'),
+check('max 18000' not in line(r.status, 'PTS-PCR') and '(cel 9000 min 4500 max 11700 min_krok 180 lagodnie 0)' in line(r.status, 'PTS-PCR'),
       'gamma-direct: v13 lead max 130 ms: %s' % line(r.status, 'PTS-PCR'))
 
 # 12b. v13 (A152): a 3.5 s phone gap and a 4 s silence before the end are in the MOST events; the full status of the
@@ -429,7 +429,7 @@ check('przerwa od telefonu 3' in r.status or 'przerwa od telefonu 4' in r.status
 bl = [l for l in r.status.split('\n') if 'brak klatek 3 s' in l]
 check(len(bl) == 2 and 'ACK czeka 0 (wstrzymane nie)' in bl[-1] and 'kolejka 0 pakietow/0 AU' in bl[-1], 'gap: stall noted with ACK/queue state %s' % bl)
 pv = [open(SPATH + '-prev%d' % k).read() if os.path.exists(SPATH + '-prev%d' % k) else '' for k in (1, 2, 3)]
-check(all(x.startswith('PMCP AA FEEDER v19') for x in pv) and not os.path.exists(SPATH + '-prev4'), 'prev: 3 earlier full statuses kept')
+check(all(x.startswith('PMCP AA FEEDER v20') for x in pv) and not os.path.exists(SPATH + '-prev4'), 'prev: 3 earlier full statuses kept')
 check([num(line(x, 'klatki='), 'klatki') for x in pv] == [30, 30, 30] and pv[0] != pv[1] != pv[2], 'prev: prev1..3 are separate sessions')
 sess = [l for l in open(os.path.join(OUT, 'prev3', 'pmcp-aa-sessions.txt')).read().split('\n') if l]
 check(len(sess) == 1 and '>3s=1' in sess[0] and 'ACK=30' in sess[0]
@@ -466,7 +466,7 @@ r = run('ring-explicit', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 
         env_add={'PMCP_AA_OUTPUT': 'ring', 'FAKE_BRIDGE_PRINT': '1', 'PMCP_AA_CAPTURE_S': '1',
                  'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'ring.h264')})
 check(not os.path.exists(r.P('mlb.ts')) and os.path.exists(r.P('bridge.jsonl')) and r.acks == 40, 'ring-explicit: ring + bridge, no isoTX2')
-check(r.status.startswith('PMCP AA FEEDER v19 mode=most czas='), 'ring-explicit: header without wyjscie=direct')
+check(r.status.startswith('PMCP AA FEEDER v20 mode=most czas='), 'ring-explicit: header without wyjscie=direct')
 bt = open(r.P('pmcp-aa-bridge.txt')).read() if os.path.exists(r.P('pmcp-aa-bridge.txt')) else ''
 check('bridge poczatek 01: bridge: start status=0 packets=64' in bt and 'bridge poczatek 02: bridge: latency-reset' in bt,
       'ring-explicit: guardian keeps the first bridge lines')
@@ -481,7 +481,7 @@ r = run('extra-switch', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6
         conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=ring\n', env_add={'PMCP_AA_OUTPUT': None, 'PMCP_AA_MODE': None,
         'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'extra.h264')},
         extra='PMCP_AA_OUTPUT=direct\nPMCP_AA_CAPTURE_S=1\nPMCP_AA_MODE=analyze\nPMCP_AA_CAPTURE_PATH=/tmp/x\n')
-check(r.status.startswith('PMCP AA FEEDER v19 mode=most wyjscie=direct'), 'extra-switch: output from aa-extra.conf, MODE there ignored')
+check(r.status.startswith('PMCP AA FEEDER v20 mode=most wyjscie=direct'), 'extra-switch: output from aa-extra.conf, MODE there ignored')
 check(os.path.exists(os.path.join(OUT, 'capture-files', 'extra.h264')) and 'nagranie: zapisane' in r.status,
       'extra-switch: capture switched on there, path key there ignored')
 check(r.acks == 40, 'extra-switch: every frame (%d)' % r.acks)
@@ -693,6 +693,58 @@ if shutil.which('ffmpeg') and 'libx264' in subprocess.run(['ffmpeg', '-hide_bann
               '%s: one ACK per phone frame, no IDR request, exit 0 (%d/%d %d %s)' % (case, r.acks, len(gplan), r.other, r.rc))
 else:
     check(False, 'gop: ffmpeg with libx264 needed for section 19')
+
+# 20. v20 (A249-AA): every PTS at least 2 ms after the previous one, also after a rebase down. Car 27.11 (v19): 31
+# rebases down and 14 forced steps of one tick in 191 s; CP's AID decoder model drops an AU whose PTS is under 1 ms after
+# the previous one. Control with PMCP_AA_PTS_MIN_STEP_MS=0: the old one-tick steps. CP's slew (2 ms per AU) would let the
+# lead run away to seconds here (slow device: 4.2 s), so it stays off by default.
+SLOW20 = [(1, 1, 20000, 20000, False), (119, 0, 11000, 13000, False)]
+BURST20 = [(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False), (48, 0, 6000, 12000, True), (60, 0, 1500, 6000, False)]
+for case, plan, env, kw in (('pts-slow', SLOW20, {'HOST_MLB_BPS': '2000000'}, dict(ack_idle=3.0)),
+                            ('pts-burst', BURST20, {'HOST_MLB_BPS': '6000000'}, dict(window=0)),
+                            ('pts-stall', STEADY, {'HOST_MLB_STALL_AT_BLOCK': '300', 'HOST_MLB_STALL_MS': '2000'}, dict(ack_idle=3.0))):
+    for step in (None, '0'):
+        name = case + ('' if step is None else '-old')
+        e = dict(env) if step is None else dict(env, PMCP_AA_PTS_MIN_STEP_MS=step)
+        ps = plan_synth(plan, seed=6)
+        r = analyse(run(name, ps, env_add=e, **kw))
+        steps = [t['pts_step'] for t in (r.timing or {}).get('aus', [])[1:]]
+        pl = line(r.status, 'PTS-PCR')
+        n = len(ps)
+        check(r.analyser_rc == 0 and r.norm and r.norm['output_aus'] == n and not r.norm['missing_frame_nos'],
+              '%s: every AU once, in order (%s/%d)' % (name, r.norm and r.norm['output_aus'], n))
+        if step is None:
+            check(steps and min(steps) >= 180 and num(pl, 'w dol') >= 1 and 'min_krok 180 lagodnie 0' in pl,
+                  '%s: PTS step never under 2 ms (min %s ticks), rebased down %d times: %s'
+                  % (name, min(steps) if steps else None, num(pl, 'w dol'), pl))
+            check(r.timing and r.timing['lead_90k_max'] <= 11700 + 180 and r.timing['lead_90k_min'] >= 4500,
+                  '%s: lead stays between 50 and 132 ms (%s..%s)' % (name, r.timing and r.timing['lead_90k_min'],
+                                                                      r.timing and r.timing['lead_90k_max']))
+        else:
+            check(steps and min(steps) == 1 and num(pl, 'krok+1') >= 1,
+                  '%s: control: the v19 way gives PTS one tick apart (%d forced steps)' % (name, num(pl, 'krok+1')))
+
+# 20b. v20 (A246-AA): the reclaim record lives only while a reclaim can come. The window is uptime (CLOCK_MONOTONIC, the
+# same clock here): a session that starts after it takes no record; one that runs into its end frees it; a reclaim that
+# uses the last attempt frees it once its replay is over.
+mono = int(time.clock_gettime(time.CLOCK_MONOTONIC))
+r = run('gop-late', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=21),
+        env_add={'PMCP_AA_RECLAIM_S': str(max(1, mono - 5))})
+gl = line(r.status, 'powtorka GOP:')
+check('stan=bez zapisu (po oknie)' in gl and num(gl, 'zapis') == 0 and r.acks == 60 and r.rc == 0,
+      'gop-late: a session after the window takes no record (%r)' % gl)
+mono = int(time.clock_gettime(time.CLOCK_MONOTONIC))
+r = run('gop-window-end', plan_synth([(1, 1, 20000, 20000, False), (179, 0, 1500, 6000, False)], seed=22),
+        env_add={'PMCP_AA_RECLAIM_S': str(mono + 3)})
+gl = line(r.status, 'powtorka GOP:')
+check('stan=zwolniony (po oknie)' in gl and 'powtorka GOP: zapis zwolniony' in r.status and r.acks == 180 and r.rc == 0,
+      'gop-window-end: freed when the window ended, the session goes on (%r)' % gl)
+r = run('gop-last-attempt', plan_synth([(1, 1, 20000, 20000, False), (119, 0, 1500, 6000, False)], seed=15),
+        env_add=dict(RECLAIM_ENV, PMCP_AA_RECLAIM_MAX='1'))
+gl = line(r.status, 'powtorka GOP:')
+check(num(gl, 'powtorki') == 1 and 'stan=zwolniony (po oknie)' in gl and 'zapis zwolniony' in r.status
+      and 'MOST znowu nasze' in r.status and r.acks == 120 and r.rc == 0,
+      'gop-last-attempt: replayed once, then freed (no attempt left) (%r)' % gl)
 
 # 18. v18 (A235-AA, CP's car simulator): the feeder SIGKILLed right after the dmdt release (gal dying in the first second
 # of an AA session), before the device opens or the stream connects: the guardian still gives MOST back, exactly once,
