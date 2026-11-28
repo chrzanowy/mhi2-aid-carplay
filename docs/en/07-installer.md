@@ -8,7 +8,7 @@ manifest and the `pmcp.sh` template). The install card is assembled by `installe
 
 **Firmware profiles (since v1.7.1).** Everything the installer knows about the unit firmware is data in
 `profiles/<ID>/`: `profile.json` (train, MU, the pinned stock files, the `lsd.jxe`/`lsd.jar` hashes, the packages)
-and `history.json` (renamed packages and the earlier iAP2 driver files this installer still replaces; earlier Java packages and AA sets need no list since A188). `install.sh` picks the profile from
+(since A251 there is no `history.json`: the installer keeps no list of earlier cards' files). `install.sh` picks the profile from
 the backup's `version.txt` (train and MU must match exactly one profile; today only `MU1161`) and stops otherwise;
 `./install.sh --check-backup` only identifies the profile and checks the backup. `build_sd.py` takes it from
 `PMCP_PROFILE` (default `MU1161`). The MU1161 cards are byte-identical to v1.7.0 apart from the build id.
@@ -93,16 +93,17 @@ Safe area = x / y / width / height on the 800×480 stream:
      (`install` cleans it up).
    - `VIDEO` (stage A): wrapper active, stock `lsd.sh`, none of our JARs.
    - `JAVA` (stage B+): as `VIDEO`, plus the block in `lsd.sh` and a consistent JAR set (each with its manifest hash, `HMI_BOOT`
-     matching exactly). A set may also hold earlier versions of this card's packages (since A188 without any list of
-     hashes: the package name says which package, or `java_renamed` in `history.json` for rg's variants `rg-aa`, `rglu`,
-     `rglua`, `rgluasf`, `rgluasfa`, `rgluasfm`, `rgluasfma`; the JAR is a plain `pmcp-*.jar` with a file name other than
-     this card's). Then `java-on` and `java-off` refuse (`JAVA_SET_HAS_OLD_PACKAGES_RUN_JAVA_UPDATE_FIRST`) until
-     `java-update` replaces them in place, and "Status" shows "packages of an earlier card: …". This card's JAR file names
-     carry their content (`pmcp-<package>-<sha8>.jar`), so new content always gets a new file name. Anything else in the
-     set (a name no package has, a JAR outside `pmcp-*.jar`, other content under this card's file name, a damaged JAR)
-     makes the Java part mixed (`PARTIAL`): 4 resets it with the verified factory files, then installs.
-   - Route guidance system (`RGSYS`, shown by "Status"): `off`, `on`, `old` (on, but with the driver and/or reader of an
-     earlier card, `RG_KNOWN`: v1.0-v1.3 driver `76926bde…`, Tomasz's reader `b683cef7…`; `rg-update` replaces them) or `unknown`.
+     matching exactly). Since A251 the installer knows only the factory files and its own current files: a set may hold
+     another JAR of ours for one of this card's packages (a plain `pmcp-*.jar`, another date); then `java-on` and
+     `java-off` refuse (`JAVA_SET_HAS_OLD_PACKAGES_RUN_JAVA_UPDATE_FIRST`) until `java-update` (4) replaces it in place,
+     and "Status" shows "packages whose JAR is not this card's: …". An `lsd.sh` that is neither factory nor this card's is
+     replaced the same way. This card's JAR file names carry their content's date (`pmcp-<package>-<YYYYMMDDHHMM>.jar`,
+     `NavActiveIgnore.jar` keeps its fixed name; the set id is `<package>-<date>` joined by `+`), so new content always
+     gets a new file name. Anything else in the set (a package name this card does not have, a JAR outside `pmcp-*.jar`,
+     other content under this card's file name, a damaged JAR) makes the Java part mixed (`PARTIAL`): 4 resets it with the
+     verified factory files, then installs.
+   - Route guidance system (`RGSYS`, shown by "Status"): `off`, `on`, `old` (on, with the verified factory copies, but the
+     driver, `iap2.cfg` and/or reader is not this card's, whatever it is; `rg-update` replaces them) or `unknown`.
    - `PARTIAL`: an interrupted action or files of a version this card does not support, stock copies intact. Allowed:
      `restore`, `rg-system-off`, and the main-screen repairs of the part that is mixed: 2 / `map-install` (map files:
      `restore`, then install), 3 / `aa-install` (Android Auto files: `aa_off`, then install), 4 / `features-reset` (route
@@ -129,10 +130,10 @@ Swap order:
 - `restore`: `lsd.sh` → `dio_manager` → JARs → route guidance system → trial markers → `carplaymaps` moved with one `mv` to
   `.carplaymaps-old-<pid>`, and only then `rm -rf`.
 - route guidance system (`rg-system-on`): `/mnt/system` goes back to read-only after the write;
-- `rg-update`: this card's driver and reader staged and hashed → reader stopped → driver `mv` → reader `mv`; only files
-  listed in `RG_KNOWN` are replaced, `iap2.cfg`, `SYSTEM_ON` and the factory copies stay (way back: `rg-system-off`).
+- `rg-update`: this card's driver, `iap2.cfg` and reader staged and hashed → reader stopped → `mv` each that is not this
+  card's; `SYSTEM_ON` and the factory copies stay (way back: `rg-system-off`).
   Running it again after an interruption finishes the job;
-- `java-update`: new JARs (a file name no earlier card used, e.g. `pmcp-guidance.jar`) → `HMI_BOOT` (new set id = new
+- `java-update`: new JARs (this card's file names, the content date) → `HMI_BOOT` (new set id = new
   trial boot) → the old JARs removed. Until `HMI_BOOT` switches, the old set stays intact.
 
 **Power-loss test** (`installer/test/fault_inject.sh`): for every action of the chain

@@ -12,11 +12,13 @@
 #   pmcp.sh java-retry          allow one more trial boot of the current Java set
 #   pmcp.sh rg-system-on        package E system part: patched iAP2 driver, iap2.cfg [ident], route guidance reader
 #   pmcp.sh rg-system-off       factory iAP2 driver and iap2.cfg back
-#   pmcp.sh rg-update           RG on with an older pmcp driver/reader (RG_KNOWN): replace them in place by this card's
-#                               ones; the factory copies are checked, kept and stay the way back (rg-system-off)
-#   pmcp.sh java-update         Java set with earlier versions of this card's packages: one new set with this card's
-#                               packages (rglu, rg-aa and the other earlier rg variants become rg), one trial boot; an
-#                               earlier card's lsd.sh (LSD_KNOWN) is replaced by this card's in the same step
+#   pmcp.sh rg-update           RG on with a driver, iap2.cfg or reader that is not this card's (whatever it is): replace
+#                               them in place by this card's; the factory copies are checked, kept and stay the way back
+#   pmcp.sh java-update         Java set with JARs of ours that are not this card's (another date of a package): one new
+#                               set with this card's packages, one trial boot; an lsd.sh that is neither factory nor this
+#                               card's is replaced by this card's in the same step
+# A251 (user 2026-11-28): no list of earlier cards' files. Factory files (verified copies kept) and this card's files are
+# known; any other file in one of our places is overwritten with this card's by the button for that part.
 #   pmcp.sh aa-remove           Android Auto off: factory gal back (only from a copy with the factory hash), its files and
 #                               markers removed
 # Android Auto on the AID (aa/README.md), installed separately from CarPlay (main menu 3, details on aa_advanced):
@@ -108,25 +110,10 @@ STOCK_GAL_SIZE="@@STOCK_GAL_SIZE@@"
 HASHMAP='
 @@HASHMAP@@
 '
-# Earlier pmcp route guidance files this card may replace with rg-update ("DRIVER|READER sha256 size" per line).
-RG_KNOWN='
-@@RG_KNOWN@@
-'
-# Java package names of earlier cards that are another package of this card now ("old new" per line: rg's variants).
-# Any earlier version of one of this card's packages is recognised by its name alone (java_parts, A188), never by a
-# list of hashes.
-JAVA_RENAMED='
-@@JAVA_RENAMED@@
-'
-# Earlier lsd.sh files of ours (factory lsd.sh + an earlier version of our block, "sha256 size" per line): a Java set
-# with one of them works as it is; java-update (main menu 4) replaces it in place by this card's, with one trial start.
-LSD_KNOWN='
-@@LSD_KNOWN@@
-'
-# Earlier pmcp MOST files (A247, history.json "most_known"): "KIND sha256 size", KIND SUP (supervisor path) or BRIDGE.
-# An install with one of them is still ours; main menu 2 (map_bridge_update) puts this card's file in its place.
-MOST_KNOWN='
-@@MOST_KNOWN@@
+# The date of each of this card's JARs ("package YYYYMMDDHHMM" per line, A251): its file name pmcp-<package>-<date>.jar
+# (NavActiveIgnore.jar keeps its fixed name) and its part <package>-<date> of the Java set id.
+JAR_DATES='
+@@JAR_DATES@@
 '
 GAWK_SIZE=487088
 
@@ -308,12 +295,16 @@ java_jarfile() {
     java_catalog | while read _w_n _w_f; do [ "$_w_n" = "$1" ] && echo "$_w_f"; done
 }
 
-# java_successor NAME -> this card's package that replaces NAME (NAME itself, or its JAVA_RENAMED line), or nothing
+# java_successor NAME -> NAME when this card has that package, nothing otherwise (A251: no renamed packages; a set with
+# a package this card does not have is mixed, and 4 replaces it)
 java_successor() {
-    [ -n "`java_jarfile "$1"`" ] && { echo "$1"; return 0; }
-    echo "$JAVA_RENAMED" | while read _s_o _s_n; do
-        [ "$_s_o" = "$1" ] && [ -n "`java_jarfile "$_s_n"`" ] && echo "$_s_n"
-    done
+    [ -n "`java_jarfile "$1"`" ] && echo "$1"
+    return 0
+}
+
+# jar_date NAME -> the date of this card's JAR of package NAME (JAR_DATES), or nothing
+jar_date() {
+    echo "$JAR_DATES" | while read _d_n _d_d; do [ "$_d_n" = "$1" ] && echo "$_d_d"; done
 }
 
 # first8 SHA -> first 8 characters, with shell builtins only (no cut on the unit)
@@ -406,7 +397,7 @@ our_jars_present() {
     for _o_f in $_o_all; do [ -f "$JARS/$_o_f" ] && echo "$_o_f"; done
 }
 
-# carplaymaps/HMI_BOOT: one line "SET_ID JAR JAR ...", the only file lsd.sh reads. SET_ID is name-sha8 joined by "+",
+# carplaymaps/HMI_BOOT: one line "SET_ID JAR JAR ...", the only file lsd.sh reads. SET_ID is name-date joined by "+",
 # so the package names come from it: one file, one mv, the id and the JAR list can never disagree at boot.
 boot_set_id() {
     [ -s "$ROOT/HMI_BOOT" ] || return 0
@@ -428,12 +419,11 @@ current_set() {
     echo "$_n_out"
 }
 
-# java_parts -> one line per part of the set in HMI_BOOT, in set order: "name sha8 jarfile cur|old successor".
+# java_parts -> one line per part of the set in HMI_BOOT, in set order: "name date jarfile cur|old successor".
 #   cur: this card's package, its JAR intact under this card's file name
-#   old: an earlier version of one of this card's packages, or the same content under an earlier card's file name
-#        (A188: no list of hashes). The name, or its JAVA_RENAMED line, says which package; the JAR is a plain file of
-#        ours (pmcp-*.jar) and not this card's file name for it, so java-update stages the new JAR next to it and the old
-#        set stays intact until HMI_BOOT switches. This card's names carry the content (pmcp-<package>-<sha8>.jar).
+#   old: a package this card has, but another JAR of ours for it (any other date): a plain file of ours (pmcp-*.jar),
+#        not this card's file name for it, so java-update stages the new JAR next to it and the old set stays intact
+#        until HMI_BOOT switches. This card's names carry the content's date (pmcp-<package>-<YYYYMMDDHHMM>.jar).
 # Anything else (a malformed line, a name this card does not know, a JAR of another name space, a damaged JAR under this
 # card's name, a JAR twice): status 1 and nothing printed; the set is then "mixed" and 4 resets it (verified factory).
 java_parts() {
@@ -449,14 +439,14 @@ java_parts() {
         if [ "$_p_f" = "$_p_jars" ]; then _p_jars=""; else _p_jars=${_p_jars#* }; fi
         _p_n=${_p_part%-*}; _p_8=${_p_part##*-}
         [ -n "$_p_n" ] && [ "$_p_n" != "$_p_part" ] || return 1
-        case "$_p_8" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) return 1 ;; esac
+        case "$_p_8" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) return 1 ;; esac
         case "$_p_f" in ""|.*|*[!A-Za-z0-9._-]*) return 1 ;; esac
         case "$_p_seen" in *" $_p_f "*) return 1 ;; esac
         case "$_p_names" in *" $_p_n "*) return 1 ;; esac
         _p_seen="$_p_seen$_p_f "; _p_names="$_p_names$_p_n "
         [ -f "$JARS/$_p_f" ] && [ ! -h "$JARS/$_p_f" ] || return 1
         set -- `manifest_get "JAR_$_p_n"`
-        if [ -n "$1" ] && [ "`first8 $1`" = "$_p_8" ] && [ "${3##*/}" = "$_p_f" ]; then
+        if [ -n "$1" ] && [ "`jar_date "$_p_n"`" = "$_p_8" ] && [ "${3##*/}" = "$_p_f" ]; then
             matches "$JARS/$_p_f" "$1" "$2" || return 1
             _p_out="$_p_out$_p_n $_p_8 $_p_f cur $_p_n
 "
@@ -479,8 +469,8 @@ java_parts() {
     echo "$_p_out"
 }
 
-# The set in HMI_BOOT is made of this card's packages and earlier versions of them (java_parts). Only then:
-# JAVA_OLD_SET = the names of the earlier versions in the set (java-update replaces them), JAVA_STRAY = JAR files of ours
+# The set in HMI_BOOT is made of this card's packages, each as this card's JAR or another JAR of ours (java_parts). Only
+# then: JAVA_OLD_SET = the packages whose JAR is not this card's (java-update replaces them), JAVA_STRAY = JAR files of ours
 # the set does not list (left by an interrupted java-on/java-update; never loaded, since the lsd.sh block loads only the
 # HMI_BOOT list; java-update and restore remove them).
 java_set_consistent() {
@@ -502,12 +492,15 @@ EOF
     return 0
 }
 
-# lsd_known -> yes when the live lsd.sh is an earlier card's of ours (LSD_KNOWN), nothing otherwise
-lsd_known() {
-    echo "$LSD_KNOWN" | while read _k_s _k_z; do
-        [ -n "$_k_s" ] || continue
-        if matches "$LSD" "$_k_s" "$_k_z"; then echo yes; break; fi
-    done
+# lsd_other -> yes when the live lsd.sh is a plain file that is neither the factory one nor this card's (A251: whatever it
+# is, java-update or 4 replaces it with this card's; the verified factory copy rollback/lsd.sh, which pmcp_root requires,
+# stays the way back), nothing otherwise
+lsd_other() {
+    [ -f "$LSD" ] && [ ! -h "$LSD" ] || return 0
+    matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" && return 0
+    set -- `manifest_get LSD_JAVA`
+    matches "$LSD" "$1" "$2" && return 0
+    echo yes
 }
 
 # AA 1.0 (A153, conditions of the CP review): Android Auto never touches the Java part, so main menu 3 does not wait for
@@ -518,7 +511,7 @@ java_part_tolerable() {
     [ "$MAPOK" = yes ] && [ "$RGSYS" != unknown ] && [ "$JAVAPART" = mixed ] || return 1
     matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" && return 0
     set -- `manifest_get LSD_JAVA`
-    matches "$LSD" "$1" "$2" || [ "`lsd_known`" = yes ] || return 1
+    matches "$LSD" "$1" "$2" || [ "`lsd_other`" = yes ] || return 1
     _t_line=`cat "$ROOT/HMI_BOOT" 2>/dev/null`
     _t_known=`java_catalog | while read _t_a _t_f; do echo "$_t_f"; done`
     set -f
@@ -571,7 +564,7 @@ detect_state() {
         STATE_WHY="carplaymaps or a navigation JAR exists, but it is not a pmcp install (another mod?)"
         return
     fi
-    # RGSYS old (RG on with an earlier card's driver/reader) works as it is; rg-update brings this card's files
+    # RGSYS old (RG on with a driver, cfg or reader that is not this card's) works as it is; rg-update brings this card's
     rg_state
     aa_state
     # the three parts, each repaired by its own main-menu button: map (2), Android Auto (3), features (4)
@@ -582,8 +575,8 @@ detect_state() {
         JAVAPART=none
     elif matches "$LSD" "$LJ_SHA" "$LJ_SIZE" && java_set_consistent; then
         JAVAPART=set
-    elif [ "`lsd_known`" = yes ] && java_set_consistent; then
-        # an earlier card's lsd.sh: the set works as it is; java-update brings this card's lsd.sh
+    elif [ "`lsd_other`" = yes ] && java_set_consistent; then
+        # an lsd.sh neither factory nor this card's: the set stays as it is; java-update brings this card's lsd.sh
         JAVAPART=set; LSD_OLD=yes
     fi
     CORE_STATE=PARTIAL
@@ -1274,39 +1267,25 @@ do_aa_status() {
 }
 
 # RGSYS -> off (factory driver + cfg, no SYSTEM_ON) | on (our driver, cfg, reader, SYSTEM_ON, factory copies kept)
-#        | old (as on, but the driver and/or the reader is an earlier card's, RG_KNOWN: rg-update) | unknown
-# DRV_NEW / RD_NEW (on and old): yes when rg-update has to replace the driver / the reader
+#        | old (SYSTEM_ON and verified factory copies, but the driver, iap2.cfg and/or the reader is not this card's,
+#          whatever it is (A251, no list of earlier files): rg-update overwrites them) | unknown
+# DRV_NEW / CFG_NEW / RD_NEW (on and old): yes when rg-update has to replace the driver / iap2.cfg / the reader
 rg_state() {
     set -- `manifest_get RG_DRIVER`; RD_SHA=$1; RD_SIZE=$2
     set -- `manifest_get RG_CFG`; RC_SHA=$1; RC_SIZE=$2
     set -- `manifest_get RG_READER`; RR_SHA=$1; RR_SIZE=$2
-    RGSYS=unknown; DRV_NEW=no; RD_NEW=no
+    RGSYS=unknown; DRV_NEW=no; CFG_NEW=no; RD_NEW=no
     if [ ! -e "$RGDIR/SYSTEM_ON" ] && matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" && matches "$CFG" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE"; then
         RGSYS=off
-    elif [ -e "$RGDIR/SYSTEM_ON" ] && matches "$CFG" "$RC_SHA" "$RC_SIZE" \
+    elif [ -e "$RGDIR/SYSTEM_ON" ] \
         && matches "$ROOT/rollback/ipod-drvr-iap2.so" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" \
         && matches "$ROOT/rollback/iap2.cfg" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE"; then
-        if matches "$DRV" "$RD_SHA" "$RD_SIZE"; then :
-        elif rg_known DRIVER "$DRV"; then DRV_NEW=yes
-        else return 0; fi
-        if matches "$RGDIR/rgi-observer" "$RR_SHA" "$RR_SIZE"; then :
-        elif rg_known READER "$RGDIR/rgi-observer"; then RD_NEW=yes
-        else return 0; fi
-        if [ $DRV_NEW = no ] && [ $RD_NEW = no ]; then RGSYS=on; else RGSYS=old; fi
+        matches "$DRV" "$RD_SHA" "$RD_SIZE" || DRV_NEW=yes
+        matches "$CFG" "$RC_SHA" "$RC_SIZE" || CFG_NEW=yes
+        matches "$RGDIR/rgi-observer" "$RR_SHA" "$RR_SIZE" || RD_NEW=yes
+        if [ $DRV_NEW = no ] && [ $CFG_NEW = no ] && [ $RD_NEW = no ]; then RGSYS=on; else RGSYS=old; fi
     fi
     return 0
-}
-
-# rg_known KIND FILE -> 0 when FILE is one of the earlier pmcp files of KIND (DRIVER or READER) listed in RG_KNOWN
-rg_known() {
-    _n_hit=1
-    while read _n_k _n_h _n_s; do
-        [ "$_n_k" = "$1" ] || continue
-        matches "$2" "$_n_h" "$_n_s" && { _n_hit=0; break; }
-    done <<EOF
-$RG_KNOWN
-EOF
-    return $_n_hit
 }
 
 remount_sys() {
@@ -1726,12 +1705,11 @@ do_features_reset() {
     if [ "$RGSYS" = unknown ] && [ "$JAVAPART" = set ]; then
         case " `current_set` " in *" rg"*) _x_java=mixed ;; esac
     fi
-    # before any write: every live file that goes back needs a factory copy with the factory hash (lsd.sh: pmcp_root),
-    # and lsd.sh must be the factory one or ours (another mod's lsd.sh is not replaced)
+    # before any write: every live file that goes back needs a factory copy with the factory hash (lsd.sh: pmcp_root,
+    # checked by detect_state; A251: whatever lsd.sh is now, it is replaced by the verified factory copy)
     if [ "$_x_java" = mixed ]; then
-        set -- `manifest_get LSD_JAVA`
-        matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" || matches "$LSD" "$1" "$2" || [ "`lsd_known`" = yes ] \
-            || fail "FEATURES_RESET_LSD_SH_IS_NOT_OURS_NOTHING_CHANGED"
+        matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" || fail "FEATURES_RESET_FACTORY_LSD_COPY_NOT_VERIFIED_NOTHING_CHANGED"
+        [ -f "$LSD" ] && [ ! -h "$LSD" ] || fail "FEATURES_RESET_LSD_SH_IS_NOT_A_PLAIN_FILE_NOTHING_CHANGED"
     fi
     if [ "$RGSYS" = unknown ]; then
         matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" || matches "$ROOT/rollback/ipod-drvr-iap2.so" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" \
@@ -1828,7 +1806,7 @@ stage_set_files() {
     for _s_n in $_s_names; do
         set -- `manifest_get "JAR_$_s_n"`
         [ -n "$1" ] || fail "UNKNOWN_JAVA_PACKAGE_$_s_n"
-        _s_jars="$_s_jars${_s_jars:+ }${3##*/}"; _s_id="$_s_id${_s_id:++}$_s_n-`first8 $1`"
+        _s_jars="$_s_jars${_s_jars:+ }${3##*/}"; _s_id="$_s_id${_s_id:++}$_s_n-`jar_date "$_s_n"`"
     done
     echo "$_s_id $_s_jars" > "$ROOT/HMI_BOOT.pmcp-new" || fail "SET_STAGE_FAILED"
     [ "`cat "$ROOT/HMI_BOOT.pmcp-new" 2>/dev/null`" = "$_s_id $_s_jars" ] || fail "SET_STAGE_READBACK_FAILED"
@@ -1849,7 +1827,7 @@ do_java_on() {
     cur=`current_set`
     [ "$STATE" = VIDEO ] && cur=""
     [ -z "$JAVA_OLD_SET" ] || fail "JAVA_SET_HAS_OLD_PACKAGES_RUN_JAVA_UPDATE_FIRST"
-    [ -z "$LSD_OLD" ] || fail "JAVA_SET_HAS_AN_EARLIER_LSD_SH_RUN_JAVA_UPDATE_FIRST"
+    [ -z "$LSD_OLD" ] || fail "JAVA_SET_LSD_SH_NOT_THIS_CARDS_RUN_JAVA_UPDATE_FIRST"
     case " $cur " in *" $ARG "*) fail "JAVA_PACKAGE_ALREADY_ON_$ARG" ;; esac
     case "$ARG" in rg) [ "$RGSYS" = on ] || fail "JAVA_RG_NEEDS_RG_SYSTEM_ON_$RGSYS" ;; esac
     # new set in catalog order, so the same packages always give the same set id
@@ -1898,7 +1876,7 @@ do_java_off() {
     detect_state
     [ "$STATE" = JAVA ] || fail "JAVA_OFF_NEEDS_JAVA_STATE_$STATE"
     [ -z "$JAVA_OLD_SET" ] || fail "JAVA_SET_HAS_OLD_PACKAGES_RUN_JAVA_UPDATE_FIRST"
-    [ -z "$LSD_OLD" ] || fail "JAVA_SET_HAS_AN_EARLIER_LSD_SH_RUN_JAVA_UPDATE_FIRST"
+    [ -z "$LSD_OLD" ] || fail "JAVA_SET_LSD_SH_NOT_THIS_CARDS_RUN_JAVA_UPDATE_FIRST"
     cur=`current_set`
     case " $cur " in *" $ARG "*) ;; *) fail "JAVA_PACKAGE_NOT_ON_$ARG" ;; esac
     new=""
@@ -1964,9 +1942,9 @@ do_java_retry() {
     say "PMCP_JAVA_RETRY_OK set=$set_id (the next boot is a new trial)"
 }
 
-# java-update: the set holds earlier versions of this card's packages (java_parts). One new set with this card's packages: each old one
-# becomes its successor (rg, rglu, rg-aa and the other earlier rg variants -> rg), the others stay. New JARs have file names no
-# earlier card used, so the old set stays intact until HMI_BOOT switches (one mv); old JARs are removed after it.
+# java-update: the set holds JARs of ours that are not this card's (java_parts "old"). One new set with this card's JARs for
+# the same packages. This card's JARs have their own file names (the date), so the old set stays intact until HMI_BOOT
+# switches (one mv); the other JARs are removed after it.
 do_java_update() {
     selftest
     firmware_identity
@@ -2045,7 +2023,7 @@ EOF
     [ "$STATE" = JAVA ] && [ -z "$JAVA_OLD_SET" ] && [ -z "$JAVA_STRAY" ] && [ -z "$LSD_OLD" ] || fail "POST_JAVA_UPDATE_STATE_${STATE}_RUN_JAVA_UPDATE_AGAIN"
     flush
     say "  was:$want (from: $cur)"
-    [ -n "$_u_lsd" ] && say "  lsd.sh: an earlier card's block replaced by this card's"
+    [ -n "$_u_lsd" ] && say "  lsd.sh: replaced by this card's (it was neither factory nor this card's)"
     say "PMCP_JAVA_UPDATE_OK set=`boot_set_id`"
     say "Reboot the unit. The first boot is a trial: if everything works, press 5. Confirm in GEM during that boot."
     say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
@@ -2143,8 +2121,8 @@ do_rg_system_on() {
     say "PMCP_RG_SYSTEM_ON_OK (then: Java package rg, full reboot)"
 }
 
-# rg-update: RG is on, but with an earlier card's driver and/or reader (RGSYS=old). Only those two files are replaced
-# (staged, hashed, then mv each); iap2.cfg, SYSTEM_ON and the verified factory copies stay as they are.
+# rg-update: RG is on, but the driver, iap2.cfg and/or the reader is not this card's (RGSYS=old, whatever they are).
+# Only those files are replaced (staged, hashed, then mv each); SYSTEM_ON and the verified factory copies stay.
 # Idempotent: after an interruption between the two mv, running it again finishes the job.
 do_rg_update() {
     selftest
@@ -2153,10 +2131,12 @@ do_rg_update() {
     # "ALREADY" answers let button 4 skip this step on units without RG or already current.
     case "$STATE" in STOCK) fail "RG_UPDATE_ALREADY_NOT_INSTALLED" ;; VIDEO|JAVA|PARTIAL) ;; *) fail "RG_UPDATE_NEEDS_PMCP_STATE_$STATE" ;; esac
     case "$RGSYS" in old) ;; off) fail "RG_UPDATE_ALREADY_NOT_INSTALLED" ;; on) fail "RG_UPDATE_ALREADY_CURRENT" ;; *) fail "RG_UPDATE_UNKNOWN_RG_FILES" ;; esac
-    _u_d=$DRV_NEW; _u_r=$RD_NEW
+    _u_d=$DRV_NEW; _u_c=$CFG_NEW; _u_r=$RD_NEW
     set -- `manifest_get RG_DRIVER`; RD_SHA=$1; RD_SIZE=$2; RD_PATH=$3
+    set -- `manifest_get RG_CFG`; RC_SHA=$1; RC_SIZE=$2; RC_PATH=$3
     set -- `manifest_get RG_READER`; RR_SHA=$1; RR_SIZE=$2; RR_PATH=$3
     check "$PAYLOAD/$RD_PATH" "$RD_SHA" "$RD_SIZE" RG_DRIVER
+    check "$PAYLOAD/$RC_PATH" "$RC_SHA" "$RC_SIZE" RG_CFG
     check "$PAYLOAD/$RR_PATH" "$RR_SHA" "$RR_SIZE" RG_READER
     remount_rw
     rm -f "$DRV.pmcp-new" "$RGDIR/rgi-observer.pmcp-new" 2>/dev/null
@@ -2164,6 +2144,12 @@ do_rg_update() {
     if [ $_u_d = yes ]; then
         cp "$PAYLOAD/$RD_PATH" "$DRV.pmcp-new" && chmod 755 "$DRV.pmcp-new" || fail "DRIVER_STAGE_FAILED"
         check "$DRV.pmcp-new" "$RD_SHA" "$RD_SIZE" STAGED_DRIVER
+    fi
+    if [ $_u_c = yes ]; then
+        remount_sys
+        rm -f "$CFG.pmcp-new" 2>/dev/null
+        cp "$PAYLOAD/$RC_PATH" "$CFG.pmcp-new" && chmod 644 "$CFG.pmcp-new" || fail "CFG_STAGE_FAILED"
+        check "$CFG.pmcp-new" "$RC_SHA" "$RC_SIZE" STAGED_CFG
     fi
     if [ $_u_r = yes ]; then
         cp "$PAYLOAD/$RR_PATH" "$RGDIR/rgi-observer.pmcp-new" && chmod 755 "$RGDIR/rgi-observer.pmcp-new" || fail "READER_STAGE_FAILED"
@@ -2173,10 +2159,11 @@ do_rg_update() {
     stop_reader
     if [ $_u_d = yes ]; then mv "$DRV.pmcp-new" "$DRV" || fail "DRIVER_ACTIVATION_FAILED_RUN_RG_UPDATE_AGAIN"; fi
     if [ $_u_r = yes ]; then mv "$RGDIR/rgi-observer.pmcp-new" "$RGDIR/rgi-observer" || fail "READER_ACTIVATION_FAILED_RUN_RG_UPDATE_AGAIN"; fi
+    if [ $_u_c = yes ]; then mv "$CFG.pmcp-new" "$CFG" || fail "CFG_ACTIVATION_FAILED_RUN_RG_UPDATE_AGAIN"; remount_sys_ro; fi
     rg_state
     [ "$RGSYS" = on ] || fail "POST_RG_UPDATE_$RGSYS"
     flush
-    say "  driver: `[ $_u_d = yes ] && echo replaced || echo already current`, reader: `[ $_u_r = yes ] && echo replaced || echo already current`"
+    say "  driver: `[ $_u_d = yes ] && echo replaced || echo already current`, iap2.cfg: `[ $_u_c = yes ] && echo replaced || echo already current`, reader: `[ $_u_r = yes ] && echo replaced || echo already current`"
     say "PMCP_RG_UPDATE_OK (full reboot needed; way back: rg-system-off, then rg-system-on from the card you want)"
 }
 
@@ -2357,11 +2344,11 @@ do_status() {
     [ -n "$STATE_WHY" ] && say "  $STATE_WHY"
     [ -s "$ROOT/PMCP_VERSION" ] && say "Installed: `cat "$ROOT/PMCP_VERSION"` variant `cat "$ROOT/VARIANT" 2>/dev/null`"
     [ "$STATE" = JAVA ] && say "Java set: `boot_set_id`"
-    [ -n "$JAVA_OLD_SET" ] && say "  packages of an earlier card: $JAVA_OLD_SET (4. Install additional features replaces them)"
+    [ -n "$JAVA_OLD_SET" ] && say "  packages whose JAR is not this card's: $JAVA_OLD_SET (4. Install additional features replaces them)"
     [ -n "$JAVA_STRAY" ] && say "  unused JAR files (not loaded): $JAVA_STRAY (4. Install additional features removes them)"
-    [ -n "$LSD_OLD" ] && say "  lsd.sh of an earlier card (4. Install additional features replaces it)"
+    [ -n "$LSD_OLD" ] && say "  lsd.sh neither factory nor this card's (4. Install additional features replaces it)"
     say "Route guidance system: $RGSYS"
-    [ "$RGSYS" = old ] && say "  driver or reader of an earlier card (4. Install additional features replaces them)"
+    [ "$RGSYS" = old ] && say "  driver, iap2.cfg or reader not this card's (4. Install additional features replaces them)"
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
     _st_dm=`dm_path_state`
     [ "$_st_dm" = factory ] || say "VW encoder MOST path: $_st_dm (displaymanager.json; factory: dm-path factory or 8. Remove everything)"
@@ -2407,27 +2394,14 @@ sup_wanted() {
     case "`bridge_wanted`" in pmcp-most) echo pmcp ;; *) echo mathsls ;; esac
 }
 
-# sup_active -> mathsls | pmcp | pmcp-old (an earlier card's pmcp supervisor, MOST_KNOWN) | nothing (another file, or
-# none, at the wrappers' supervisor path)
+# sup_active -> mathsls | pmcp | nothing (any other file, or none, at the wrappers' supervisor path: main menu 2
+# overwrites it with this card's, A251)
 sup_active() {
     set -- `manifest_get SUPERVISOR`
     if matches "$ROOT/carplay-cluster-supervisor" "$1" "$2"; then echo mathsls; return 0; fi
     set -- `manifest_get PMCP_MOST_SUP`
     if [ -n "$1" ] && matches "$ROOT/carplay-cluster-supervisor" "$1" "$2"; then echo pmcp; return 0; fi
-    most_known SUP "$ROOT/carplay-cluster-supervisor" && echo pmcp-old
     return 0
-}
-
-# most_known KIND FILE: FILE is an earlier card's pmcp MOST file of that kind (MOST_KNOWN)
-most_known() {
-    _o_hit=1
-    while read _o_k _o_h _o_s; do
-        [ "$_o_k" = "$1" ] || continue
-        matches "$2" "$_o_h" "$_o_s" && { _o_hit=0; break; }
-    done <<EOF
-$MOST_KNOWN
-EOF
-    return $_o_hit
 }
 
 # stop the running supervisor (both programs run from the same path): on SIGTERM it stops the bridge and gives the MOST

@@ -6,7 +6,6 @@
   profile.py detect <train> <mu>        the one profile with exactly this train and MU, else exit 1
   profile.py list                       profile ids
   profile.py pins <ID>                  "<path in the M.I.B. backup folder> <sha256>" per line: lsd.jxe and the stock files
-  (validate also checks profiles/<ID>/history.json, the older card files this profile's installer still replaces)
 
 From Python: sys.path.insert(0, <repo>/scripts); import profile as fwprofile; p = fwprofile.load("MU1161").
 Run with python3 -I. Standard library only. A profile is data the build trusts, so validation is strict:
@@ -140,65 +139,6 @@ def validate(p, pid):
     return p
 
 
-HEX40 = re.compile(r"^[0-9a-f]{40}\Z")
-HISTORY_KEYS = {"schema", "java_renamed_note", "java_renamed", "rg_known_note", "rg_known", "lsd_known_note", "lsd_known"}
-# A247: earlier pmcp MOST supervisor / bridge files (profiles with pmcp-most only)
-HISTORY_OPTIONAL = {"most_known_note", "most_known"}
-
-
-def _hist_hashes(h, h1, size, what):
-    _hash(h, what)
-    if not (isinstance(h1, str) and HEX40.match(h1)):
-        fail("%s: not a lowercase sha1: %r" % (what, h1))
-    _size(size, what)
-
-
-def validate_history(h, pid):
-    """history.json = what older cards of this profile left on a unit that this card must still recognise: renamed
-    Java packages (by name) and the earlier pmcp route guidance files that replaced factory files (rg_known, hashes).
-    Earlier Java packages and AA sets need no list since A188 (pmcp.sh recognises them by name / our wrapper)."""
-    if not isinstance(h, dict) or set(h) - HISTORY_OPTIONAL != HISTORY_KEYS:
-        fail("%s history: keys differ from the schema %s (optional %s)" % (pid, sorted(HISTORY_KEYS),
-                                                                         sorted(HISTORY_OPTIONAL)))
-    if h["schema"] != 2:
-        fail("%s history: schema %r" % (pid, h["schema"]))
-    for k in ("java_renamed_note", "rg_known_note", "lsd_known_note"):
-        if not isinstance(h[k], str):
-            fail("%s history: %s is not a string" % (pid, k))
-    if not isinstance(h["java_renamed"], dict):
-        fail("%s history: java_renamed is not an object" % pid)
-    for old, new in h["java_renamed"].items():
-        if not re.match(r"^[a-z0-9-]+\Z", old) or new not in PACKAGES or old in PACKAGES:
-            fail("%s history: java_renamed %r -> %r (old: a name no package has, new: a package)" % (pid, old, new))
-    if not isinstance(h["rg_known"], list) or not all(isinstance(e, dict) for e in h["rg_known"]):
-        fail("%s history: rg_known is not a list of objects" % pid)
-    for e in h["rg_known"]:
-        if set(e) - {"note"} != {"kind", "sha256", "sha1", "size"} or e["kind"] not in ("DRIVER", "READER"):
-            fail("%s history: rg_known entry needs kind DRIVER|READER, sha256, sha1, size: %r" % (pid, e))
-        _hist_hashes(e["sha256"], e["sha1"], e["size"], pid + " history rg_known")
-        if "note" in e and not isinstance(e["note"], str):
-            fail("%s history: rg_known note is not a string" % pid)
-    _unique([json.dumps({x: y for x, y in e.items() if x != "note"}, sort_keys=True) for e in h["rg_known"]],
-            "%s history rg_known" % pid)
-    if not isinstance(h["lsd_known"], list) or not all(isinstance(e, dict) for e in h["lsd_known"]):
-        fail("%s history: lsd_known is not a list of objects" % pid)
-    for e in h["lsd_known"]:
-        if set(e) - {"note"} != {"sha256", "sha1", "size"}:
-            fail("%s history: lsd_known entry needs sha256, sha1, size: %r" % (pid, e))
-        _hist_hashes(e["sha256"], e["sha1"], e["size"], pid + " history lsd_known")
-    _unique([e["sha256"] for e in h["lsd_known"]], "%s history lsd_known" % pid)
-    if ("most_known" in h) != ("most_known_note" in h) or not isinstance(h.get("most_known_note", ""), str):
-        fail("%s history: most_known and most_known_note go together (note a string)" % pid)
-    if not isinstance(h.get("most_known", []), list):
-        fail("%s history: most_known is not a list" % pid)
-    for e in h.get("most_known", []):
-        if not isinstance(e, dict) or set(e) - {"note"} != {"kind", "sha256", "sha1", "size"} or e["kind"] not in ("SUP", "BRIDGE"):
-            fail("%s history: most_known entry needs kind SUP|BRIDGE, sha256, sha1, size: %r" % (pid, e))
-        _hist_hashes(e["sha256"], e["sha1"], e["size"], pid + " history most_known")
-    _unique([e["sha256"] for e in h.get("most_known", [])], "%s history most_known" % pid)
-    return h
-
-
 def ids():
     return sorted(d for d in os.listdir(ROOT) if os.path.isfile(os.path.join(ROOT, d, "profile.json")))
 
@@ -211,15 +151,6 @@ def load(pid):
         fail("no profile %s (known: %s)" % (pid, " ".join(ids())))
     with open(path, encoding="utf-8") as f:
         return validate(_json(f), pid)
-
-
-def load_history(pid):
-    load(pid)
-    path = os.path.join(ROOT, pid, "history.json")
-    if not os.path.isfile(path):
-        fail("%s: no history.json" % pid)
-    with open(path, encoding="utf-8") as f:
-        return validate_history(_json(f), pid)
 
 
 def pins(p):
@@ -261,7 +192,7 @@ def main(argv):
             print(v)
     elif len(argv) >= 2 and argv[1] == "validate":
         for i in argv[2:] or ids():
-            load_history(i)
+            load(i)
             print("ok " + i)
     elif len(argv) == 3 and argv[1] == "pins":
         print("\n".join("%s %s" % x for x in pins(load(argv[2]))))

@@ -57,8 +57,8 @@ mode_digest() {
     _mode_file="$W/unit/mnt/persist/pmcp/native-speedlimit-mode"
     if [ -e "$_mode_file" ]; then shasum -a 256 < "$_mode_file" | cut -d' ' -f1; else echo absent; fi
 }
-# Earlier versions are made from this card (fx:java-old, fx:aa-unknown; A188): pmcp.sh recognises earlier versions of
-# its own packages and AA sets by name, so no earlier card is needed.
+# Other versions are made from this card (fx:java-old, fx:aa-unknown): pmcp.sh keeps no list of earlier files (A251);
+# anything in our places that is not this card's is replaced by the button for that part.
 run() { case "$1" in fx:*) fx "${1#fx:}" > "$W/out" 2>&1 ;;
                      *) PMCP_TEST_ROOT="$W/unit" $SH "$W/sd/pmcp.sh" "$@" > "$W/out" 2>&1 ;; esac; }
 runfi() { rm -f "$W/cnt"; PMCP_KILL_AT=$1 PMCP_FI_CNT=$W/cnt PMCP_FI_LOG=$W/filog PMCP_TEST_ROOT="$W/unit" $SH "$W/sd/pmcp-fi.sh" "${@:2}" > "$W/outfi" 2>&1; }
@@ -67,16 +67,16 @@ fx() {
     case "$1" in
         aa-unknown) printf 'X' >> "$U/carplaymaps/aa/aa-most-feeder"; echo "gamma-11111111-22222222-33333333" > "$U/carplaymaps/aa/AA_BOOT" ;;
         java-unknown) echo X > "$U/eso/hmi/lsd/jars/pmcp-zz.jar"; read _s _j < "$U/carplaymaps/HMI_BOOT"
-                      echo "$_s+zz-0479f0fa $_j pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT" ;;
-        # A188: an earlier version of this card's np (other content, other file name, sha8 0a1b2c3d) and rg renamed to an
-        # earlier card's name (rgluasfm), the set still confirmed; java-update / 4 replace them in place
+                      echo "$_s+zz-199001010000 $_j pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT" ;;
+        # np and rg as other JARs of ours (other content, other file name, date 199001010000), the set still confirmed;
+        # java-update / 4 replace them in place (A251: not this card's, whatever they are)
         java-old) read _s _j < "$U/carplaymaps/HMI_BOOT"; _ns=$_s; _nj=" $_j "
-                  for _p in np:np rg:rgluasfm; do
+                  for _p in np:np rg:rg; do
                       _n=${_p%%:*}; _o=${_p#*:}; _f=$(sed -n "s#^JAR_$_n [0-9a-f]* [0-9]* jars/##p" "$W/sd/pmcp.sh")
-                      _8=$(sed -n "s/^JAR_$_n \([0-9a-f]\{8\}\).*/\1/p" "$W/sd/pmcp.sh")
+                      _8=$(sed -n "/^JAR_DATES='/,/^'/s/^$_n \([0-9]\{12\}\)\$/\1/p" "$W/sd/pmcp.sh")
                       case "$_ns" in *"$_n-$_8"*) ;; *) continue ;; esac
                       mv "$U/eso/hmi/lsd/jars/$_f" "$U/eso/hmi/lsd/jars/pmcp-$_o-old.jar"; printf x >> "$U/eso/hmi/lsd/jars/pmcp-$_o-old.jar"
-                      _ns=${_ns/$_n-$_8/$_o-0a1b2c3d}; _nj=${_nj/ $_f / pmcp-$_o-old.jar }
+                      _ns=${_ns/$_n-$_8/$_o-199001010000}; _nj=${_nj/ $_f / pmcp-$_o-old.jar }
                   done
                   _nj=${_nj# }; _nj=${_nj% }; echo "$_ns $_nj" > "$U/carplaymaps/HMI_BOOT"
                   for _m in ok trial; do [ -e "$W/unit/mnt/persist/pmcp/$_m.$_s" ] && mv "$W/unit/mnt/persist/pmcp/$_m.$_s" "$W/unit/mnt/persist/pmcp/$_m.$_ns"; done ;;
@@ -133,7 +133,8 @@ OWN=("install map-square-fps40" "rg-system-on" "java-on rg" "java-on sl" "java-o
      "install map-square-fps40" "aa-on" "rg-system-on" "java-on rg" "java-on nai" "aa-remove" "aa-on" "restore")
 # the main menu (2, 3, 4) over versions this card does not support
 MAIN=("map-install map-square-fps40" "aa-install" "fx:aa-unknown" "aa-install" "rg-system-on" "java-on rg" "java-on nai" \
-      "fx:java-unknown" "fx:rg-unknown" "features-reset" "rg-system-on" "java-on np" "fx:dio-mixed" "map-install map-square-fps40" "restore")
+      "fx:java-unknown" "fx:rg-unknown" "rg-update" "features-reset" "java-on np" "fx:dio-mixed" "map-install map-square-fps40" "restore")
+# A251: a reader that is not this card's (fx:rg-unknown) is overwritten in place by rg-update (4), not reset
 OWN+=("${MAIN[@]}")
 # AA 1.0 (A153): the output switch (no trial), and main menu 3 over a Java part this card does not support (left as
 # it is); experimental cards also record. An experimental AA set (AAX_FEEDER) would be swapped in and out as well.

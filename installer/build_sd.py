@@ -4,8 +4,7 @@
   [PMCP_PROFILE=MU1161] python3 -I build_sd.py OUT_DIR
 
 PMCP_PROFILE (default MU1161) names the firmware profile: profiles/<ID>/profile.json holds the facts about the unit
-(stock file pins, jxe size, backup folder, packages), profiles/<ID>/history.json the older cards' files this installer
-still replaces. The pins of this tool's own build results (PAYLOAD) stay below, per profile.
+(stock file pins, jxe size, backup folder, packages). No list of earlier cards' files (A251). The pins of this tool's own build results (PAYLOAD) stay below, per profile.
 Every input is checked against its SHA-256 and size before use; the output must not exist yet.
 The patched lsd.sh is generated here from the verified factory file, so the unit only copies
 a file whose hash is known in advance. Output: OUT_DIR/pmcp/... (installer, payload, one script per GEM button in pmcp/menu/) and
@@ -36,7 +35,6 @@ def _load_profile_module():
 fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
-HIST = fwprofile.load_history(PROFILE_ID)     # earlier cards of this profile (hashes only)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
 PMCP_BASE_VERSION = "pmcp-0.9.0-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
@@ -58,7 +56,12 @@ TUNING = PROJ / "build" / FW["version_tag"] / "tuning"
 # M.I.B.'s name and place (=>M.I.B.<= under GEM main, as the unit knows it) and holds our main buttons directly; none of
 # M.I.B.'s screens or files are on the card any more.
 MIB_SCREEN = "=>M.I.B.<="
-# Java packages (stage B+): name -> GEM label. Each needs a "JAR_<name>" entry in PAYLOAD.
+# Java packages (stage B+): name -> GEM label. Each needs a "JAR_<name>" entry in PAYLOAD and a date in JAR_DATES.
+# JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
+# the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
+# part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
+JAR_DATES = {"nai": "202610241919", "np": "202611150038", "rg": "202611280029", "zoom": "202610241919",
+             "dn": "202610241919", "sl": "202611041257", "ui": "202611110027", "wl": "202611282152"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -89,7 +92,7 @@ UNSUPPORTED = [n for n, _ in JAVA_PACKAGES_ALL if n not in FW["packages"]]
 # connection 3 it reads the AA hook's mailbox /ramdisk/pmcp-aa-rg, CarPlay unchanged) and, since v1.7.0, tomasz-twardzicki's
 # MU1367 v1.4.5/v1.4.6 CarPlay guidance fixes (rg/build.sh lanes-uturn-asf-m-aa-r: + rg/lanes/v146.py: reroute with
 # CALC_ROUTE, placeholder arrow, U-turn side, Apple Maps names). The rg and rglu of v1.3, v1.4.x's and v1.5.0-v1.6.0's rg
-# and the experimental cards' rg-aa are replaced by java-update (recognised by name, history.json "java_renamed").
+# and the experimental cards' rg-aa are gone: since A251 any JAR of ours that is not this card's is replaced by 4.
 # Tried and not shipped (docs/en/14-fast-start-audit.md): day/night v2 and the cluster day/night module (no effect on
 # Google Maps), AID fast start kf..kf4.
 # No two packages replace the same class (checked in main).
@@ -139,7 +142,7 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # track event log /ramdisk/pmcp-aa-np.log (lengths and flags only; aa-log-save copies it). Earlier
     # cards had pmcp-np.jar (v1.x, 6b638868) and pmcp-np2.jar (v1.7.x, 1f3b0dc0); java-update replaces them by name
     "JAR_np": (PROJ / "build/np-mu1161-aa12/pmcp-np.jar",
-               "ab2b27e8fbe695c0212a02802e89a158bbf4853c3b87358facb1ad4d6e8ece53", 26579, "jars/pmcp-np-ab2b27e8.jar"),
+               "ab2b27e8fbe695c0212a02802e89a158bbf4853c3b87358facb1ad4d6e8ece53", 26579, "jars/pmcp-np-202611150038.jar"),
     # rg/build.sh <lsd> <dir> lanes-uturn-asf-m-aa-r (RC's rg 70f714fb = v1.6.0's rg 4e32e7f7 plus rg/lanes/v146.py,
     # tomasz-twardzicki MU1367 v1.4.5/v1.4.6) + com.pmcp.kv.KombiView (A166: which view the AID shows,
     # /ramdisk/pmcp-kombi-view.log) + rg/lanes/aa11.py (AA 1.1, A171: AA road name, lanes, destination only while the AID
@@ -147,20 +150,20 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # pmcp-guidance7.jar (experimental card 9c0c4493, in the car 2026-11-12, A174); earlier ones pmcp-guidance*.jar.
     # A220: + rg/lanes/component.py (route-guidance display component 1 as well as 16, wireless CarPlay); was 308714b2.
     "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/pmcp-rg.jar",
-               "ad5798b8219a6529e8ebb84a26eddd61c872f20de88ec1ffd8499f0b8ac7947c", 66373, "jars/pmcp-rg-ad5798b8.jar"),
+               "ad5798b8219a6529e8ebb84a26eddd61c872f20de88ec1ffd8499f0b8ac7947c", 66373, "jars/pmcp-rg-202611280029.jar"),
     "JAR_zoom": (PROJ / "build/extras-mu1161-v2/pmcp-zoom.jar",
-                 "046f48210dbee3177fbaa2a25f69154b56055f59b074fced1a0202700dd78d7b", 4740, "jars/pmcp-zoom-046f4821.jar"),
+                 "046f48210dbee3177fbaa2a25f69154b56055f59b074fced1a0202700dd78d7b", 4740, "jars/pmcp-zoom-202610241919.jar"),
     "JAR_dn": (PROJ / "build/extras-mu1161-v2/pmcp-dn.jar",
-               "aabe871e87510177a333f1a76d69015f8bdeb994fba4ad1251e1b7f2b5afbd70", 11421, "jars/pmcp-dn-aabe871e.jar"),
+               "aabe871e87510177a333f1a76d69015f8bdeb994fba4ad1251e1b7f2b5afbd70", 11421, "jars/pmcp-dn-202610241919.jar"),
     # Optional native-map limit reader, output is enabled separately after confirming the Java set.
     # (amjad-alarori's PR #3; since v1.4.1 without TurnToInfo, which rg owns: rg asks sl for the prefix by name). v1.4.1-v1.7.x
     # had it as pmcp-sl2.jar; the PR's own card's pmcp-sl.jar (sl with TurnToInfo) is replaced by name like any earlier sl
     "JAR_sl": (PROJ / "build/sl-mu1161/pmcp-sl.jar",
-               "37b5d9488b818e4a4de58dc9541b6618de364e5a46d81439c1f3206762e5249f", 16527, "jars/pmcp-sl-37b5d948.jar"),
+               "37b5d9488b818e4a4de58dc9541b6618de364e5a46d81439c1f3206762e5249f", 16527, "jars/pmcp-sl-202611041257.jar"),
     # Optional settings page (ui/build.sh): the factory AbstractViewHandler with five guarded hooks + com.pmcp.ui. Its
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules.
     "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "5fea8d94bdb45b6556e3a7eec660326a88aa485b4539408f75796e4d814bc395", 29485, "jars/pmcp-ui-5fea8d94.jar"),
+               "5fea8d94bdb45b6556e3a7eec660326a88aa485b4539408f75796e4d814bc395", 29485, "jars/pmcp-ui-202611110027.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
@@ -213,23 +216,13 @@ if PROFILE_ID == "MU1161":
 if IS_EXP and PROFILE_ID == "MU1161":
     # the WL HMI hook (Java package wl, experimental only; see WL_JAR_PIN)
     PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (PROJ / WL_JAR_PIN[0], WL_JAR_PIN[1], WL_JAR_PIN[2],
-                                             "jars/pmcp-wl-%s.jar" % WL_JAR_PIN[1][:8])
+                                             "jars/pmcp-wl-%s.jar" % JAR_DATES["wl"])
 # Experimental AA set (AAX_FEEDER: an experimental feeder next to the stable one, pmcp.sh aa-on-exp, set id
 # gamma-<hook>-<that feeder>-<hook settings>): none since AA 1.0, whose stable set has the v13/v14 feeder. pmcp.sh keeps
 # the mechanism for the next experimental feeder: add the key here again (experimental builds only, own feeder file).
-# Earlier cards' Java packages and AA sets need no list (A188): pmcp.sh recognises an earlier version of one of this
-# card's packages by its name (java_parts) and an earlier AA set by our wrapper, the verified factory gal copy and a
-# well-formed AA_BOOT (aa_state "old"). Only renamed packages are listed, by name: history.json "java_renamed".
-JAVA_RENAMED = sorted(HIST["java_renamed"].items())
-
-# Earlier pmcp route guidance files that rg-update may replace in place (pmcp.sh RG_KNOWN): (kind, sha256, sha1, size), only their
-# hashes go to the card, so no earlier build is needed here. List and notes: history.json "rg_known".
-RG_KNOWN = [(e["kind"], e["sha256"], e["sha1"], e["size"]) for e in HIST["rg_known"]]
-# Earlier pmcp MOST supervisor / bridge files (pmcp.sh MOST_KNOWN, A247): history.json "most_known".
-MOST_KNOWN = [(e["kind"], e["sha256"], e["sha1"], e["size"]) for e in HIST.get("most_known", [])]
-# Earlier lsd.sh files of ours (factory lsd.sh + an earlier block) that java-update replaces in place (pmcp.sh LSD_KNOWN,
-# history.json "lsd_known"): (sha256, sha1, size)
-LSD_KNOWN = [(e["sha256"], e["sha1"], e["size"]) for e in HIST["lsd_known"]]
+# A251 (user 2026-11-28): no list of earlier cards' files. pmcp.sh knows the factory files (pinned above, verified copies
+# kept on the unit) and this card's files; any other file in one of our places is overwritten with this card's by the
+# button for that part (2 map, 3 Android Auto, 4 route guidance and Java).
 if PROFILE_ID not in PAYLOAD_BY_PROFILE:
     sys.exit("no PAYLOAD pins for profile %s in build_sd.py (PAYLOAD_BY_PROFILE)" % PROFILE_ID)
 PAYLOAD = {k: v for k, v in PAYLOAD_BY_PROFILE[PROFILE_ID].items()
@@ -767,18 +760,20 @@ def main():
         sys.exit("JAVA_PACKAGES and JAR_* payload entries differ")
     # java-update relies on new file names: an earlier card's JAR file is never overwritten while its set is active.
     # A188: the file name carries the content (pmcp-<package>-<sha8>.jar), so new content always gets a new name and no
-    # list of earlier names is needed. NavActiveIgnore.jar keeps its stock-mod name; its content may not change under it.
+    # A251: the file name carries the content's date (pmcp-<package>-<YYYYMMDDHHMM>.jar). NavActiveIgnore.jar keeps its
+    # stock-mod name (the file other NavActiveIgnore mods use); its content may not change under it.
     for k, (src, h, size, rel) in PAYLOAD.items():
         if not k.startswith("JAR_"):
             continue
-        want = "jars/NavActiveIgnore.jar" if k == "JAR_nai" else "jars/pmcp-%s-%s.jar" % (k[4:], h[:8])
+        d = JAR_DATES.get(k[4:], "")
+        if len(d) != 12 or not d.isdigit():
+            sys.exit("%s: no content date YYYYMMDDHHMM in JAR_DATES" % k)
+        want = "jars/NavActiveIgnore.jar" if k == "JAR_nai" else "jars/pmcp-%s-%s.jar" % (k[4:], d)
         if rel != want:
             sys.exit("%s: the unit file must be %s (got %s)" % (k, want, rel))
         if k == "JAR_nai" and h[:8] != "dbd031ec":
-            sys.exit("JAR_nai: new content needs a new file name (NavActiveIgnore.jar is dbd031ec on every earlier card)")
-    for old, new in JAVA_RENAMED:
-        if ("JAR_" + new) not in PAYLOAD or ("JAR_" + old) in PAYLOAD or not old.replace("-", "").isalnum():
-            sys.exit("java_renamed %s -> %s: the new name must be a package of this card, the old one not" % (old, new))
+            sys.exit("JAR_nai: new content needs a new file name (NavActiveIgnore.jar is dbd031ec)")
+    jar_dates = "\n".join("%s %s" % (k[4:], JAR_DATES[k[4:]]) for k in PAYLOAD if k.startswith("JAR_"))
 
     lsd_patched = patch_lsd(stock["LSD"])
     (pm / "payload/lsd/lsd.sh").parent.mkdir(parents=True, exist_ok=True)
@@ -805,23 +800,6 @@ def main():
     pairs = {sha(selftest): hashlib.sha1(selftest).hexdigest()}
     for data in stock.values():
         pairs[sha(data)] = hashlib.sha1(data).hexdigest()
-    known = []
-    for kind, h, h1, size in RG_KNOWN:
-        pairs[h] = h1
-        known.append("%s %s %d" % (kind, h, size))
-    most_known = []
-    for kind, h, h1, size in MOST_KNOWN:
-        if h == PMCP_MOST_SUP_PIN[1]:
-            sys.exit("history most_known lists this card's own supervisor %s" % h[:8])
-        pairs[h] = h1
-        most_known.append("%s %s %d" % (kind, h, size))
-    renamed = "\n".join("%s %s" % kv for kv in JAVA_RENAMED)
-    lsd_known = []
-    for h, h1, size in LSD_KNOWN:
-        if h == sha(lsd_patched):
-            sys.exit("history lsd_known lists this card's own lsd.sh %s" % h[:8])
-        pairs[h] = h1
-        lsd_known.append("%s %d" % (h, size))
     for key, h, size, rel in rows:
         data = (pm / "payload" / rel).read_bytes()
         assert sha(data) == h and len(data) == size, key
@@ -831,8 +809,7 @@ def main():
     menus = menu_entries()
     menu_text = esd_block("@@VERSION@@", *menus) + "".join(n + "\n" + menu_script(a, l) for scr in menus for n, a, l in scr)
     global PMCP_VERSION, PMCP_CONTENT_ID
-    PMCP_CONTENT_ID = sha((manifest + "\n" + "\n".join(known) + "\n" + renamed + "\n"
-                           + "\n".join(lsd_known) + "\n"
+    PMCP_CONTENT_ID = sha((manifest + "\n" + jar_dates + "\n"
                            + template_for_id((HERE / "template/pmcp.sh.in").read_text())
                            + menu_text).encode())[:8]
     # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it
@@ -848,9 +825,7 @@ def main():
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest,
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
-        "@@HASHMAP@@": hashmap, "@@RG_KNOWN@@": "\n".join(known), "@@JAVA_RENAMED@@": renamed,
-        "@@LSD_KNOWN@@": "\n".join(lsd_known),
-        "@@MOST_KNOWN@@": "\n".join(most_known),
+        "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,
         "@@STOCK_JXE_SIZE@@": str(FW["lsd_jxe"]["size"]), "@@PROFILE_ID@@": FW["id"], "@@PROFILE_CLUSTER@@": FW["cluster"],
         "@@STOCK_GAL_SHA@@": STOCK["GAL"][1], "@@STOCK_GAL_SIZE@@": str(STOCK["GAL"][2]),
         "@@STOCK_LSD_SHA@@": STOCK["LSD"][1], "@@STOCK_LSD_SIZE@@": str(STOCK["LSD"][2]),
