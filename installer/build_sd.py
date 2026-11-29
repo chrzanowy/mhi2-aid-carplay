@@ -767,8 +767,12 @@ def esd_block(version, top, feat, onoff, aa, exp):
            '# this card used to extend; none of M.I.B.\'s screens or files are on this card.',
            '#', '#' * 91, 'screen   %s main' % MIB_SCREEN, '']
     out += kv(version) + kv("Every button checks all files first and changes nothing on a mismatch. Photograph each result.")
-    out += kv("2, 3 and 4 also replace versions this card does not support. Then restart (hold the volume knob ~10 s).")
-    out += kv("Advanced: pmcp_advanced (below 10): diagnostics, saving logs, single features on/off, Android Auto details.")
+    if IS_EXP:
+        out += kv("2, 3 and 4 also replace versions this card does not support. Then restart (hold the volume knob ~10 s).")
+        out += kv("Advanced: pmcp_advanced (below 10): diagnostics, saving logs, single features on/off, Android Auto details.")
+    else:
+        out += kv("1 removes any earlier install first (factory files back), then installs everything fresh. Then restart.")
+        out += kv("Advanced: pmcp_advanced (below 6): diagnostics, saving logs, single features on/off, Android Auto details.")
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
