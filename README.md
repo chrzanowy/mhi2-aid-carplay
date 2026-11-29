@@ -83,7 +83,7 @@ Details and limits: [ui/README.md](ui/README.md).
 
 ### Map layout variants
 
-The layout buttons were removed from the GEM menu as not useful: only the default `map-square-fps40` is installed. The other variants stay in the repo (and on the card's payload) and may return later.
+The layout buttons were removed from the GEM menu as not useful: only the default `map-square-kf10` is installed. The other variants stay in the repo (and on the card's payload) and may return later.
 
 The stream is 800×480 and lies 1:1 on the AID panel. Safe area values are x / y / width / height.
 
@@ -94,7 +94,8 @@ The stream is 800×480 and lies 1:1 on the AID panel. Safe area values are x / y
 | `url-map-hybrid` | `…/map?showSpeedLimit=yes` | 200 / 108 / 400 / 296 | speed-limit parameter (no effect seen) |
 | `map-clean-l40` | `maps:/car/instrumentcluster/map` | 160 / 108 / 400 / 296 | 40 columns to the left |
 | `map-square` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | mathsls's MU1161 layout, closer to square; best after a longer drive; 30 fps |
-| `map-square-fps40` (default) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` at 40 fps (as mathsls); no more lag than 30 fps in a test drive |
+| `map-square-fps40` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` at 40 fps, an IDR every 5 frames (as mathsls; the former default) |
+| `map-square-kf10` (default) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` at 30 fps with an IDR every 10 frames, with our own MOST bridge pmcp-most; chosen in the car tests of 2026-11-29 |
 
 All variants declare a physical size of 240×144 mm. Switching a variant swaps one file (`core.so`) and needs a restart.
 
@@ -271,7 +272,7 @@ Limits:
   Google Maps shows.
 
 Install (needs the CarPlay map from "2."; for the arrows also "4. Install additional features"):
-1. GEM → `pmcp_stream_map_aid` → **"3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)"**. It also
+1. GEM → `=>M.I.B.<=` → **"3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)"**. It also
    updates Android Auto of v1.5.x and of earlier experimental cards in place, and replaces Android Auto files this card
    does not support.
 2. Restart, connect the Android phone (cable), start a route in Google Maps. This first session is a trial.

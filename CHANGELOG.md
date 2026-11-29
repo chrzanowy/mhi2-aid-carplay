@@ -3,7 +3,26 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased (experimental)
+## v2.0.0 (2026-11-29)
+
+Installer version `pmcp-2.0.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-11-28/29 (visit 5) with
+experimental cards of this tree (cable, Wi-Fi and Android Auto). Highlights:
+
+- **Our own MOST bridge pmcp-most is the default** (mathsls stays as the fallback button in `diagnostics`).
+- **The map runs at 30 fps with an IDR every 10 frames:** "2. Install CarPlay" installs `map-square-kf10`;
+  `map-square-fps40` (the earlier default) stays on the card.
+- **Slim installer:** the card carries no M.I.B. files; GEM's `=>M.I.B.<=` screen shows our main buttons directly.
+- **The installer knows only factory files and its own,** overwrites anything else in its places, and a layout switch
+  or "Remove everything" no longer restarts CarPlay.
+- **Logs on the eMMC:** CarPlay and Android Auto logs in `/mnt/ota/pmcp/logs` (bounded, nothing written below 1 MB
+  free), none in `/ramdisk`; versions and JARs are named by date.
+
+The wireless CarPlay HMI hook `wl` is not part of this release (experimental cards only).
+
+Credits: the `core.so` base and the fallback bridge come from mathsls's fork of omonob's carplay_maps_vc; the bridge's
+thread priority follows tomasz-twardzicki's MU1367 v1.5.3; route guidance keeps Tomasz's port (see earlier releases).
+
+### Details (experimental cards before this release)
 
 - **CarPlay logs survive a restart and never fill a disk:** the bridge (`bridge.log`, `events.log`), the MOST
   supervisor (`sup.log`) and the pmcp-most dio_manager wrapper (`launcher.log`) write to one directory,
@@ -23,7 +42,7 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   earlier card gets this card's set from 4 (one trial start, then 5. Confirm).
 - **30 fps on experimental cards:** main menu 2 installs `map-square` (at most 30 fps, an IDR every 5 frames); the A/B
   buttons offer 30 fps with an IDR every 10 or 30 frames (new `map-square-kf30`, about one per second at full motion).
-  Release cards stay at `map-square-fps40` until the car confirms 30 fps (A251).
+  Since v2.0.0 release cards install `map-square-kf10` (30 fps, an IDR every 10 frames) (A251).
 - **Versions are dates:** a build is named after its local build time, `pmcp-<x.y.z>-…-YYYYMMDDHHMM` (e.g.
   `202611282146`), and GEM shows that date instead of a hash (A251).
 - **Main menu 2 no longer removes everything:** a CarPlay map file that is neither this card's nor factory (an earlier
@@ -94,7 +113,7 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   does not starve the bridge (after tomasz-twardzicki MU1367 v1.5.3). `events.log` is now rotated like the bridge's
   log (`events.log.1`, both together at most 64 KB) instead of stopping at 64 KB; "CP save log" includes both files.
 
-## Unreleased (release-candidate)
+### Details (release-candidate before this release)
 
 - **Own MOST bridge pmcp-most is the default (v2.0 candidate, A227):** every MU1161 card carries pmcp-most, our MOST
   supervisor and the pmcp-most dio_manager wrapper (prebuilt and pinned in `bridge/prebuilt/`, so `install.sh` needs no

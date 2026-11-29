@@ -1,6 +1,6 @@
 # Tutorial w aucie: instalacja krok po kroku (Passat B8, MHI2 MU1161, AID 791)
 
-Wersja instalatora: **`pmcp-0.9.0-mu1161-791-…`** (końcówka to identyfikator buildu; jest w pierwszej linii
+Wersja instalatora: **`pmcp-2.0.0-mu1161-791-…`** (końcówka to czas buildu, RRRRMMDDGGMM, np. `pmcp-2.0.0-mu1161-791-202611291244`; jest w pierwszej linii
 `BUILD-MANIFEST.txt`, w `PMCP_INSTRUKCJA.txt` na karcie 1 i na górze ekranu zielonego menu).
 Wszystkie napisy zielonego menu są po angielsku (od v1.4); niżej cytowane dokładnie tak, jak na ekranie.
 
@@ -30,8 +30,8 @@ zawsze slot **SD1**.
   nic więcej nie naciskaj, zrób zdjęcie ekranu.
 - Karta SD w zielonym menu jest tylko do odczytu, więc instalator zapisuje wynik każdego przycisku w radiu
   (`/mnt/persist/pmcp/gem.log`, ok. 64 KB; kopiuje go karta logów; przyciski tylko do odczytu jedynie dopisują tam wynik). **Fotografuj wynik każdej akcji.**
-- Wejście do zielonego menu: przytrzymaj **MENU ~10 s** → `=>M.I.B.<=` → **`pmcp_stream_map_aid`**. Nagłówek musi pokazać
-  wersję twojego buildu (`pmcp-0.9.0-mu1161-791-…`); inna wersja = stop.
+- Wejście do zielonego menu: przytrzymaj **MENU ~10 s** → `=>M.I.B.<=` (od razu nasze główne przyciski, bez dodatkowych kliknięć). Nagłówek musi pokazać
+  wersję twojego buildu (`pmcp-2.0.0-mu1161-791-…`); inna wersja = stop.
 - „Restart” = **przytrzymaj pokrętło głośności ~10 s** (radio się wyłącza i startuje). Wyłączenie i włączenie auta od razu
   to nie restart (radio jeszcze nie zasnęło).
 
@@ -39,7 +39,7 @@ zawsze slot **SD1**.
 
 ## Krok 1. Sprawdzenie karty i radia (tylko odczyt)
 
-1. Włóż **kartę 1**. Zielone menu → `=>M.I.B.<=` → `pmcp_stream_map_aid`.
+1. Włóż **kartę 1**. Zielone menu → `=>M.I.B.<=` (od razu nasze główne przyciski).
 2. **„1. Check card and unit (read-only)”**. Trwa kilka sekund (hashe liczy fabryczny `sha1sum` radia).
 3. Oczekiwany wynik: **`PMCP_VERIFY_OK state=STOCK`**. W radiu nic się nie zmienia. Przy innym firmware zatrzyma się tutaj.
 
@@ -51,11 +51,11 @@ albo na rondzie).
 ## Krok 2. Instalacja mapy (etap A)
 
 1. **„2. Install CarPlay: the map on the AID (also repairs or updates it)”** → oczekiwane
-   `PMCP_INSTALL_OK stage=A variant=map-square-fps40 ...`.
-   (`map-square-fps40` to układ domyślny: układ forka mathsls, sama mapa, bliżej kwadratu, najlepszy z pięciu po dłuższej
-   jeździe; 40 klatek na sekundę jak u mathsls, w jeździe testowej bez większego opóźnienia niż 30. `map-square` to to samo
-   przy 30. Po kroku 3 manewr, ETA i dystans pokazuje natywnie VW.) Gdy mapa jest już zainstalowana, ten sam przycisk
-   przełącza z powrotem na `map-square-fps40` (`PMCP_SWITCH_OK`) albo pokazuje `PMCP_MAP_INSTALL_OK (already installed ...)`.
+   `PMCP_INSTALL_OK stage=A variant=map-square-kf10 ...`.
+   (`map-square-kf10` to układ domyślny: układ forka mathsls, sama mapa, bliżej kwadratu, najlepszy z pięciu po dłuższej
+   jeździe; 30 klatek na sekundę z IDR (klatką kluczową) co 10 klatek, z własnym mostem MOST pmcp-most, tak jak wybrano w
+   testach w aucie 2026-11-29. `map-square-fps40` (40 kl./s, IDR co 5 klatek) to dawny układ domyślny. Po kroku 3 manewr, ETA i dystans pokazuje natywnie VW.) Gdy mapa jest już zainstalowana, ten sam przycisk
+   przełącza z powrotem na `map-square-kf10` (`PMCP_SWITCH_OK`) albo pokazuje `PMCP_MAP_INSTALL_OK (already installed ...)`.
    Gdy pliki mapy są pomieszane, usuwa wszystko (zweryfikowane pliki fabryczne) i instaluje mapę od nowa; potem naciśnij
    ponownie 3 i/lub 4. Pliki innego moda: nic nie jest zmieniane.
 2. Restart (pokrętło ~10 s).
@@ -69,7 +69,7 @@ albo na rondzie).
 **Jeśli na AID nie ma obrazu:**
 1. W iPhonie: Ustawienia → Ogólne → CarPlay → to auto → **„Zapomnij to auto”**, podłącz ponownie.
 2. Dalej nic: przyciski układu mapy usunięto z menu jako niepotrzebne (instaluje się tylko domyślny
-   `map-square-fps40`). Zgłoś problem z „Diagnostics” i logami (układy: [mapa ramki AID](../aid-frame-map.pl.html)).
+   `map-square-kf10`). Zgłoś problem z „Diagnostics” i logami (układy: [mapa ramki AID](../aid-frame-map.pl.html)).
 
 Bez mapy na AID nie przechodź do kroku 3. Etap A nie zmienia startu ekranu radia: najgorszy skutek to brak obrazu CarPlay,
 a zielone menu z „8. Remove everything (back to factory files)” działa zawsze.

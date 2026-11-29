@@ -2,8 +2,8 @@
 
 Status: **tested in the car (October 2026; v1.4 route guidance November 2026).** Code: [`installer/`](../../installer/).
 The SD build is made by `installer/build_sd.py` (the output directory holds `BUILD-MANIFEST.txt` with the hash of every file;
-the version shown in GEM is `pmcp-0.9.0-mu1161-791-<build id>`, where the id is the first 8 hex digits of the SHA-256 of the
-manifest and the `pmcp.sh` template). The install card is assembled by `installer/build_card_install.py`, the rescue card by
+the version shown in GEM is `pmcp-2.0.0-mu1161-791-<build time YYYYMMDDHHMM>`, e.g. `pmcp-2.0.0-mu1161-791-202611291244`; the suffix is the
+local build time, not a hash). The install card is assembled by `installer/build_card_install.py`, the rescue card by
 `installer/build_rescue.py`.
 
 **Firmware profiles (since v1.7.1).** Everything the installer knows about the unit firmware is data in
@@ -75,7 +75,8 @@ Safe area = x / y / width / height on the 800×480 stream:
 | `url-map-hybrid` | `…/map?showSpeedLimit=yes` | 200 / 108 / 400 / 296 | speed-limit parameter (no visible effect) |
 | `map-clean-l40` | `maps:/car/instrumentcluster/map` | 160 / 108 / 400 / 296 | shifted 40 columns to the left |
 | `map-square` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | mathsls's MU1161 layout, closer to square, 30 fps (default until v1.2.0) |
-| **`map-square-fps40`** | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | **default (main button) since v1.3.0**: `map-square` at 40 fps (the base core's value, as mathsls), no more lag than 30 fps in a test drive; an IDR every 10 frames gave artefacts |
+| `map-square-fps40` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` at 40 fps, an IDR every 5 frames (the base core's value, as mathsls); default from v1.3.0 until 2.0.0 |
+| **`map-square-kf10`** | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | **default (main button) since 2.0.0**: `map-square` at 30 fps with an IDR every 10 frames, with our own MOST bridge pmcp-most. The car tests of 2026-11-29 (visit 5) chose it over the cable; the artefacts seen at an IDR every 30 frames came from a wireless dongle |
 
 ## Fail-closed gates (what must match before anything is written)
 
@@ -153,17 +154,18 @@ refuses an armed autorun or rescue-card files). Hashes of all files: `PMCP_CARD_
 M.I.B. card by hand.
 
 How it works: in GEM the unit has a symlink `engdefs/z_Launcher-sda0.esd` → **the menu file on the card**
-(`/net/mmx/fs/sda0/esd/Launcher-sda0.esd`, created by M.I.B. at install time). The `pmcp_stream_map_aid` screen is appended to that
-file on the card. Nothing changes on the unit. The base file is exactly `esd/Launcher-sda0.esd` from `MIB_V3.6.0.zip`
-(`22739f72…9121`); a test checks that the original content is untouched (only the end is appended).
+(`/net/mmx/fs/sda0/esd/Launcher-sda0.esd`, created once by M.I.B. when it was installed). Since v2.0.0 that file on our
+card is our own menu only: its `=>M.I.B.<=` screen (same name and place, so the unit's link still finds it) holds our
+main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the card. Nothing changes on the unit.
 
 1. On the computer: copy the whole content of the install card directory to an empty card (card root).
    Check the version in the header of the pmcp screen in GEM: it must match the first line of `BUILD-MANIFEST.txt`.
-2. In the car: GEM → `=>M.I.B.<=` → **`pmcp_stream_map_aid`**. Main screen (English; stable versions only, and 2, 3 and 4
+2. In the car: GEM → `=>M.I.B.<=` (the menu is slim: the card has no M.I.B. files, and this screen shows our main buttons
+   directly, with no extra clicks). Main screen (English; stable versions only, and 2, 3 and 4
    each repair or update their own part and replace versions this card does not support):
    - "1. Check card and unit (read-only)" → `verify`;
-   - "2. Install CarPlay: the map on the AID (also repairs or updates it)" → `map-install map-square-fps40`: on a stock
-     unit `install` (stage A, `PMCP_INSTALL_OK`); on a pmcp install `switch map-square-fps40` if another layout is active
+   - "2. Install CarPlay: the map on the AID (also repairs or updates it)" → `map-install map-square-kf10`: on a stock
+     unit `install` (stage A, `PMCP_INSTALL_OK`); on a pmcp install `switch map-square-kf10` if another layout is active
      (`PMCP_SWITCH_OK`), otherwise `PMCP_MAP_INSTALL_OK (already installed ...)`; with mixed map files `restore`
      (verified factory files) and then `install` (Android Auto and the features are gone with it: press 3 and/or 4 again);
      another mod's files: nothing is changed;
@@ -206,7 +208,7 @@ file on the card. Nothing changes on the unit. The base file is exactly `esd/Lau
      (nai, np, rg, zoom, dn, and the optional `sl`, which only this screen installs). The `rg-update` and `java-update`
      actions have no button: main "4. Install additional features" updates an earlier card's driver, reader and Java
      packages in place, and "10. Reinstall" redoes everything; both actions still exist on the command line. There are
-     no map layout buttons either (only the default `map-square-fps40` is offered by "2. Install CarPlay"; `pmcp.sh
+     no map layout buttons either (only the default `map-square-kf10` is offered by "2. Install CarPlay"; `pmcp.sh
      switch <variant>` and `install <variant>` remain on the command line);
      `aa_advanced`: "AA Confirm: AA works (only in the start of the AA trial; 5 does the same)", "AA Try again: the next
      AA connection is a new trial", "AA status and stream analysis (read-only)", "AA save log: …", "AA remove (factory Android Auto back)". Experimental cards (not releases) add their experimental
@@ -225,7 +227,7 @@ Order (one visit to the car):
 1. "1. Check card and unit" (`verify`): read-only. Expected `PMCP_VERIFY_OK state=STOCK`.
 2. "2. Install CarPlay: the map on the AID" (stage A), then a full restart. If the AID shows no CarPlay picture: on the iPhone,
    Settings → General → CarPlay → the car → "Forget This Car", and reconnect (the iPhone remembers the car's old displays).
-   The map layout buttons were removed from the menu (only the default `map-square-fps40` is installed).
+   The map layout buttons were removed from the menu (only the default `map-square-kf10` is installed).
 3. Only if the map works: "4. Install additional features" (and, optionally, "3. Install Android Auto") → restart (trial
    boot) → check the HMI and the features → **in the same boot** "5. Confirm" → restart. Without confirmation the next
    boot is stock.
@@ -273,9 +275,9 @@ unplug test without the WL receiver.
   The encoder path through our link (`dm-path`) stays on experimental cards only (A226).
 - Experimental cards also have "MOST supervisor: pmcp|mathsls" on its own (`pmcp.sh most-sup`, kept in
   `/mnt/persist/pmcp/most-sup`); a Bridge button sets the matching supervisor again.
-- "CP save log" adds `/ramdisk/pmcp-most/events.log.1`, `events.log`, `bridge.log.1`, `bridge.log`, `sup.log.1`,
-  `sup.log` and `most-src/owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`. These files are in
-  `/ramdisk` and rotated by the bridge and the supervisor, so "9. Delete saved logs" has nothing new to delete.
+- CarPlay logs live in `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), at most
+  512 KB, and nothing is written below 1 MB free; there are no logs in `/ramdisk`. "CP save log" copies them (and
+  `most-src/owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); "9. Delete saved logs" empties them.
 - Android Auto's output "CarPlay bridge" (ring) starts whichever bridge is at `carplaymaps/altscreen-most-bridge`;
   pmcp-most accepts AA's guardian as its parent (the ring mode) and backs off from a live AA holder of the channel.
 - "8. Remove everything" removes it all (carplaymaps, the markers); the tree is the factory one again.
@@ -303,7 +305,7 @@ QNX) and `ksh` (ksh93). The exit status is the number of failed checks. They cov
 - rescue card: a healthy unit is unchanged; a `JAVA` unit → stock `lsd.sh`, JARs removed, `DISABLED`; a unit with the route
   guidance system → stock driver and `iap2.cfg`, `SYSTEM_ON` and `last-boot` removed; no backup copy or no `lsd.sh` → an honest
   `RESULT=UNSURE`;
-- GEM menu: number of scripts = number of menu entries, syntax, allowed actions, main button = `map-square-fps40`, the version with build
+- GEM menu: number of scripts = number of menu entries, syntax, allowed actions, main button = `map-square-kf10`, the version with build
   id identical in `pmcp.sh`, the menu and `BUILD-MANIFEST`.
 
 `installer/test/fault_inject.sh SD_BUILD mksh`: the power-loss test (above).

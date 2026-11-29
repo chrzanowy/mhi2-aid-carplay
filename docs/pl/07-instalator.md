@@ -2,7 +2,8 @@
 
 Stan: **przetestowany w aucie (październik 2026; prowadzenie v1.4 listopad 2026).** Kod: [`installer/`](../../installer/).
 Build SD tworzy `installer/build_sd.py` (w katalogu wyjściowym `BUILD-MANIFEST.txt` z hashami wszystkich plików, wersja
-w GEM `pmcp-0.9.0-mu1161-791-<id buildu>`, gdzie ID to pierwsze 8 znaków SHA-256 manifestu i szablonu `pmcp.sh`).
+w GEM `pmcp-2.0.0-mu1161-791-<czas buildu RRRRMMDDGGMM>`, np. `pmcp-2.0.0-mu1161-791-202611291244`; końcówka to lokalny czas
+buildu, nie hash).
 Kartę instalacyjną składa `installer/build_card_install.py`, kartę ratunkową `installer/build_rescue.py`.
 
 **Profile firmware (od v1.7.1).** Wszystko, co instalator wie o firmware radia, to dane w `profiles/<ID>/`:
@@ -74,7 +75,8 @@ Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „5. Co
 | `url-map-hybrid` | `…/map?showSpeedLimit=yes` | 200 / 108 / 400 / 296 | parametr ograniczenia prędkości (bez widocznego efektu) |
 | `map-clean-l40` | `maps:/car/instrumentcluster/map` | 160 / 108 / 400 / 296 | przesunięty o 40 kolumn w lewo |
 | `map-square` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | układ mathsls dla MU1161, bliżej kwadratu, 30 kl./s (domyślny do v1.2.0) |
-| **`map-square-fps40`** | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | **domyślny (główny przycisk) od v1.3.0**: `map-square` przy 40 kl./s (wartość bazowego core, jak u mathsls), w jeździe testowej bez większego opóźnienia niż 30 kl./s; IDR co 10 klatek dawało artefakty |
+| `map-square-fps40` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` przy 40 kl./s, IDR co 5 klatek (wartość bazowego core, jak u mathsls); domyślny od v1.3.0 do 2.0.0 |
+| **`map-square-kf10`** | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | **domyślny (główny przycisk) od 2.0.0**: `map-square` przy 30 kl./s z IDR co 10 klatek, z własnym mostem MOST pmcp-most. Wybrany w testach w aucie 2026-11-29 (wizyta 5) przy kablu; artefakty przy IDR co 30 klatek pochodziły z bezprzewodowego dongla |
 
 ## Bramki fail-closed (co musi się zgadzać, zanim cokolwiek zostanie zapisane)
 
@@ -150,17 +152,18 @@ uzbrojonym autorunie albo plikach karty ratunkowej). Hashe wszystkich plików: `
 `PMCP_INSTRUKCJA.txt`. Kopiujesz **całą zawartość** katalogu na pustą kartę (FAT32), zamiast dogrywać `pmcp/` na kartę M.I.B. ręcznie.
 
 Jak to działa: jednostka ma w GEM symlink `engdefs/z_Launcher-sda0.esd` → **plik menu na karcie**
-(`/net/mmx/fs/sda0/esd/Launcher-sda0.esd`, zakłada go M.I.B. przy instalacji). Do tego pliku na karcie dopisujemy
-ekran `pmcp_stream_map_aid`. W jednostce nic się nie zmienia. Plik bazowy to dokładnie `esd/Launcher-sda0.esd`
-z `MIB_V3.6.0.zip` (`22739f72…9121`); test sprawdza, że oryginalna treść jest nietknięta (dopisany tylko koniec).
+(`/net/mmx/fs/sda0/esd/Launcher-sda0.esd`, założony raz przez M.I.B. przy jego instalacji). Od v2.0.0 ten plik na
+naszej karcie to tylko nasze menu: ekran `=>M.I.B.<=` (ta sama nazwa i miejsce, więc dowiązanie w jednostce go znajduje)
+z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plików M.I.B. W jednostce nic się nie zmienia.
 
 1. Na komputerze: skopiuj całą zawartość katalogu karty instalacyjnej na pustą kartę (katalog główny karty).
    Sprawdź w GEM w nagłówku ekranu pmcp wersję: musi być ta z pierwszej linii `BUILD-MANIFEST.txt`.
-2. W aucie: GEM → `=>M.I.B.<=` → **`pmcp_stream_map_aid`**. Ekran główny (po angielsku; tylko wersje stabilne, a 2, 3
+2. W aucie: GEM → `=>M.I.B.<=` (menu jest odchudzone: na karcie nie ma plików M.I.B., a ten ekran pokazuje od razu nasze
+   główne przyciski, bez dodatkowych kliknięć). Ekran główny (po angielsku; tylko wersje stabilne, a 2, 3
    i 4 naprawiają albo aktualizują każdy swoją część i zastępują wersje, których ta karta nie obsługuje):
    - „1. Check card and unit (read-only)” → `verify`;
-   - „2. Install CarPlay: the map on the AID (also repairs or updates it)” → `map-install map-square-fps40`: na radiu
-     fabrycznym `install` (etap A, `PMCP_INSTALL_OK`); na instalacji pmcp `switch map-square-fps40`, gdy aktywny jest inny
+   - „2. Install CarPlay: the map on the AID (also repairs or updates it)” → `map-install map-square-kf10`: na radiu
+     fabrycznym `install` (etap A, `PMCP_INSTALL_OK`); na instalacji pmcp `switch map-square-kf10`, gdy aktywny jest inny
      układ (`PMCP_SWITCH_OK`), inaczej `PMCP_MAP_INSTALL_OK (already installed ...)`; przy pomieszanych plikach mapy
      `restore` (zweryfikowane pliki fabryczne), potem `install` (Android Auto i funkcje znikają razem z nim: ponownie 3
      i/lub 4); pliki innego moda: nic nie jest zmieniane;
@@ -204,7 +207,7 @@ z `MIB_V3.6.0.zip` (`22739f72…9121`); test sprawdza, że oryginalna treść je
      rg, zoom, dn i opcjonalnej `sl`, którą instaluje tylko ten ekran). Akcje `rg-update` i `java-update` nie mają
      przycisku: główne „4. Install additional features” aktualizuje w miejscu sterownik, reader i paczki Javy z
      wcześniejszej karty, a „10. Reinstall” robi wszystko od nowa; obie akcje nadal istnieją w wierszu poleceń. Nie ma
-     też przycisków układu mapy (tylko domyślny `map-square-fps40` daje „2. Install CarPlay”; `pmcp.sh switch <wariant>`
+     też przycisków układu mapy (tylko domyślny `map-square-kf10` daje „2. Install CarPlay”; `pmcp.sh switch <wariant>`
      i `install <wariant>` zostają w wierszu poleceń);
      `aa_advanced`: „AA Confirm: AA works (only in the start of the AA trial; 5 does the same)”, „AA Try again: the next
      AA connection is a new trial”, „AA status and stream analysis (read-only)”, „AA save log: …”, „AA remove (factory Android Auto back)”. Karty eksperymentalne (nie wydania) dodają swoje
@@ -222,7 +225,7 @@ Kolejność (jedna wizyta w aucie):
 1. „1. Check card and unit” (`verify`): tylko odczyt. Oczekiwane `PMCP_VERIFY_OK state=STOCK`.
 2. „2. Install CarPlay: the map on the AID” (etap A), potem pełny restart. Jeśli na AID nie ma obrazu CarPlay: w iPhonie
    Ustawienia → Ogólne → CarPlay → auto → „Zapomnij to auto” i podłączyć ponownie (iPhone pamięta stare wyświetlacze auta).
-   Przyciski układu mapy usunięto z menu (instaluje się tylko domyślny `map-square-fps40`).
+   Przyciski układu mapy usunięto z menu (instaluje się tylko domyślny `map-square-kf10`).
 3. Tylko gdy mapa działa: „4. Install additional features” (i opcjonalnie „3. Install Android Auto”) → restart (start
    próbny) → sprawdzić HMI i funkcje → **w tym samym starcie** „5. Confirm” → restart. Bez potwierdzenia następny start
    jest fabryczny.
@@ -264,8 +267,9 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   przez nasze dowiązanie (`dm-path`) zostaje tylko na kartach eksperymentalnych (A226).
 - Karty eksperymentalne mają też osobno „MOST supervisor: pmcp|mathsls” (`pmcp.sh most-sup`, zapis w
   `/mnt/persist/pmcp/most-sup`); przycisk Bridge znów ustawia pasującego nadzorcę.
-- „CP save log” dokłada logi `/ramdisk/pmcp-most/` (events, bridge, sup, każdy z `.1`) i pliki `most-src/`. Leżą w
-  `/ramdisk` i są rotowane przez most i nadzorcę, więc „9. Delete saved logs” nie ma nic nowego do kasowania.
+- Logi CarPlay leżą w `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), najwyżej
+  512 KB, a przy wolnym miejscu poniżej 1 MB nic się nie zapisuje; w `/ramdisk` nie ma logów. „CP save log” je kopiuje
+  (razem z plikami `most-src/`: `owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); „9. Delete saved logs” je czyści.
 - Wyjście Android Auto „CarPlay bridge” (ring) uruchamia most, który leży pod `carplaymaps/altscreen-most-bridge`;
   pmcp-most przyjmuje strażnika AA jako rodzica (tryb ring) i ustępuje żywemu właścicielowi kanału AA.
 - „8. Remove everything” usuwa wszystko (carplaymaps, znaczniki); drzewo jest znowu fabryczne.
@@ -293,7 +297,7 @@ shelle `mksh` (rodzina pdksh, jak QNX) i `ksh` (ksh93). Kod wyjścia = liczba ni
 - karta ratunkowa: zdrowe radio bez zmian; radio `JAVA` → fabryczny `lsd.sh`, JAR-y usunięte, `DISABLED`; radio z systemem
   prowadzenia → fabryczny sterownik i `iap2.cfg`, `SYSTEM_ON` i `last-boot` usunięte; brak kopii albo brak `lsd.sh` → uczciwe
   `RESULT=UNSURE` (wynik niepewny);
-- menu GEM: liczba skryptów = liczba wpisów menu, składnia, dozwolone akcje, główny przycisk = `map-square-fps40`,
+- menu GEM: liczba skryptów = liczba wpisów menu, składnia, dozwolone akcje, główny przycisk = `map-square-kf10`,
   wersja z ID buildu ta sama w `pmcp.sh`, menu i `BUILD-MANIFEST`.
 
 `installer/test/fault_inject.sh SD_BUILD mksh`: test zaników zasilania (wyżej).

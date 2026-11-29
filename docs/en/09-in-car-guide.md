@@ -1,6 +1,6 @@
 # In-car guide: step-by-step installation (Passat B8, MHI2 MU1161, AID 791)
 
-Installer version: **`pmcp-0.9.0-mu1161-791-…`** (the suffix identifies the build; it is the first line of
+Installer version: **`pmcp-2.0.0-mu1161-791-…`** (the suffix is the build time, YYYYMMDDHHMM, e.g. `pmcp-2.0.0-mu1161-791-202611291244`; it is the first line of
 `BUILD-MANIFEST.txt` and is shown in `PMCP_INSTRUKCJA.txt` on card 1 and at the top of the green menu screen).
 All green menu labels are in English (since v1.4), quoted below exactly as on the screen.
 
@@ -30,8 +30,8 @@ always slot **SD1**.
   do not press anything else; take a photo of the screen.
 - The SD card is read-only in the green menu, so the installer keeps each button's result on the unit
   (`/mnt/persist/pmcp/gem.log`, about 64 KB; the log card copies it; read-only buttons only add their output to it). **Photograph the result of every action.**
-- Entering the green menu: hold **MENU for ~10 s** → `=>M.I.B.<=` → **`pmcp_stream_map_aid`**. The header must show the version
-  of your build (`pmcp-0.9.0-mu1161-791-…`); a different version = stop.
+- Entering the green menu: hold **MENU for ~10 s** → `=>M.I.B.<=` (our main buttons are shown directly, no extra clicks). The header must show the version
+  of your build (`pmcp-2.0.0-mu1161-791-…`); a different version = stop.
 - "Restart" = **hold the volume knob for ~10 s** (the unit switches off and boots again). Switching the car off and on
   again right away is not a restart (the unit has not gone to sleep yet).
 
@@ -39,7 +39,7 @@ always slot **SD1**.
 
 ## Step 1. Check the card and the unit (read-only)
 
-1. Insert **card 1**. Green menu → `=>M.I.B.<=` → `pmcp_stream_map_aid`.
+1. Insert **card 1**. Green menu → `=>M.I.B.<=` (our main buttons are shown directly).
 2. **"1. Check card and unit (read-only)"**. Takes a few seconds (hashes are computed by the unit's factory `sha1sum`).
 3. Expected result: **`PMCP_VERIFY_OK state=STOCK`**. Nothing on the unit changes. On any other firmware the check stops here.
 
@@ -54,11 +54,12 @@ If anything is unclear, **"Diagnostics (read-only, photograph the screen)"** (su
 ## Step 2. Install the map (stage A)
 
 1. **"2. Install CarPlay: the map on the AID (also repairs or updates it)"** → expect
-   `PMCP_INSTALL_OK stage=A variant=map-square-fps40 ...`.
-   (`map-square-fps40` is the default layout: the mathsls fork's layout, map only, closer to square, best of five after a
-   longer drive; 40 frames per second like mathsls, no more lag than 30 in a test drive. `map-square` is the same at 30.
+   `PMCP_INSTALL_OK stage=A variant=map-square-kf10 ...`.
+   (`map-square-kf10` is the default layout: the mathsls fork's layout, map only, closer to square, best of five after a
+   longer drive; 30 frames per second with an IDR (keyframe) every 10 frames, with our own MOST bridge pmcp-most, as chosen
+   in the car tests of 2026-11-29. `map-square-fps40` (40 fps, an IDR every 5 frames) is the former default.
    After step 3 VW shows the manoeuvre, ETA and distance natively.) On a unit where the map is already installed the same
-   button switches back to `map-square-fps40` (`PMCP_SWITCH_OK`) or says `PMCP_MAP_INSTALL_OK (already installed ...)`.
+   button switches back to `map-square-kf10` (`PMCP_SWITCH_OK`) or says `PMCP_MAP_INSTALL_OK (already installed ...)`.
    If the map files are mixed, it removes everything (verified factory files) and installs the map again; then press 3
    and/or 4 again. Files of another mod: nothing is changed.
 2. Restart (knob ~10 s).
@@ -72,7 +73,7 @@ If anything is unclear, **"Diagnostics (read-only, photograph the screen)"** (su
 **If the AID shows no picture:**
 1. On the iPhone: Settings → General → CarPlay → this car → **"Forget This Car"**, reconnect.
 2. Still nothing: the map layout buttons were removed from the menu as not useful (only the default
-   `map-square-fps40` is installed). Report the problem with "Diagnostics" and the logs (layouts:
+   `map-square-kf10` is installed). Report the problem with "Diagnostics" and the logs (layouts:
    [AID frame map](../aid-frame-map.html)).
 
 Do not go on to step 3 without a map on the AID. Stage A does not touch how the head unit screen starts: the worst

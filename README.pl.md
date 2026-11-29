@@ -82,7 +82,7 @@ Szczegóły i ograniczenia: [ui/README.md](ui/README.md).
 
 ### Warianty układu mapy
 
-Przyciski układu mapy usunięto z menu GEM jako niepotrzebne: instaluje się tylko domyślny `map-square-fps40`. Pozostałe warianty zostają w repo (i na karcie) i mogą wrócić później.
+Przyciski układu mapy usunięto z menu GEM jako niepotrzebne: instaluje się tylko domyślny `map-square-kf10`. Pozostałe warianty zostają w repo (i na karcie) i mogą wrócić później.
 
 Strumień ma 800×480 i leży 1:1 na panelu AID. Safe area: x / y / szerokość / wysokość.
 
@@ -93,7 +93,8 @@ Strumień ma 800×480 i leży 1:1 na panelu AID. Safe area: x / y / szerokość 
 | `url-map-hybrid` | `…/map?showSpeedLimit=yes` | 200 / 108 / 400 / 296 | parametr ograniczenia prędkości (bez efektu) |
 | `map-clean-l40` | `maps:/car/instrumentcluster/map` | 160 / 108 / 400 / 296 | 40 kolumn w lewo |
 | `map-square` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | układ mathsls dla MU1161, bliżej kwadratu; najlepszy po dłuższej jeździe; 30 kl./s |
-| `map-square-fps40` (domyślny) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` przy 40 kl./s (jak u mathsls); w jeździe testowej bez większego opóźnienia niż 30 kl./s |
+| `map-square-fps40` | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` przy 40 kl./s, IDR co 5 klatek (jak u mathsls; dawny domyślny) |
+| `map-square-kf10` (domyślny) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` przy 30 kl./s z IDR co 10 klatek, z własnym mostem MOST pmcp-most; wybrany w testach w aucie 2026-11-29 |
 
 Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podmienia jeden plik (`core.so`) i wymaga restartu.
 
@@ -251,7 +252,7 @@ Ograniczenia:
 - czas do celu jest zaokrąglany w górę do pełnej minuty (jak przy CarPlay), więc bywa o minutę dłuższy niż w Google Maps.
 
 Instalacja (potrzebna mapa CarPlay z „2.”; dla strzałek także „4. Install additional features”):
-1. GEM → `pmcp_stream_map_aid` → **„3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)”**. Aktualizuje
+1. GEM → `=>M.I.B.<=` → **„3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)”**. Aktualizuje
    na miejscu Android Auto z v1.5.x i z wcześniejszych kart eksperymentalnych i zastępuje pliki Android Auto, których ta
    karta nie obsługuje.
 2. Restart, telefon z Androidem na kablu, trasa w Google Maps. Ta pierwsza sesja to próba.
