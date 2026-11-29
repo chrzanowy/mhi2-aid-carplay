@@ -502,6 +502,13 @@ PY
                 && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" && ok "button 10: plan (read-only), restore, then the plan" || bad "reinstall button"
             continue
         fi
+        if [ "$(basename "$m")" = install-all.sh ]; then
+            steps=$(sed -n '/^done <<EOF$/,/^EOF$/p' "$m" | sed '1d;$d' | tr '\n' '|')
+            [ "$steps" = "map-install $MAINV|rg-system-on|java-on nai|java-on np|java-on rg|java-on zoom|java-on dn|java-on ui|aa-install|" ] \
+                && grep -q '^OUT=`/bin/ksh $PMCP restore 2>&1 </dev/null`$' "$m" && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" \
+                && ok "button 1 Install all: restore, then map $MAINV, RG system, nai np rg zoom dn ui, Android Auto (sl optional)" || bad "install-all steps: $steps"
+            continue
+        fi
         if [ "$(basename "$m")" = features-on.sh ]; then
             acts=$(sed -n 's/^for A in \(.*\); do$/\1/p' "$m")
             [ "$acts" = "features-reset_ rg-update_ java-update_ rg-system-on_ java-on_nai java-on_np java-on_rg java-on_zoom java-on_dn java-on_ui" ] && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" \
@@ -541,14 +548,26 @@ PY
     nmenu=$(ls "$SDB"/pmcp/menu/*.sh | wc -l | tr -d ' ')
     nref=$(grep -c '/net/mmx/fs/sda0/pmcp/menu/' "$SDB/esd/Launcher-sda0.esd")
     [ "$nmenu" -gt 20 ] && [ "$nmenu" = "$nref" ] && ok "menu scripts: $nmenu, menu entries: $nref" || bad "menu scripts $nmenu vs entries $nref"
+    main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
+    labels=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | awk '/^script/{s=1;next} s&&/^    label/{print substr($0,14,1);s=0}' | tr -d '\n')
+    case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in
+    *-exp-*)
     grep -q "map-install $MAINV$" "$SDB/pmcp/menu/map-install.sh" && grep -q '"2. Install CarPlay: the map on the AID (also repairs or updates it)"' "$SDB/esd/Launcher-sda0.esd" \
         && ok "main install button 2 is $MAINV" || bad "main install button"
     [ ! -e "$SDB/pmcp/menu/install-$MAINV.sh" ] && ok "no second install button for the main layout" || bad "install-$MAINV button left"
-    main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     [ "$main" = "menu/verify.sh menu/map-install.sh menu/aa-install.sh menu/features-on.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh menu/reinstall.sh " ] \
         && ok "main screen: 1 check, 2 CarPlay, 3 Android Auto, 4 features, 5 confirm, 6 try again, 7 status, 8 remove, 9 delete saved logs, 10 reinstall" || bad "main screen: $main"
-    labels=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | awk '/^script/{s=1;next} s&&/^    label/{print substr($0,14,1);s=0}' | tr -d '\n')
-    [ "$labels" = 1234567891 ] && ok "main screen buttons numbered 1-10" || bad "main numbering: $labels"
+    [ "$labels" = 1234567891 ] && ok "main screen buttons numbered 1-10" || bad "main numbering: $labels" ;;
+    *)
+    # v2.0.0 release card (user 2026-11-29): one installer
+    [ "$main" = "menu/install-all.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh " ] \
+        && ok "release main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "release main screen: $main"
+    [ "$labels" = 123456 ] && ok "release main screen buttons numbered 1-6" || bad "release main numbering: $labels"
+    grep -q '"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"' "$SDB/esd/Launcher-sda0.esd" \
+        && ok "release button 1 label" || bad "release button 1 label"
+    for _m in map-install aa-install features-on reinstall; do [ ! -e "$SDB/pmcp/menu/$_m.sh" ] || bad "release card still has $_m.sh"; done
+    grep -q -E '2\. Install CarPlay|4\. Install additional|8\. Remove everything|5\. Confirm' "$SDB/pmcp/pmcp.sh" && bad "release pmcp.sh names buttons of the experimental menu" || ok "release pmcp.sh messages name the release buttons" ;;
+    esac
     scr=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,$p' | grep '^screen' | tr '\n' '|')
     _xs=""; case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _xs="screen experimental pmcp_advanced|" ;; esac
     [ "$scr" = "screen   =>M.I.B.<= main|screen pmcp_advanced =>M.I.B.<=|screen diagnostics pmcp_advanced|screen features pmcp_advanced|screen aa_advanced pmcp_advanced|$_xs" ] \
@@ -742,7 +761,9 @@ PY
         PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh)"
     }
     feat() {
-        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/features-on.sh" > "$W/features-on.sh"
+        # release cards (v2.0.0) have no button 4: the experimental card's script (fixtures) drives the same pmcp.sh steps
+        _f="$W/sd/menu/features-on.sh"; [ -f "$_f" ] || _f="$T/fixtures/features-on.sh"
+        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$_f" > "$W/features-on.sh"
         PMCP_TEST_ROOT="$W/unit" $SH "$W/features-on.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "4 (features-on.sh)"
     }
     allon() {
@@ -1581,7 +1602,8 @@ PEOF
 
     echo "[56] main menu 10 Reinstall (A188): remove everything, then this card's versions of what was on"
     reinst() {
-        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/reinstall.sh" > "$W/reinstall.sh"
+        _f="$W/sd/menu/reinstall.sh"; [ -f "$_f" ] || _f="$T/fixtures/reinstall.sh"
+        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" -e "s#reinstall-plan map-square #reinstall-plan $MAINV #" "$_f" > "$W/reinstall.sh"
         PMCP_TEST_ROOT="$W/unit" $SH "$W/reinstall.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "10 (reinstall.sh)"
     }
     start_unit
