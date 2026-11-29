@@ -23,6 +23,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   `aus_tight`, `lag_ms_max`, `pts_gap_small`, `write_us_max`, `slow_writes`), and a `summary` event repeats it every
   10 minutes for a run that ends without `exit`; `bridge.log` keeps only about 30 minutes of metrics. pmcp-most
   `9459148f`.
+- **Experimental cards: wl `202611292008`** (was `202611282351`): the phone's OEM-icon request is only logged, and
+  wl watches Bluetooth device deletes read-only (kill switch `/mnt/persist/wlcp/BT_DELETE_WATCH_OFF`). Install WL card
+  `wlcp-202611292008` first or together.
 
 ## v2.0.0 (2026-11-29)
 

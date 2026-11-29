@@ -61,7 +61,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202611291603", "wl": "202611282351"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202611291603", "wl": "202611292008"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -79,7 +79,9 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # gives CarPlay back after the car's own use ends (untake/unborrow, showui at most 3 per 60 s). f8a84c89 withdrawn.
 # HFP drop off unless /mnt/persist/wlcp/HFP_DROP_ON. wl 202611282351 (WL a222057): hmi.log on /mnt/ota/wlcp/logs, only
 # while the WL guard (card WLTEST) marks enough free space.
-WL_JAR_PIN = ("build/wl-4190e483/pmcp-wl.jar", "4190e4835f2e7966f3e1bd5005ed7e1633762c78d53dc1fc2adf40f57ed7788c", 43504)
+# wl 202611292008 (WL ba55a76): OEM icon requestUI only logged; read-only DSIBluetooth interceptors (always return true)
+# and bt-trusted/bt-deleted publisher, kill switch /mnt/persist/wlcp/BT_DELETE_WATCH_OFF. Needs WLTEST wlcp-202611292008.
+WL_JAR_PIN = ("build/wl-364c7555/pmcp-wl.jar", "364c7555b29909911206f0e5497aa618517da2df1d32546b2710d4bfd42a251a", 55004)
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
 # only what the profile supports reaches the card, the GEM menu and the settings page
