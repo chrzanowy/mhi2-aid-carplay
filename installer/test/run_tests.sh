@@ -50,12 +50,9 @@ W=$(mktemp -d /tmp/pmcp-test.XXXX)
 export PMCP_TEST_GEMLOG="$W/gem.log"   # the GEM button log outside the unit tree (the tree checks stay exact)
 STOCK_LSD=$(pf stock.LSD | sed -n 2p)
 # the main layout of main menu 2: release cards map-square-fps40, experimental cards map-square (30 fps, A251)
-case "$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")" in *-exp-*) MAINV=map-square ;; *) MAINV=map-square-kf10 ;; esac
-# button names in pmcp.sh's messages (build_sd.py BUTTON_NAMES): release cards (v2.0.0) have one installer
-case "$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")" in
-    *-exp-*) B_MAP="2. Install CarPlay"; B_AA="3. Install Android Auto"; B_FEAT="4. Install additional features"; B_CONFIRM="5. Confirm"; B_RETRY="6. Try again" ;;
-    *) B_MAP="1. Install all"; B_AA="1. Install all"; B_FEAT="1. Install all"; B_CONFIRM="2. Confirm"; B_RETRY="3. Try again" ;;
-esac
+MAINV=map-square-kf10   # every card since 2026-11-29 (user)
+# button names in pmcp.sh's messages (build_sd.py BUTTON_NAMES): one installer on every card since 2026-11-29
+B_MAP="1. Install all"; B_AA="1. Install all"; B_FEAT="1. Install all"; B_CONFIRM="2. Confirm"; B_RETRY="3. Try again"
 LSD_JAVA=$(sed -n 's/^LSD_JAVA \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")
 jsha() { sed -n "s/^JAR_$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
 # A251: this card's JAR content dates (pmcp.sh JAR_DATES "package YYYYMMDDHHMM"); a set id part is <package>-<date>
@@ -508,10 +505,11 @@ PY
             continue
         fi
         if [ "$(basename "$m")" = install-all.sh ]; then
-            steps=$(sed -n '/^done <<EOF$/,/^EOF$/p' "$m" | sed '1d;$d' | tr '\n' '|')
-            [ "$steps" = "map-install $MAINV|rg-system-on|java-on nai|java-on np|java-on rg|java-on zoom|java-on dn|java-on ui|aa-install|" ] \
-                && grep -q '^OUT=`/bin/ksh $PMCP restore 2>&1 </dev/null`$' "$m" && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" \
-                && ok "button 1 Install all: restore, then map $MAINV, RG system, nai np rg zoom dn ui, Android Auto (sl optional)" || bad "install-all steps: $steps"
+            _wls=""; [ -n "$(jsha wl)" ] && _wls="java-on wl|"
+            steps=$(sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | sed '1d;$d' | grep -v '^$' | tr '\n' '|')
+            [ "$steps" = "map-install $MAINV|rg-system-on|java-on nai|java-on np|java-on rg|java-on zoom|java-on dn|java-on ui|${_wls}aa-install|" ] \
+                && grep -q '^/bin/ksh $PMCP install-all 2>&1 | while read L; do$' "$m" && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" \
+                && ok "button 1 Install all: one pmcp.sh run; steps map $MAINV, RG system, nai np rg zoom dn ui${_wls:+ wl}, Android Auto (sl optional)" || bad "install-all: $steps"
             continue
         fi
         if [ "$(basename "$m")" = features-on.sh ]; then
@@ -555,16 +553,9 @@ PY
     [ "$nmenu" -gt 20 ] && [ "$nmenu" = "$nref" ] && ok "menu scripts: $nmenu, menu entries: $nref" || bad "menu scripts $nmenu vs entries $nref"
     main=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     labels=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,/^screen pmcp_advanced/p' | awk '/^script/{s=1;next} s&&/^    label/{print substr($0,14,1);s=0}' | tr -d '\n')
-    case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in
-    *-exp-*)
-    grep -q "map-install $MAINV$" "$SDB/pmcp/menu/map-install.sh" && grep -q '"2. Install CarPlay: the map on the AID (also repairs or updates it)"' "$SDB/esd/Launcher-sda0.esd" \
-        && ok "main install button 2 is $MAINV" || bad "main install button"
-    [ ! -e "$SDB/pmcp/menu/install-$MAINV.sh" ] && ok "no second install button for the main layout" || bad "install-$MAINV button left"
-    [ "$main" = "menu/verify.sh menu/map-install.sh menu/aa-install.sh menu/features-on.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh menu/reinstall.sh " ] \
-        && ok "main screen: 1 check, 2 CarPlay, 3 Android Auto, 4 features, 5 confirm, 6 try again, 7 status, 8 remove, 9 delete saved logs, 10 reinstall" || bad "main screen: $main"
-    [ "$labels" = 1234567891 ] && ok "main screen buttons numbered 1-10" || bad "main numbering: $labels" ;;
+    case x in
     *)
-    # v2.0.0 release card (user 2026-11-29): one installer
+    # every card since 2026-11-29 (user): one installer
     [ "$main" = "menu/install-all.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh " ] \
         && ok "release main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "release main screen: $main"
     [ "$labels" = 123456 ] && ok "release main screen buttons numbered 1-6" || bad "release main numbering: $labels"
@@ -623,7 +614,7 @@ PY
         # their own screen experimental
         _br=""; [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] && _br="menu/most-sup-pmcp.sh menu/most-sup-mathsls.sh "
         # A/B keyframe buttons (exp only, 59aa8cd): first on the experimental screen
-        _kf=""; [ -f "$SDB/pmcp/menu/map-kf5.sh" ] && _kf="menu/map-kf5.sh menu/map-kf10.sh menu/map-kf30.sh "
+        _kf=""; [ -f "$SDB/pmcp/menu/map-kf5.sh" ] && _kf="menu/map-kf10.sh menu/map-kf5.sh menu/map-kf30.sh "
         xp=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen experimental/,$p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
         [ "$xp" = "${_kf}${_br}menu/dm-diag.sh menu/dm-path-pmcp.sh menu/dm-path-factory.sh menu/dm-link-drop.sh menu/dm-link-make.sh menu/aa-capture-60.sh menu/aa-capture-off.sh menu/aa-regrant-on.sh menu/aa-regrant-off.sh menu/aa-keepalive-on.sh menu/aa-keepalive-off.sh " ] \
             && ok "experimental:${_kf:+ keyframe A/B 5/10/30,}${_br:+ MOST supervisor on its own,} VW encoder path/link/diag, AA record on/off, AA cluster re-grant on/off" || bad "experimental: $xp"
@@ -1994,7 +1985,7 @@ PEOF
     if [ -n "$(jsha wl)" ]; then
         WL=$(jid wl); WLF=$(jf wl)
         [ "$WLF" = "pmcp-wl-$(jdate wl).jar" ] && [ "$(h "$SDB/pmcp/payload/jars/$WLF")" = "$(jsha wl)" ] && ok "payload: $WLF" || bad "wl payload"
-        grep -q 'java-on_wl' "$SDB/pmcp/menu/features-on.sh" && bad "wl in main menu 4" || ok "wl is not in main menu 4"
+        sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | grep -q '^java-on wl$' && ok "wl in Install all (experimental card: all its changes)" || bad "wl not in Install all"
         [ -f "$SDB/pmcp/menu/java-on-wl.sh" ] && [ -f "$SDB/pmcp/menu/java-off-wl.sh" ] && ok "wl on/off buttons" || bad "wl buttons"
         start_unit; run map-install map-square-fps40; rc_is 0; run java-on nai; rc_is 0
         run java-on wl; rc_is 0; expect_out "PMCP_JAVA_ON_OK package=wl set=$NAI+$WL" "java-on wl: set nai+wl"

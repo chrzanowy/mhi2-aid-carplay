@@ -269,6 +269,10 @@ sha1_for() {
 # check FILE SHA SIZE LABEL -> fails closed on any mismatch
 check() {
     [ -f "$1" ] || fail "MISSING_$4"
+    # install-all verified every payload file on the card at its start (same process, same card): size only after that
+    case "${PMCP_ONCE_PAYLOAD:-}:$1" in
+        "yes:$PAYLOAD/"*) [ "`size_of "$1"`" = "$3" ] || fail "SIZE_MISMATCH_$4"; say "  ok $4 (verified at start)"; return 0 ;;
+    esac
     _c_want=`sha1_for "$2"`
     [ -n "$_c_want" ] || fail "NO_SHA1_FOR_$4"
     _c_got=`hash_of "$1"`
@@ -347,6 +351,8 @@ tools_present() {
 }
 
 selftest() {
+    # install-all runs every step in this one process: the tools and the self test are checked once
+    [ "${PMCP_ONCE_SELFTEST:-}" = yes ] && return 0
     tools_present
     say "Self test (sha1sum on this unit)"
     check "$SD/bin/selftest.bin" "$SELFTEST_SHA" "$SELFTEST_SIZE" SELFTEST
@@ -2116,6 +2122,49 @@ do_speedlimit_status() {
     say "PMCP_SPEEDLIMIT_STATUS_OK"
 }
 
+# install-all (v2.0.0, user 2026-11-29): the one installer. Checks the card and the unit once, removes any earlier
+# install (back to the verified factory files; nothing on a factory unit), then installs every step of this card fresh
+# (INSTALL_ALL_STEPS, from build_sd.py). Each step runs in a subshell of this process: its own variables, the shared
+# one-time checks. Stops at the first failing step (the unit then has the factory files plus the steps before it).
+INSTALL_ALL_STEPS='
+@@INSTALL_ALL_STEPS@@
+'
+do_install_all() {
+    selftest
+    firmware_identity
+    verify_payload
+    PMCP_ONCE_SELFTEST=yes; PMCP_ONCE_PAYLOAD=yes
+    detect_state
+    case "$STATE" in
+        STOCK) say "- remove everything first: factory unit, nothing to remove" ;;
+        VIDEO|JAVA|PARTIAL)
+            say "- remove everything first"
+            ( ACTION=restore; ARG=""; do_restore ) || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_restore"; exit 1; } ;;
+        *) fail "INSTALL_ALL_NEEDS_PMCP_OR_FACTORY_STATE_$STATE" ;;
+    esac
+    _ia_n=0
+    while read _ia_a _ia_b; do
+        [ -n "$_ia_a" ] || continue
+        say "- $_ia_a $_ia_b"
+        case "$_ia_a" in
+            map-install) ( ACTION=$_ia_a; ARG=$_ia_b; do_map_install ) ;;
+            rg-system-on) ( ACTION=$_ia_a; ARG=""; do_rg_system_on ) ;;
+            java-on) ( ACTION=$_ia_a; ARG=$_ia_b; do_java_on ) ;;
+            aa-install) ( ACTION=$_ia_a; ARG=""; do_aa_install ) ;;
+            *) fail "INSTALL_ALL_UNKNOWN_STEP_$_ia_a" ;;
+        esac </dev/null || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_${_ia_a}_$_ia_b"; exit 1; }
+        _ia_n=$((_ia_n + 1))
+    done <<EOF
+$INSTALL_ALL_STEPS
+EOF
+    [ "$_ia_n" -gt 0 ] || fail "INSTALL_ALL_NO_STEPS"
+    flush
+    say "PMCP_INSTALL_ALL_OK steps=$_ia_n"
+    say "Restart the unit (hold the volume knob ~10 s). That first start is a TRIAL."
+    say "If CarPlay and the map work: open this menu again and press $B_CONFIRM, in that same start."
+    say "Android Auto: its first connection is its trial; press $B_CONFIRM in that start too."
+}
+
 do_rg_system_on() {
     selftest
     firmware_identity
@@ -2859,7 +2908,7 @@ esac
 #@@UNSUP_END
 # Sharing this lock prevents an enable check from racing with a Java-set change or a full restore.
 case "$ACTION" in
-    speedlimit-mode|java-on|java-off|java-update|features-reset) speedlimit_lock ;;
+    speedlimit-mode|java-on|java-off|java-update|features-reset|install-all) speedlimit_lock ;;
 esac
 case "$ACTION" in
     verify)     do_verify ;;
@@ -2876,6 +2925,7 @@ case "$ACTION" in
     java-retry) do_java_retry ;;
     java-confirm) do_java_confirm ;;
     rg-system-on)  do_rg_system_on ;;
+    install-all)   do_install_all ;;
     rg-system-off) do_rg_system_off ;;
     rg-update)     do_rg_update ;;
     java-update)   do_java_update ;;
