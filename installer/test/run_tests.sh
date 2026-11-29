@@ -1135,6 +1135,16 @@ PEOF
     grep -q "^--- logs/aa/feeder-1.txt$" "$L2" && grep -q "^PMCP AA FEEDER v13 prev3$" "$L2" && ! grep -q "feeder-2" "$L2" \
         && [ "$(tail -1 "$L2")" = "--- end" ] && ok "feeder v13: earlier sessions' status in the log" || bad "prev status missing in the log"
     rm -f "$AL"/feeder-*.txt
+    # the Java logs in the log root (2026-11-29): rg's AID view and np's AA track events, older part first
+    echo "kv old 2" > "$AL/../pmcp-kombi-view.log.1"; echo "kv new 2" > "$AL/../pmcp-kombi-view.log"
+    echo "t_ms=1 aa_fill title_shown 1" > "$AL/../pmcp-aa-np.log"; echo "np in ramdisk" > "$RD/pmcp-aa-np.log"
+    run aa-log-save; rc_is 0; L2J="$U/carplaymaps/logs/aa-log-3.txt"
+    [ "$(sed -n '/^--- logs\/pmcp-kombi-view.log.1$/,/^--- logs\/pmcp-kombi-view.log$/p' "$L2J" | sed -n 2p)" = "kv old 2" ] \
+        && [ "$(sed -n '/^--- logs\/pmcp-kombi-view.log$/,/^--- logs\/pmcp-aa-np.log$/p' "$L2J" | sed -n 2p)" = "kv new 2" ] \
+        && [ "$(sed -n '/^--- logs\/pmcp-aa-np.log$/,$p' "$L2J" | sed -n 2p)" = "t_ms=1 aa_fill title_shown 1" ] \
+        && ! grep -q "^np in ramdisk$" "$L2J" && ! grep -q "^--- logs/pmcp-aa-np.log.1$" "$L2J" \
+        && ok "AA log: Java logs from /mnt/ota/pmcp/logs (AID view, AA track events), none from /ramdisk" || bad "AA log: Java logs"
+    rm -f "$AL"/../pmcp-kombi-view.log* "$AL/../pmcp-aa-np.log" "$RD/pmcp-aa-np.log" "$L2J"
     [ "$before" = "$(snapshot "$W/unit" | grep -v /logs/)" ] && ok "log save wrote only carplaymaps/logs" || bad "log save changed other files"
     run aa-status; expect_out "Navigation messages logged in this start: 0x8006=3 0x8007=2" "status counts"
     expect_out "Saved AA logs (for the log card): aa-log-1.txt" "status lists saved logs"
@@ -1370,13 +1380,19 @@ PEOF
     grep -q "^bridge: MOST write failed: Not enough memory$" "$L2" && grep -q "^bridge line 200$" "$L2" && ! grep -q "^bridge line 201$" "$L2" \
         && grep -q "^--- carplaymaps-diagnostics/last-supervisor.log" "$L2" && ok "log content: last bridge log, first 200 lines" || bad "cp log: last-bridge.log"
     grep -q "^supervisor line 1$" "$L2" && grep -q "^--- state: VIDEO" "$L2" && [ "$(tail -1 "$L2")" = "--- end" ] && ok "log content: state, supervisor log, complete" || bad "cp log content"
-    ! grep -q "^--- pmcp-kombi-view.log" "$L2" && ok "log content: no AID view section without a view log" || bad "cp log: empty view section"
-    echo "kv old 1" > "$W/unit/ramdisk/pmcp-kombi-view.log.1"; echo "kv new 1" > "$W/unit/ramdisk/pmcp-kombi-view.log"
+    ! grep -q "^--- logs/pmcp-kombi-view.log" "$L2" && ! grep -q "^--- logs/pmcp-ui.log" "$L2" && ok "log content: no AID view or ui section without those logs" || bad "cp log: empty view/ui section"
+    JL="$W/unit/mnt/ota/pmcp/logs"; mkdir -p "$JL"   # the Java logs (2026-11-29: log root, no longer /ramdisk)
+    echo "kv old 1" > "$JL/pmcp-kombi-view.log.1"; echo "kv new 1" > "$JL/pmcp-kombi-view.log"
+    echo "ui old 1" > "$JL/pmcp-ui.log.1"; echo "PAGE_ATTACHED ui new 1" > "$JL/pmcp-ui.log"
+    echo "kv in ramdisk" > "$W/unit/ramdisk/pmcp-kombi-view.log"
     run cp-log-save; rc_is 0; expect_out "cp-log-3.txt" "third log"
     L3="$U/carplaymaps/logs/cp-log-3.txt"
-    sed -n '/^--- pmcp-kombi-view.log.1$/,/^--- end$/p' "$L3" | grep -q '^kv old 1$' && sed -n '/^--- pmcp-kombi-view.log$/,/^--- end$/p' "$L3" | grep -q '^kv new 1$' \
-        && ok "log content: the AID view log, older part first" || bad "cp log: AID view log"
-    rm -f "$W/unit/ramdisk/pmcp-kombi-view.log.1" "$W/unit/ramdisk/pmcp-kombi-view.log"
+    sed -n '/^--- logs\/pmcp-kombi-view.log.1$/,/^--- logs\/pmcp-kombi-view.log$/p' "$L3" | grep -q '^kv old 1$' && sed -n '/^--- logs\/pmcp-kombi-view.log$/,/^--- end$/p' "$L3" | grep -q '^kv new 1$' \
+        && ok "log content: the AID view log from /mnt/ota/pmcp/logs, older part first" || bad "cp log: AID view log"
+    sed -n '/^--- logs\/pmcp-ui.log.1$/,/^--- logs\/pmcp-ui.log$/p' "$L3" | grep -q '^ui old 1$' && sed -n '/^--- logs\/pmcp-ui.log$/,/^--- end$/p' "$L3" | grep -q '^PAGE_ATTACHED ui new 1$' \
+        && ok "log content: the settings page log (pmcp-ui.log), older part first" || bad "cp log: ui log"
+    ! grep -q "^kv in ramdisk$" "$L3" && ok "log content: no Java log read from /ramdisk any more" || bad "cp log: read /ramdisk/pmcp-kombi-view.log"
+    rm -f "$JL"/pmcp-kombi-view.log* "$JL"/pmcp-ui.log* "$W/unit/ramdisk/pmcp-kombi-view.log"
     [ "$before" = "$(snapshot "$W/unit" | grep -v /logs/ | grep -v /ramdisk/)" ] && ok "log save wrote only carplaymaps/logs" || bad "cp log save changed other files"
     for n in 4 5; do run cp-log-save; done; run cp-log-save; rc_is 1; expect_out "CP_LOGS_FULL_5" "sixth refused"
     rm -rf "$W/med3"; logcard
@@ -1769,8 +1785,9 @@ PEOF
         [ "$(tail -1 "$W/out")" = "  bridge: newer half" ] && ok "bridge-status: ends with the newest bridge.log line" || bad "bridge-status log tail: $(tail -1 "$W/out")"
         [ "$before" = "$(snapshot "$W/unit")" ] && ok "bridge-status is read-only" || bad "bridge-status changed files"
         echo "up_ms=30000 summary mem_free_kb=1" > "$PL/diag.log"
+        for j in pmcp-kombi-view.log pmcp-kombi-view.log.1 pmcp-aa-np.log pmcp-aa-np.log.1 pmcp-ui.log pmcp-ui.log.1; do echo "java $j" > "$PL/$j"; done
         run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && [ "$(cat "$MK")" = pmcp-most ] && ok "9 deletes the CarPlay log, keeps the bridge choice (a marker)" || bad "log-clear"
-        [ -d "$PL" ] && [ -z "$(ls -A "$PL")" ] && ok "9 empties /mnt/ota/pmcp/logs (A251), the directory stays" || bad "log-clear left logs: $(ls -A "$PL")"
+        [ -d "$PL" ] && [ -z "$(ls -A "$PL")" ] && ok "9 empties /mnt/ota/pmcp/logs (A251; also the Java logs of rg, np, ui), the directory stays" || bad "log-clear left logs: $(ls -A "$PL")"
         rm -rf "$W/unit/mnt/ota"
 
         echo "  - back to mathsls (kept by 2 and 10), an earlier card's install, interrupted switch, foreign file, restore"

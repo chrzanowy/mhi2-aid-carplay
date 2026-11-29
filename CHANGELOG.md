@@ -3,6 +3,12 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **The HMI's Java logs moved to the eMMC too:** rg's `pmcp-kombi-view.log`, np's `pmcp-aa-np.log` and the settings
+  page's `pmcp-ui.log` are now in `/mnt/ota/pmcp/logs` (16 KB + `.1` each, written only while that directory exists),
+  no longer in `/ramdisk`; "CP save log" and "AA save log" copy them from there, "Delete saved logs" deletes them.
+
 ## v2.0.0 (2026-11-29)
 
 Installer version `pmcp-2.0.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-11-28/29 (visit 5) with

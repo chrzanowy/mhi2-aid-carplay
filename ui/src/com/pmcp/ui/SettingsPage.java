@@ -596,7 +596,7 @@ final class SettingsPage {
             UiLog.log("ACTION_FAILED", error);
             try {
                 closePopup();
-                setNote("Error, see /ramdisk/pmcp-ui.log.");
+                setNote("Error, see /mnt/ota/pmcp/logs/pmcp-ui.log.");
             } catch (Throwable ignored) {
                 // the page stays as it is; Back still works
             }

@@ -34,13 +34,36 @@ public final class TestKombiView {
         check(s.indexOf("data_rate=2 valid=1 | rate=2 visible=-1") >= 0, "data rate line with the state");
         check(s.indexOf("map_visible_1110045=1 | rate=2 visible=1") >= 0, "1110045 line");
         check(s.indexOf("activergtype_request=0") >= 0 && s.indexOf("activergtype_request_unreadable") >= 0, "ActiveRgType lines");
-        for (int i = 0; i < KombiView.MAX_LINES + 10; i++) KombiView.onDataRate(i % 3, 1);
-        String cur = read(p), old = read(p + ".1");
-        int nCur = cur.split("\n").length, nOld = old.split("\n").length;
-        check(old.length() > 0 && nOld == KombiView.MAX_LINES && nCur <= 20, "rotation at " + KombiView.MAX_LINES + " lines (" + nOld + "/" + nCur + ")");
-        KombiView.logPath = "/nonexistent-dir/x.log";
+        for (int i = 0; i < 400; i++) KombiView.onDataRate(i % 3, 1);
+        java.io.File fc = new java.io.File(p), fo = new java.io.File(p + ".1");
+        check(fo.length() > KombiView.MAX_BYTES - 200 && fo.length() <= KombiView.MAX_BYTES && fc.length() <= KombiView.MAX_BYTES
+            && fc.length() + fo.length() <= 32768, "rotation at " + KombiView.MAX_BYTES + " bytes (" + fo.length() + "/" + fc.length() + ")");
+        String last = read(p + ".1");
+        check(last.endsWith("\n") && last.startsWith("t_ms="), "rotated file holds whole lines");
+        // a file of an earlier start counts: its size is read back, so the cap holds across starts
+        java.io.File dir = new java.io.File(fc.getParentFile(), "pmcp-kv-test-" + System.nanoTime());
+        java.io.File logs = new java.io.File(dir, "logs");
+        dir.mkdir();
+        logs.mkdir();
+        String q = new java.io.File(logs, "kv.log").getPath();
+        java.io.FileOutputStream w = new java.io.FileOutputStream(q);
+        w.write(new byte[KombiView.MAX_BYTES - 10]);
+        w.close();
+        KombiView.logPath = q;
+        KombiView.onMapVisibility(1);
+        check(new java.io.File(q + ".1").length() == KombiView.MAX_BYTES - 10 && read(q).startsWith("t_ms="),
+            "file of an earlier start: size read back, rotated before it passes the cap");
+        // the logs directory is made only when its parent exists (/mnt/ota/pmcp from the installer)
+        new java.io.File(q).delete(); new java.io.File(q + ".1").delete(); logs.delete();
+        KombiView.logPath = new String(q);   // a new path object: the directory check runs again (else cached 10 s)
         KombiView.onMapVisibility(0);
-        check(KombiView.mapShown() == 0, "unwritable log: state still kept, nothing thrown");
+        check(logs.isDirectory() && read(q).indexOf("map_visible_1110045=0") >= 0, "missing logs directory: made under an existing parent");
+        java.io.File gone = new java.io.File(dir, "no-pmcp");
+        KombiView.logPath = new java.io.File(new java.io.File(gone, "logs"), "kv.log").getPath();
+        KombiView.onMapVisibility(1);
+        check(!gone.exists(), "parent missing (no /mnt/ota/pmcp): nothing created, nothing written");
+        check(KombiView.mapShown() == 1, "unwritable log: state still kept, nothing thrown");
+        new java.io.File(q).delete(); logs.delete(); dir.delete();
         System.out.println(fails == 0 ? "KOMBI_VIEW_PASS" : "KOMBI_VIEW_FAIL " + fails);
         if (fails != 0) System.exit(1);
     }

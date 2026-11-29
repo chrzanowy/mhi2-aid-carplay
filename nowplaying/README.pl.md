@@ -2,7 +2,7 @@
 
 [English version: README.md](README.md)
 
-Stan: **działa w aucie (MU1161 + AID 791, październik 2026).** JAR: `build/np-mu1161-aa12/pmcp-np.jar` (26 579 B, `ab2b27e8…`, instalowany jako `pmcp-np-ab2b27e8.jar`; od v1.7.0 także tytuł z Android Auto, od A185 log zdarzeń tytułu AA opisany niżej;
+Stan: **działa w aucie (MU1161 + AID 791, październik 2026).** JAR: `build/np-mu1161-aa12/pmcp-np.jar` (26 979 B, `8b4ce2fa…`, instalowany jako `pmcp-np-202611291603.jar`; 2026-11-29: log zdarzeń w `/mnt/ota/pmcp/logs`, wcześniej 26 579 B, `ab2b27e8…`; od v1.7.0 także tytuł z Android Auto, od A185 log zdarzeń tytułu AA opisany niżej;
 v1.7.0/v1.7.1: `build/np-mu1161-aa11/pmcp-np.jar`, 25 007 B, `1f3b0dc0…`, jako `pmcp-np2.jar`;
 przed v1.7.0: `build/np-mu1161-v2/pmcp-np.jar`, 17 928 B, `6b638868…dc23`;
 v2 2026-10-22: wszystkie 4 wywołania helpera osłonięte `buildtools/Guard.java`, kontrola API J9 `RefCheck`;
@@ -16,7 +16,8 @@ karta znająca tylko `pmcp-np.jar` 6b638868 nadal rozpozna zestaw jednostki). Fa
 woła `NowPlaying.attachAa(dsiAndroidAuto2)`, który rejestruje `AaNowPlayingListener` na atrybut 3; `fill()` bierze
 napisy Android Auto dla typu 3, a CarPlay dla 2. Test na hoście: `TestNp`.
 
-**Log zdarzeń tytułu AA (A185, przegląd A176):** `NpLog` zapisuje do `/ramdisk/pmcp-aa-np.log` (300 linii, potem `.1`)
+**Log zdarzeń tytułu AA (A185, przegląd A176):** `NpLog` zapisuje do `/mnt/ota/pmcp/logs/pmcp-aa-np.log` (16 KB, potem `.1`;
+tylko gdy ten katalog istnieje, tworzony tylko gdy jest `/mnt/ota/pmcp`)
 po jednej linii na aktualizację utworu z Android Auto (flaga ważności, długość tytułu, czy się zmienił), na przełączenie
 napisu na liczniku między naszym tytułem a fabrycznym „Android Auto” i na każde wywołanie DSI, które dotrze do naszego
 listenera (`videoAvailable`, `videoFocusRequestNotification`, `updatePlaybackState`). Nigdy treści tytułu, wykonawcy ani

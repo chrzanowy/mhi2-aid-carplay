@@ -28,8 +28,9 @@
 #   pmcp.sh aa-retry            the next AA connection is a new trial
 #   pmcp.sh aa-status           read-only: AA state, the last session's stream analysis, the manoeuvres for rg
 #   pmcp.sh aa-log-save         copy this start's AA log from /ramdisk to carplaymaps/logs (for the log card)
-#   pmcp.sh log-clear           main menu 9: delete the saved CarPlay and AA logs, the recorded phone video, the boot log
-#                               and the older half of the GEM log (aa-log-clear: the same, older name)
+#   pmcp.sh log-clear           main menu 9: delete the saved CarPlay and AA logs, every log in /mnt/ota/pmcp/logs
+#                               (bridge, AA, Java), the recorded phone video, the boot log and the older half of the
+#                               GEM log (aa-log-clear: the same, older name)
 #   pmcp.sh aa-output direct|ring  AA 1.0: the AA picture through pmcp's own MOST writer (direct, the set's default) or
 #                               the CarPlay bridge (ring, fallback); from the next AA connection, no trial (user
 #                               decision A153; the on-unit settings page writes the same line of aa-extra.conf)
@@ -167,7 +168,9 @@ RAMDISK="$MMX/ramdisk"
 # A251 (user 2026-11-28): every CarPlay log lives in one directory on the eMMC partition the factory uses for its own
 # logs (/mnt/ota, mounted read-write by the factory startup.sh), at most 512 KB, nothing in /ramdisk. The installer makes
 # OTA_P at install (only when /mnt/ota exists) and removes it at restore; the bridge, the supervisor and the wrapper make
-# logs/ in it themselves and stop writing below 1 MB free.
+# logs/ in it themselves and stop writing below 1 MB free. The HMI's Java logs (2026-11-29: rg pmcp-kombi-view.log, np
+# pmcp-aa-np.log, ui pmcp-ui.log, 16 KB + .1 each) also live in logs/ and also make it only when OTA_P exists; J9 has
+# no free-space call, so they keep to their 32 KB cap instead of the 1 MB check. log-clear empties logs/ for all of them.
 OTA_P="$MMX/mnt/ota/pmcp"
 PLOGS="$OTA_P/logs"
 # Android Auto's logs (AA, RC 324a672): feeder session status feeder-1..3.txt, sessions.txt, the gal hook log, rg raw
@@ -1162,9 +1165,11 @@ do_aa_log_save() {
                [ -s "$AALOGS/$_l_x" ] || continue
                echo "--- logs/aa/$_l_x"; cat "$AALOGS/$_l_x" 2>/dev/null
            done
-           for _l_x in pmcp-aa-rg.txt pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-aa-np.log.1 pmcp-aa-np.log; do
-               [ -s "$RAMDISK/$_l_x" ] || continue
-               echo "--- $_l_x"; cat "$RAMDISK/$_l_x" 2>/dev/null
+           [ -s "$RAMDISK/pmcp-aa-rg.txt" ] && { echo "--- pmcp-aa-rg.txt"; cat "$RAMDISK/pmcp-aa-rg.txt" 2>/dev/null; }
+           # the Java logs (rg's AID view, np's AA track events) in the log root, 16 KB + .1 each (2026-11-29)
+           for _l_x in pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-aa-np.log.1 pmcp-aa-np.log; do
+               [ -s "$PLOGS/$_l_x" ] || continue
+               echo "--- logs/$_l_x"; cat "$PLOGS/$_l_x" 2>/dev/null
            done
            # A203-AA: the system log of this moment (reverse camera "RVC active", focus, MOST); it holds only minutes.
            # The factory encoder's isoTX2 open/close tries (20 a second, A208) are left out.
@@ -1809,10 +1814,11 @@ do_cp_log_save() {
            for _l_x in adapter-status.txt guidance-evidence.txt; do
                echo "--- carplay-route-guidance/$_l_x"; cat "$RAMDISK/carplay-route-guidance/$_l_x" 2>/dev/null
            done
-           # which view the AID showed and when (rg's KombiView, A166): shows a cockpit that leaves the map during a route
-           for _l_x in pmcp-kombi-view.log.1 pmcp-kombi-view.log; do
-               [ -s "$RAMDISK/$_l_x" ] || continue
-               echo "--- $_l_x"; cat "$RAMDISK/$_l_x" 2>/dev/null
+           # which view the AID showed and when (rg's KombiView, A166): shows a cockpit that leaves the map during a route;
+           # the settings page's log (ui). Both in the log root, 16 KB + .1 each (2026-11-29)
+           for _l_x in pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-ui.log.1 pmcp-ui.log; do
+               [ -s "$PLOGS/$_l_x" ] || continue
+               echo "--- logs/$_l_x"; cat "$PLOGS/$_l_x" 2>/dev/null
            done
            echo "--- pmcp-speedlimit.state"; cat "$SL_STATE" 2>/dev/null
            # MOST bridge: which one, pmcp-most's event file (32 KB + one older .1, from all bridge runs

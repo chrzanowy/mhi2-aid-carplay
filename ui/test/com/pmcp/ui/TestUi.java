@@ -43,7 +43,35 @@ public final class TestUi {
         offSwitchAndFailure();
         trialSave();
         aaOutput();
+        uiLogRules();
         System.out.println("UI_HOST_PASS " + checks);
+    }
+
+    // ---------------------------------------------------------------- log rules (/mnt/ota/pmcp/logs, 32 KB, no mkdir -p)
+
+    static void uiLogRules() throws Exception {
+        String saved = UiLog.path;
+        Path dir = tmp.resolve("uilog");
+        Files.createDirectories(dir);
+        Path log = dir.resolve("logs/pmcp-ui.log");
+        UiLog.path = log.toString();
+        UiLog.log("FIRST line");
+        check(Files.isDirectory(dir.resolve("logs")) && bytes(log).equals("FIRST line\n"), "ui log: logs directory made under an existing parent");
+        for (int i = 0; i < 2000; i++) {
+            UiLog.log("FILL", Integer.toString(i));
+        }
+        long cur = Files.size(log), old = Files.size(Path.of(UiLog.path + ".1"));
+        check(old > UiLog.MAX_BYTES - 100 && old <= UiLog.MAX_BYTES && cur <= UiLog.MAX_BYTES, "ui log: rotated, file + .1 at most 32 KB");
+        Files.write(log, new byte[UiLog.MAX_BYTES - 5]);
+        UiLog.path = new String(log.toString());   // a new start: size read back from the file
+        UiLog.log("AFTER restart");
+        check(Files.size(Path.of(UiLog.path + ".1")) == UiLog.MAX_BYTES - 5 && bytes(log).equals("AFTER restart\n"),
+            "ui log: file of an earlier start counts towards the cap");
+        Path none = tmp.resolve("uilog-none");
+        UiLog.path = none.resolve("logs/pmcp-ui.log").toString();
+        UiLog.log("LOST line");
+        check(!Files.exists(none), "ui log: no /mnt/ota/pmcp -> nothing created, silent");
+        UiLog.path = saved;
     }
 
     static void check(boolean ok, String what) {
@@ -621,6 +649,7 @@ public final class TestUi {
     }
 
     static String readLog() throws Exception {
-        return bytes(Path.of(UiLog.path));
+        Path old = Path.of(UiLog.path + ".1");   // rotated at UiLog.MAX_BYTES: the older half first
+        return (Files.exists(old) ? bytes(old) : "") + (Files.exists(Path.of(UiLog.path)) ? bytes(Path.of(UiLog.path)) : "");
     }
 }

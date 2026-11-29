@@ -28,7 +28,7 @@
 # tested with every lanes-uturn-asf-m-aa suite (TestArrow/TestRoad with his reroute changes) plus his TestReroute,
 # TestSourceName, TestUturnSide, TestPlaceholder, TestQuietQnx and our TestPmcp146.
 # Since A166 (experimental) the -aa modes also carry com.pmcp.kv.KombiView (rg/kv/: which view the AID shows, logged to
-# /ramdisk/pmcp-kombi-view.log) hooked into three more stock classes by rg/patcher/PatchKombiView.java (mostkombi
+# /mnt/ota/pmcp/logs/pmcp-kombi-view.log, 16 KB + .1) hooked into three more stock classes by rg/patcher/PatchKombiView.java (mostkombi
 # ChangeDataRate, navigation MapViewerKombiNotifierModel, navsd ActiveRgType).
 # Since A171 (experimental, AA 1.1) -aa-r also runs rg/lanes/aa11.py: with Android Auto, road name, lanes and destination
 # distance / time only while KombiView says the AID does not show the AA map (TestAa11).

@@ -60,8 +60,8 @@ MIB_SCREEN = "=>M.I.B.<="
 # JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
-JAR_DATES = {"nai": "202610241919", "np": "202611150038", "rg": "202611280029", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202611110027", "wl": "202611282351"}
+JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
+             "dn": "202610241919", "sl": "202611041257", "ui": "202611291603", "wl": "202611282351"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -144,18 +144,20 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     "JAR_nai": (PROJ / "build/nai-mu1161-v2/NavActiveIgnore.jar",
             "dbd031ecb28a2ec91c4704e133f4e2126cf1fe11498f673bc2e07fc0b1aaa7ab", 13285, "jars/NavActiveIgnore.jar"),
     # nowplaying/build.sh; since v1.7.0 (AA 1.1, A171): + Android Auto title (AndroidAutoTarget hook). A185: + the AA
-    # track event log /ramdisk/pmcp-aa-np.log (lengths and flags only; aa-log-save copies it). Earlier
+    # track event log pmcp-aa-np.log (lengths and flags only; aa-log-save copies it; since 2026-11-29 in
+    # /mnt/ota/pmcp/logs, 16 KB + .1, only while that directory exists; was /ramdisk, ab2b27e8). Earlier
     # cards had pmcp-np.jar (v1.x, 6b638868) and pmcp-np2.jar (v1.7.x, 1f3b0dc0); java-update replaces them by name
     "JAR_np": (PROJ / "build/np-mu1161-aa12/pmcp-np.jar",
-               "ab2b27e8fbe695c0212a02802e89a158bbf4853c3b87358facb1ad4d6e8ece53", 26579, "jars/pmcp-np-202611150038.jar"),
+               "8b4ce2fa4ba269857114e98304af0e6a27350f552950587541fd69323363904e", 26979, "jars/pmcp-np-202611291603.jar"),
     # rg/build.sh <lsd> <dir> lanes-uturn-asf-m-aa-r (RC's rg 70f714fb = v1.6.0's rg 4e32e7f7 plus rg/lanes/v146.py,
     # tomasz-twardzicki MU1367 v1.4.5/v1.4.6) + com.pmcp.kv.KombiView (A166: which view the AID shows,
-    # /ramdisk/pmcp-kombi-view.log) + rg/lanes/aa11.py (AA 1.1, A171: AA road name, lanes, destination only while the AID
+    # pmcp-kombi-view.log) + rg/lanes/aa11.py (AA 1.1, A171: AA road name, lanes, destination only while the AID
     # does not show the AA map; KombiView.mapShown() = datapool 1110045). v1.7.x had the same file as
     # pmcp-guidance7.jar (experimental card 9c0c4493, in the car 2026-11-12, A174); earlier ones pmcp-guidance*.jar.
     # A220: + rg/lanes/component.py (route-guidance display component 1 as well as 16, wireless CarPlay); was 308714b2.
+    # 2026-11-29: KombiView's log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was ad5798b8.
     "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/pmcp-rg.jar",
-               "ad5798b8219a6529e8ebb84a26eddd61c872f20de88ec1ffd8499f0b8ac7947c", 66373, "jars/pmcp-rg-202611280029.jar"),
+               "fd0382048059b7a7acfe9d0e926e7ae51a07672aeaf59361266b136d7524ab9c", 66762, "jars/pmcp-rg-202611291603.jar"),
     "JAR_zoom": (PROJ / "build/extras-mu1161-v2/pmcp-zoom.jar",
                  "046f48210dbee3177fbaa2a25f69154b56055f59b074fced1a0202700dd78d7b", 4740, "jars/pmcp-zoom-202610241919.jar"),
     "JAR_dn": (PROJ / "build/extras-mu1161-v2/pmcp-dn.jar",
@@ -166,9 +168,10 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     "JAR_sl": (PROJ / "build/sl-mu1161/pmcp-sl.jar",
                "37b5d9488b818e4a4de58dc9541b6618de364e5a46d81439c1f3206762e5249f", 16527, "jars/pmcp-sl-202611041257.jar"),
     # Optional settings page (ui/build.sh): the factory AbstractViewHandler with five guarded hooks + com.pmcp.ui. Its
-    # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules.
+    # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
+    # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
     "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "5fea8d94bdb45b6556e3a7eec660326a88aa485b4539408f75796e4d814bc395", 29485, "jars/pmcp-ui-202611110027.jar"),
+               "6a8ac80fa4c65009f419382d58ec9d80d9ff3ccce022405ca5f688463bb94ba1", 29973, "jars/pmcp-ui-202611291603.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),

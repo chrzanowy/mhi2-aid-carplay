@@ -47,7 +47,8 @@ Planned rows (later, they need changes in `core.so`): map layout, fps, IDR.
   are not changed. Only three things change: the setup list gets one more entry, the view gets the page and the popup,
   and the list gets a clone factory that also knows our entry. `detach` puts back the original arrays and factory, one
   step at a time.
-- Log: `/ramdisk/pmcp-ui.log` (RAM, up to 64 KB). It also records how long `attach` took (`ATTACH_MS`).
+- Log: `/mnt/ota/pmcp/logs/pmcp-ui.log` (16 KB, then `.1`; written only while that directory exists, made only when
+  `/mnt/ota/pmcp` exists; "CP save log" copies it, "Delete saved logs" deletes it). It also records how long `attach` took (`ATTACH_MS`).
 - Off switch for the current boot: create `/ramdisk/pmcp-ui-off` (RAM, gone at the next unit start). A lifecycle
   error reported for the App-Connect view (factory `fatalError`, which only logs and goes on) sets this switch. The
   page stays in the tree until that view's next `deinit` or `destroy`, whose end hook detaches it as usual, so the

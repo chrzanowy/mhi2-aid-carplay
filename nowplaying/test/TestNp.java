@@ -84,9 +84,25 @@ public class TestNp {
         check(log.contains("aa_fill title_shown 0\n") && log.contains("aa_fill title_shown 1\n"), "AA log: cluster text switches logged");
         check(log.contains("in_video_available 0 3\n") && log.contains("playback_state valid 0\n"), "AA log: DSI callbacks logged");
         check(!log.contains("AA song") && !log.contains("AA artist") && !log.contains("AA album"), "AA log: no track text");
-        NpLog.logPath = "/nonexistent-dir/x.log";
+        for (int i = 0; i < 1200; i++) {
+            NpLog.log("aa_track valid/title_len/changed", 1, i, 1);
+        }
+        java.io.File npOld = new java.io.File(npLog.getPath() + ".1");
+        check(npOld.length() > NpLog.MAX_BYTES - 100 && npOld.length() <= NpLog.MAX_BYTES && npLog.length() <= NpLog.MAX_BYTES,
+            "AA log: rotated at " + NpLog.MAX_BYTES + " bytes, file + .1 at most 32 KB (" + npOld.length() + "/" + npLog.length() + ")");
+        java.nio.file.Path npDir = java.nio.file.Files.createTempDirectory("pmcp-np-test");
+        java.io.File noPmcp = npDir.resolve("no-pmcp").toFile();
+        NpLog.logPath = new java.io.File(new java.io.File(noPmcp, "logs"), "x.log").getPath();
         NpLog.log("unwritable", 1, -1, -1);
-        check(true, "AA log: unwritable path is silent");
+        check(!noPmcp.exists(), "AA log: no /mnt/ota/pmcp -> nothing created, silent");
+        java.io.File npLogs = npDir.resolve("logs").toFile();
+        NpLog.logPath = new java.io.File(npLogs, "x.log").getPath();
+        NpLog.log("made", 1, -1, -1);
+        check(new java.io.File(npLogs, "x.log").length() > 0, "AA log: logs directory made under an existing parent");
+        new java.io.File(npLogs, "x.log").delete();
+        npLogs.delete();
+        npDir.toFile().delete();
+        npOld.delete();
         npLog.delete();
 
         // refresh without a BAP APIFactory must not throw
