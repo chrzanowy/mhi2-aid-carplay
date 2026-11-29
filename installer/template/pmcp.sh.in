@@ -91,6 +91,9 @@ MANIFEST='
 @@MANIFEST@@
 '
 SELFTEST_SHA="@@SELFTEST_SHA@@"
+# GEM main-menu names for the messages (filled by build_sd.py: a release card has one installer, 1. Install all)
+B_MAP="@@B_MAP@@"; B_AA="@@B_AA@@"; B_FEAT="@@B_FEAT@@"; B_CONFIRM="@@B_CONFIRM@@"; B_RETRY="@@B_RETRY@@"
+B_REMOVE="@@B_REMOVE@@"; B_LOGS="@@B_LOGS@@"
 SELFTEST_SIZE="@@SELFTEST_SIZE@@"
 STOCK_JXE_SIZE=@@STOCK_JXE_SIZE@@
 STOCK_LSD_SHA="@@STOCK_LSD_SHA@@"
@@ -597,13 +600,13 @@ detect_state() {
     fi
     STATE=PARTIAL
     if [ $MAPOK = no ]; then
-        STATE_WHY="pmcp factory copies are intact, the CarPlay map files are mixed (interrupted action): main menu, 2. Install CarPlay repairs it (it removes everything first), or 8. Remove everything"
+        STATE_WHY="pmcp factory copies are intact, the CarPlay map files are mixed (interrupted action): main menu, $B_MAP repairs it (it removes everything first), or $B_REMOVE"
     elif [ "$CORE_STATE" = PARTIAL ]; then
-        STATE_WHY="route guidance or Java files are mixed or of a version this card does not support (interrupted action, rescue card or another card): main menu, 4. Install additional features replaces them"
-        [ "$AASYS" = unknown ] && STATE_WHY="$STATE_WHY; Android Auto files too: then 3. Install Android Auto"
+        STATE_WHY="route guidance or Java files are mixed or of a version this card does not support (interrupted action, rescue card or another card): main menu, $B_FEAT replaces them"
+        [ "$AASYS" = unknown ] && STATE_WHY="$STATE_WHY; Android Auto files too: then $B_AA"
     else
         # only the Android Auto files: an interrupted AA install, or an AA set this card does not support
-        STATE_WHY="Android Auto files are mixed or of a version this card does not support: main menu, 3. Install Android Auto replaces them (CarPlay stays as it is)"
+        STATE_WHY="Android Auto files are mixed or of a version this card does not support: main menu, $B_AA replaces them (CarPlay stays as it is)"
     fi
 }
 
@@ -863,14 +866,14 @@ do_aa_on() {
         say "This set was confirmed before: it starts with every AA connection, no trial needed."
     else
         say "Connect the Android phone (cable). That first Android Auto session in this start is a TRIAL."
-        say "If AA works: open the main menu again and press 5. Confirm, in that same start. Otherwise restart: factory AA."
+        say "If AA works: open the main menu again and press $B_CONFIRM, in that same start. Otherwise restart: factory AA."
     fi
     # rg reads the hook's manoeuvres during an Android Auto connection (connection type 3) and gives the VW arrows
     _a_rg=no
     if [ "$STATE" = JAVA ]; then
         case " `current_set` " in *" rg "*) _a_rg=yes ;; esac
     fi
-    [ $_a_rg = yes ] || say "VW arrows from Google Maps need rg: main menu, 4. Install additional features."
+    [ $_a_rg = yes ] || say "VW arrows from Google Maps need rg: main menu, $B_FEAT."
     return 0
 }
 
@@ -926,11 +929,11 @@ do_aa_install() {    # [gammax]: aa-on-exp, the experimental set of an experimen
 # and says why the other one is not confirmed; it fails only when nothing was confirmed.
 java_confirm_try() {
     _k_set=`boot_set_id`
-    if [ -e "$PERSIST/DISABLED" ]; then say "  CarPlay features: switched off by the rescue card (6. Try again, then restart)"; return 1; fi
+    if [ -e "$PERSIST/DISABLED" ]; then say "  CarPlay features: switched off by the rescue card ($B_RETRY, then restart)"; return 1; fi
     if [ -e "$PERSIST/ok.$_k_set" ]; then say "  CarPlay features (set $_k_set): already confirmed"; return 1; fi
     if [ ! -e "$PERSIST/trial.$_k_set" ]; then say "  CarPlay features: no trial start yet (restart the unit first)"; return 1; fi
     if [ "`cat "$PERSIST/last-boot" 2>/dev/null`" != "set=$_k_set use=trial" ]; then
-        say "  CarPlay features: this is not their trial start (6. Try again, then restart)"; return 1
+        say "  CarPlay features: this is not their trial start ($B_RETRY, then restart)"; return 1
     fi
     touch "$PERSIST/ok.$_k_set" && [ -e "$PERSIST/ok.$_k_set" ] || fail "CONFIRM_MARKER_FAILED"
     echo "gem-ok set=$_k_set" >> "$PERSIST/boot.log" 2>/dev/null
@@ -939,11 +942,11 @@ java_confirm_try() {
 
 aa_confirm_try() {
     _k_aa=`aa_set_id $AAMODE`
-    if [ -e "$PERSIST/DISABLED" ]; then say "  Android Auto: switched off by the rescue card (6. Try again, then restart)"; return 1; fi
+    if [ -e "$PERSIST/DISABLED" ]; then say "  Android Auto: switched off by the rescue card ($B_RETRY, then restart)"; return 1; fi
     if [ -e "$PERSIST/aa-ok.$_k_aa" ]; then say "  Android Auto (set $_k_aa): already confirmed"; return 1; fi
-    if [ ! -e "$PERSIST/aa-trial.$_k_aa" ]; then say "  Android Auto: no trial yet (connect the phone first, then 5 again)"; return 1; fi
+    if [ ! -e "$PERSIST/aa-trial.$_k_aa" ]; then say "  Android Auto: no trial yet (connect the phone first, then $B_CONFIRM again)"; return 1; fi
     if [ ! -e "$RAMDISK/pmcp-aa-trial.$_k_aa" ]; then
-        say "  Android Auto: this is not its trial start (6. Try again, then restart)"; return 1
+        say "  Android Auto: this is not its trial start ($B_RETRY, then restart)"; return 1
     fi
     rm -f "$PERSIST"/aa-ok.* 2>/dev/null
     touch "$PERSIST/aa-ok.$_k_aa" && [ -e "$PERSIST/aa-ok.$_k_aa" ] || fail "AA_CONFIRM_MARKER_FAILED"
@@ -1172,7 +1175,7 @@ do_aa_log_save() {
     flush
     aa_nav_counts
     say "PMCP_AA_LOG_SAVED file=logs/aa-log-$_l_n.txt bytes=$_l_have nav_0x8006=$_c_6 nav_0x8007=$_c_7"
-    say "To the computer: log card (card 3) in update mode. Up to $AA_LOG_MAX logs are kept; main menu 9 deletes them."
+    say "To the computer: log card (card 3) in update mode. Up to $AA_LOG_MAX logs are kept; $B_LOGS deletes them."
 }
 
 # Everything pmcp saves for the log card: the whole logs/ directory (AA and CarPlay logs, temp files, anything else in
@@ -1241,7 +1244,7 @@ do_aa_status() {
         elif [ -e "$PERSIST/aa-trial.$SET" ]; then say "  set $SET: trial used, not confirmed (factory AA now; Try again)"
         else say "  set $SET: waiting for the first AA connection (trial)"; fi
     fi
-    [ "$AAMODE" = gammax ] && say "  EXPERIMENTAL set (aa_advanced); main menu 3 goes back to the stable set"
+    [ "$AAMODE" = gammax ] && say "  EXPERIMENTAL set (aa_advanced); $B_AA goes back to the stable set"
     [ -s "$RAMDISK/pmcp-aa-last" ] && say "Last gal start: `cat "$RAMDISK/pmcp-aa-last"`"
     # one line from awk (gawk on the unit; no tr there: "tr: cannot execute", seen on the unit 2026-11-11), outside
     # double quotes: ksh misparses double quotes in a backtick command inside a double-quoted string
@@ -1758,7 +1761,7 @@ do_features_reset() {
     case "$CORE_STATE" in VIDEO|JAVA) ;; *) fail "POST_FEATURES_RESET_STATE_${STATE}_PRESS_8_REMOVE_EVERYTHING" ;; esac
     flush
     say "PMCP_FEATURES_RESET_OK (state now $STATE)"
-    [ "$AASYS" = unknown ] && say "Android Auto files of a version this card does not support: 3. Install Android Auto, then 4 again."
+    [ "$AASYS" = unknown ] && say "Android Auto files of a version this card does not support: $B_AA, then $B_FEAT again."
     return 0
 }
 
@@ -1828,7 +1831,7 @@ do_cp_log_save() {
     flush
     _l_sup=no; [ -s "$RAMDISK/carplay-cluster-supervisor.log" ] && _l_sup=yes
     say "PMCP_CP_LOG_SAVED file=logs/cp-log-$_l_n.txt bytes=$_l_have supervisor_log=$_l_sup"
-    say "To the computer: log card (card 3) in update mode. Up to $CP_LOG_MAX CarPlay logs are kept; main menu 9 deletes them."
+    say "To the computer: log card (card 3) in update mode. Up to $CP_LOG_MAX CarPlay logs are kept; $B_LOGS deletes them."
 }
 
 # stage_set_files "names" -> stages HMI_BOOT.pmcp-new in ROOT (ids from the manifest), checks it reads back
@@ -1895,7 +1898,7 @@ do_java_on() {
     [ "$STATE" = JAVA ] || fail "POST_JAVA_ON_STATE_${STATE}_RUN_RESTORE"
     flush
     say "PMCP_JAVA_ON_OK package=$ARG set=`boot_set_id`"
-    say "Reboot the unit. The first boot is a trial: if everything works, press 5. Confirm in GEM during that boot."
+    say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
     say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
 }
 
@@ -2056,7 +2059,7 @@ EOF
     say "  was:$want (from: $cur)"
     [ -n "$_u_lsd" ] && say "  lsd.sh: replaced by this card's (it was neither factory nor this card's)"
     say "PMCP_JAVA_UPDATE_OK set=`boot_set_id`"
-    say "Reboot the unit. The first boot is a trial: if everything works, press 5. Confirm in GEM during that boot."
+    say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
     say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
 }
 
@@ -2351,7 +2354,7 @@ EOF
         else
             # a set this card cannot read: this card's main menu 4 packages instead
             _pk=" `java_catalog | while read _a _b; do [ "$_a" = sl ] || echo $_a; done`"
-            say "PMCP_NOTE the Java set on the unit is not readable by this card: main menu 4's packages instead"
+            say "PMCP_NOTE the Java set on the unit is not readable by this card: $B_FEAT's packages instead"
         fi
     fi
     case "$RGSYS" in on|old) say "PMCP_PLAN rg-system-on" ;;
@@ -2365,7 +2368,7 @@ EOF
         case "$_o" in direct|ring) say "PMCP_PLAN aa-output $_o" ;; esac
     fi
     _m=`cat "$SL_MODE" 2>/dev/null`
-    case "$_m" in street|turnto) say "PMCP_NOTE speed-limit mode now: $_m (set it again after 5. Confirm, on the settings page)" ;; esac
+    case "$_m" in street|turnto) say "PMCP_NOTE speed-limit mode now: $_m (set it again after $B_CONFIRM, on the settings page)" ;; esac
     say "PMCP_REINSTALL_PLAN_OK"
 }
 
@@ -2376,14 +2379,14 @@ do_status() {
     [ -n "$STATE_WHY" ] && say "  $STATE_WHY"
     [ -s "$ROOT/PMCP_VERSION" ] && say "Installed: `cat "$ROOT/PMCP_VERSION"` variant `cat "$ROOT/VARIANT" 2>/dev/null`"
     [ "$STATE" = JAVA ] && say "Java set: `boot_set_id`"
-    [ -n "$JAVA_OLD_SET" ] && say "  packages whose JAR is not this card's: $JAVA_OLD_SET (4. Install additional features replaces them)"
-    [ -n "$JAVA_STRAY" ] && say "  unused JAR files (not loaded): $JAVA_STRAY (4. Install additional features removes them)"
-    [ -n "$LSD_OLD" ] && say "  lsd.sh neither factory nor this card's (4. Install additional features replaces it)"
+    [ -n "$JAVA_OLD_SET" ] && say "  packages whose JAR is not this card's: $JAVA_OLD_SET ($B_FEAT replaces them)"
+    [ -n "$JAVA_STRAY" ] && say "  unused JAR files (not loaded): $JAVA_STRAY ($B_FEAT removes them)"
+    [ -n "$LSD_OLD" ] && say "  lsd.sh neither factory nor this card's ($B_FEAT replaces it)"
     say "Route guidance system: $RGSYS"
-    [ "$RGSYS" = old ] && say "  driver, iap2.cfg or reader not this card's (4. Install additional features replaces them)"
+    [ "$RGSYS" = old ] && say "  driver, iap2.cfg or reader not this card's ($B_FEAT replaces them)"
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
     _st_dm=`dm_path_state`
-    [ "$_st_dm" = factory ] || say "VW encoder MOST path: $_st_dm (displaymanager.json; factory: dm-path factory or 8. Remove everything)"
+    [ "$_st_dm" = factory ] || say "VW encoder MOST path: $_st_dm (displaymanager.json; factory: dm-path factory or $B_REMOVE)"
     bridge_status
     if [ -d "$PERSIST" ]; then
         say "Trial markers: `ls "$PERSIST" 2>/dev/null`"
@@ -2661,7 +2664,7 @@ bridge_status() {
     case "$_bs_a" in
         mathsls) set -- `manifest_get BRIDGE`; say "MOST bridge: mathsls (`first8 $1`, fallback)" ;;
         pmcp-most) set -- `manifest_get PMCP_MOST`; say "MOST bridge: pmcp-most (`first8 $1`, default)" ;;
-        *) say "MOST bridge: not this card's file (2. Install CarPlay, or a Bridge button, replaces it)" ;;
+        *) say "MOST bridge: not this card's file ($B_MAP, or a Bridge button, replaces it)" ;;
     esac
     _bs_dw=other; bridge_wrapper_ok && _bs_dw="pmcp-most (writes the MOST owner)"
     set -- `manifest_get WRAPPER`; matches "$DIO" "$1" "$2" && _bs_dw=mathsls
@@ -2671,7 +2674,7 @@ bridge_status() {
     [ -n "$_bs_s" ] || _bs_s="not a file of this card"
     say "  MOST supervisor: $_bs_s; wanted: $_bs_sw"
     if ! bridge_set_ok "$_bs_w"; then
-        say "  not the wanted set (an older install or an interrupted switch): 2. Install CarPlay, or the Bridge button, puts it in place"
+        say "  not the wanted set (an older install or an interrupted switch): $B_MAP, or the Bridge button, puts it in place"
     fi
     _bs_cs=`cat "$RAMDISK/most-src/consumer" 2>/dev/null`
     [ -n "$_bs_cs" ] && say "  bridge status (this start): $_bs_cs"
@@ -2682,7 +2685,7 @@ bridge_status() {
 # end of pmcp-most's own logs (all in /ramdisk; changes nothing, only the GEM log gets the output)
 do_bridge_status() {
     if [ ! -e "$ROOT/altscreen-most-bridge" ]; then
-        say "MOST bridge: none (no CarPlay map installed; main menu 2 installs it)"
+        say "MOST bridge: none (no CarPlay map installed; $B_MAP installs it)"
         return 0
     fi
     bridge_status
@@ -2753,7 +2756,7 @@ do_dm_path() {
         return 0
     fi
     # pmcp: only with this card's lsd.sh (JAVA: its block makes the link at every start)
-    [ "$STATE" = JAVA ] || fail "DM_PATH_PMCP_NEEDS_JAVA_STATE_$STATE (main menu 4 first)"
+    [ "$STATE" = JAVA ] || fail "DM_PATH_PMCP_NEEDS_JAVA_STATE_$STATE ($B_FEAT first)"
     set -- `manifest_get DM_JSON`; _dp_sha=$1; _dp_size=$2; _dp_path=$3
     [ -n "$_dp_sha" ] || fail "DM_JSON_NOT_ON_THIS_CARD"
     check "$PAYLOAD/$_dp_path" "$_dp_sha" "$_dp_size" DM_JSON
@@ -2775,7 +2778,7 @@ do_dm_path() {
     [ "`dm_path_state`" = pmcp ] || fail "POST_DM_PATH_PMCP_`dm_path_state`"
     flush
     say "PMCP_DM_PATH_OK path=pmcp (from the next unit start; link now: `dm_link_state`)"
-    say "No VW map on the AID after the restart: dm-path factory, restart (or 8. Remove everything, or the rescue card)."
+    say "No VW map on the AID after the restart: dm-path factory, restart (or $B_REMOVE, or the rescue card)."
 }
 
 do_dm_link() {
@@ -2829,7 +2832,7 @@ do_dm_diag() {
     _dd_x=`grep -c 'does not exists' "$_dd_f" 2>/dev/null`
     say "  failed opens in the log: ${_dd_e:-0}; path missing: ${_dd_x:-0}"
     say "  isoTX2 open by displaymanager now: `dmx pidin -p displaymanager fd 2>/dev/null | grep -c 'isoTX2'`"
-    say "PMCP_DM_DIAG_OK file=logs/dm-diag-$_dd_n.txt (log card; main menu 9 deletes it)"
+    say "PMCP_DM_DIAG_OK file=logs/dm-diag-$_dd_n.txt (log card; $B_LOGS deletes it)"
 }
 #@@EXP_END
 say "pmcp $PMCP_VERSION: $ACTION $ARG"
