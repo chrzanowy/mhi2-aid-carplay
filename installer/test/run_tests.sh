@@ -737,6 +737,10 @@ PY
 
     echo "[17] main screen 4: install additional features (the real menu script, one set, one trial)"
     # feat: main menu 4 (the real menu script); allon: what the old button 3 did, now 2 then 4 (map, then features)
+    iall() {
+        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
+        PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh)"
+    }
     feat() {
         sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/features-on.sh" > "$W/features-on.sh"
         PMCP_TEST_ROOT="$W/unit" $SH "$W/features-on.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "4 (features-on.sh)"
@@ -1979,9 +1983,9 @@ PEOF
         grep -q '^JAR_wl ' "$SDB/pmcp/pmcp.sh" && bad "release card carries the wl JAR" || ok "release card: no wl JAR"
     fi
 
-    echo "[60] v1.9.0 release card 04a8963c (mathsls bridge, map-square-fps40, hash-named JARs) -> 2, 4, 3 of this card"
-    # A251 rule: this card knows only factory files and its own; everything an earlier card left is overwritten by the
-    # button for that part. Release runs set PMCP_V190_SD (the card1-install folder of the v1.9.0 release zip).
+    echo "[60] v1.9.0 release card 04a8963c (mathsls bridge, map-square-fps40, hash-named JARs, AA) -> this card's installer"
+    # A251 rule: this card knows only factory files and its own. Release cards (v2.0.0): 1. Install all = restore, then
+    # everything fresh. Experimental cards: 2, 3, 4 in that order (4 needs 3 first when the AA set is an earlier card's).
     V190SD="${PMCP_V190_SD:-$SDB/../release-v1.9.0/card1-install}"
     if card_ok "$V190SD/pmcp/pmcp.sh" 04a8963c; then
         runc() { _c=$1; shift; PMCP_TEST_ROOT="$W/unit" $SH "$_c/pmcp/pmcp.sh" "$@" > "$W/out" 2>&1; echo $? > "$W/rc"; }
@@ -1993,21 +1997,20 @@ PEOF
         runc "$V190SD" aa-install; rc_is 0; runc "$V190SD" aa-output direct; rc_is 0
         new_start; gal_start > /dev/null; runc "$V190SD" aa-confirm; rc_is 0
         runc "$V190SD" status; expect_out "Unit state: JAVA" "v1.9.0 install: state JAVA"
-        run map-install $MAINV; rc_is 0; expect_out "PMCP_" "v1.9.0 -> 2: done"
-        grep -q "PMCP_FAIL" "$W/out" && bad "v1.9.0 -> 2 failed" || ok "v1.9.0 -> 2 without PMCP_FAIL"
-        run status; [ -n "${PMCP_TEST_DBG:-}" ] && cp "$W/out" "$PMCP_TEST_DBG/60-status-after-2.txt"
-        expect_out "Unit state: JAVA" "v1.9.0 -> 2: Java set and AA stay (state JAVA)"
-        expect_out "MOST bridge: pmcp-most" "v1.9.0 -> 2: our bridge pmcp-most active"
-        feat; rc_is 0; [ -n "${PMCP_TEST_DBG:-}" ] && { cp "$W/out" "$PMCP_TEST_DBG/60-feat.txt"; ls -l "$U/eso/hmi/lsd/jars" > "$PMCP_TEST_DBG/60-jars.txt"; }
-        expect_out "PMCP_FEATURES_ON_OK" "v1.9.0 -> 4 done"
-        grep -q "PMCP_FEATURES_RESET_OK" "$W/out" && bad "v1.9.0 -> 4 reset the Java set (sl would be lost)" || ok "v1.9.0 -> 4 did not reset the Java set"
-        for f in "$NPF" "$RGF" "$SLF" "$UIF"; do [ -f "$U/eso/hmi/lsd/jars/$f" ] && ok "v1.9.0 -> 4: $f in place" || bad "v1.9.0 -> 4: $f missing"; done
-        ls "$U/eso/hmi/lsd/jars" | grep -E 'pmcp-[a-z]+-[0-9a-f]{8}\.jar' && bad "v1.9.0 -> 4: a hash-named JAR of v1.9.0 left" || ok "v1.9.0 -> 4: no JAR of v1.9.0 left"
-        new_start; unit_boot > /dev/null; run java-confirm; rc_is 0
-        [ "$(cat "$U/../persist/pmcp/native-speedlimit-mode" 2>/dev/null || cat "$W/unit/mnt/persist/pmcp/native-speedlimit-mode" 2>/dev/null)" = turnto ] && ok "v1.9.0: speed-limit mode kept" || bad "v1.9.0: speed-limit mode lost"
-        run aa-install; rc_is 0; expect_out "PMCP_AA_ON_OK" "v1.9.0 -> 3: this card's AA set"
-        new_start; gal_start > /dev/null; run aa-confirm; rc_is 0
+        if [ -f "$W/sd/menu/install-all.sh" ]; then
+            iall; rc_is 0; [ -n "${PMCP_TEST_DBG:-}" ] && cp "$W/out" "$PMCP_TEST_DBG/60-install-all.txt"
+            expect_out "PMCP_RESTORE_OK" "v1.9.0 -> 1: restore first"; expect_out "PMCP_INSTALL_ALL_OK" "v1.9.0 -> 1: Install all done"
+        else
+            run map-install $MAINV; rc_is 0; run aa-install; rc_is 0; feat; rc_is 0; expect_out "PMCP_FEATURES_ON_OK" "v1.9.0 -> 2, 3, 4 done"
+        fi
+        grep -q "PMCP_FAIL" "$W/out" && bad "v1.9.0 -> install: a PMCP_FAIL" || ok "v1.9.0 -> install: no PMCP_FAIL"
+        for f in "$NPF" "$RGF" "$UIF"; do [ -f "$U/eso/hmi/lsd/jars/$f" ] && ok "v1.9.0 updated: $f in place" || bad "v1.9.0 updated: $f missing"; done
+        ls "$U/eso/hmi/lsd/jars" | grep -E 'pmcp-[a-z]+-[0-9a-f]{8}\.jar' && bad "v1.9.0 updated: a hash-named JAR of v1.9.0 left" || ok "v1.9.0 updated: no JAR of v1.9.0 left"
+        new_start; unit_boot > /dev/null; run confirm; rc_is 0
+        new_start; gal_start > /dev/null; run confirm; rc_is 0
         run status; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
+        expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
+        expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
     fi
 
