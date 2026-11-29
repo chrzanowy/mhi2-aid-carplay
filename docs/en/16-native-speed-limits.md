@@ -32,17 +32,17 @@ vehicle restart remains to be confirmed. Additional firmware and cluster combina
 
 ## Install and confirm the optional package
 
-Start with a working install (main menu "4. Install additional features" and "5. Confirm"; `sl` needs v1.4.1 or
+Start with a working install (main menu "1. Install all" and "2. Confirm"; `sl` needs v1.4.1 or
 later). The normal installation and Java recovery mechanism are
 described in the [in-car guide](09-in-car-guide.md). GEM button texts are quoted exactly; the action is in brackets.
 
-1. "1. Check card and unit (read-only)" (`verify`).
+1. `pmcp_advanced` → `diagnostics`: "Check card and unit (read-only)" (`verify`).
 2. `pmcp_advanced` → `features`: "On sl: native VW map speed limit in the AID road text (optional, output off
-   until enabled)" (`java-on sl`). Its output mode starts off. Main menu 4 never installs this package.
+   until enabled)" (`java-on sl`). Its output mode starts off. "1. Install all" never installs this package.
 3. Restart the unit (hold the volume knob ~10 s). This start is the Java trial for the new set.
 4. Check that menus, audio, CarPlay, map and guidance work. `diagnostics`: "Speed limit status: mode and native VW limit data
    (read-only)" (`speedlimit-status`) should show `status=valid` and a `speed_limit_raw` value while driving.
-5. In that same start: "5. Confirm: everything works (in the first start after 3 or 4)" (`confirm`), or on the unit
+5. In that same start: "2. Confirm: everything works (in the first start after 1)" (`confirm`), or on the unit
    App-Connect > Settings > AID navigation configuration > Changes > "Save: everything works".
 6. On the unit: App-Connect > Settings > AID navigation configuration > Speed limit > "Before street name" (`turnto`), or the trial
    "Street name (trial)" (`street`).

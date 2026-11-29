@@ -20,24 +20,24 @@ i zestawy AA od A188 nie potrzebują listy). `install.sh` wybiera profil z `vers
 |---|---|---|
 | 0 Karta ratunkowa | nic w radiu (osobna karta z `installer/build_rescue.py`) | sprawdzona w aucie (`RESULT=OK`; do v1.3 `WYNIK=OK`) |
 | A Obraz CarPlay + warianty `core.so` | `dio_manager` → wrapper, `/mnt/app/carplaymaps` | działa |
-| B Mechanizm Java + NavActiveIgnore | jeden stały blok w `lsd.sh` + JAR | działa; przycisk „4. Install additional features” na ekranie głównym (od v1.2.0 bez odblokowania) |
+| B Mechanizm Java + NavActiveIgnore | jeden stały blok w `lsd.sh` + JAR | działa; część głównego przycisku „1. Install all” (od v1.2.0 bez odblokowania) |
 | C Parametry mapy iPhone'a w URL | tylko `core.so` (wariant `url-map-hybrid`, `showSpeedLimit=yes`) | w menu; na tej jednostce parametr nic nie pokazuje |
 | D Tytuł i wykonawca | JAR `pmcp-np.jar` (`HsmTarget` + `CurrentStationInfo`) | działa ([`nowplaying/`](../../nowplaying/README.pl.md)) |
 | E Natywne prowadzenie (port Tomasza) | „Route guidance system” (sterownik iAP2 z bramką logu, `iap2.cfg`, czytnik `pmcp-r1`) + jeden JAR `pmcp-guidance.jar` (paczka `rg`: strzałki, pasy, pasek odległości, ulica, ETA, zastępcze strzałki) | działa ([`rg/`](../../rg/README.pl.md)) |
 | F Zoom z kierownicy | JAR `pmcp-zoom.jar` (hook w `DSIKeyPanelDispatcher`, tylko krótkie naciśnięcie) | działa ([`hmiextras/`](../../hmiextras/README.pl.md)) |
 | G Dzień/noc mapy na AID | JAR `pmcp-dn.jar` (hooki w `ASLHandler`) | działa ([`hmiextras/`](../../hmiextras/README.pl.md)) |
 
-**Etap A nie dotyka HMI** (Java): najgorszy skutek to brak CarPlay/AA, a GEM i „8. Remove everything” działają.
+**Etap A nie dotyka HMI** (Java): najgorszy skutek to brak CarPlay/AA, a GEM i „5. Remove everything” działają.
 
 **Wszystko w Javie przechodzi przez jeden blok w `lsd.sh`** (przed startem J9, nic po nim) z próbnym startem:
 - blok czyta jeden plik: `/mnt/app/carplaymaps/HMI_BOOT` = `ID_ZESTAWU JAR JAR …` (ID = `nazwa-8 znaków sha` połączone `+`).
   `pmcp.sh` podmienia go jednym `mv`, więc przy zaniku zasilania start widzi stary albo nowy zestaw, nigdy mieszankę;
 - nowy zestaw ładuje się **raz** próbnie (`/mnt/persist/pmcp/trial.<ID>`);
-- zostaje na stałe **tylko po naciśnięciu w GEM „5. Confirm” (`confirm`) w trakcie tego startu próbnego**. `lsd.sh` przy każdym starcie najpierw
+- zostaje na stałe **tylko po naciśnięciu w GEM „2. Confirm” (`confirm`) w trakcie tego startu próbnego**. `lsd.sh` przy każdym starcie najpierw
   usuwa, potem zapisuje `/mnt/persist/pmcp/last-boot` (`set=<ID> use=trial|yes|no`); `confirm` (dla zestawu Java; samo `java-confirm` robi to samo) wymaga `use=trial` dla bieżącego ID,
   braku `ok.<ID>` i braku `DISABLED`. Fabryczny start po nieudanej próbie nie może więc potwierdzić zepsutego zestawu;
 - **nie ma automatycznego potwierdzenia**. Żywy proces J9 nie dowodzi działającego HMI;
-- bez potwierdzenia **każdy następny start (np. reset pokrętłem) jest fabryczny**; ponowna próba: „6. Try again”;
+- bez potwierdzenia **każdy następny start (np. reset pokrętłem) jest fabryczny**; ponowna próba: „3. Try again”;
 - **w trybie aktualizacji (`RUN_MODE=swdl`) blok nic nie robi** (fabryczny `lsd.sh` uruchamia HMI także w tym trybie, z kopią `jars/`
   w `/ramdisk`). Karta ratunkowa zawsze trafia na fabryczne HMI;
 - `/mnt/persist/pmcp/DISABLED` (karta ratunkowa) wyłącza blok całkowicie.
@@ -65,7 +65,7 @@ Aktualne hashe `core.so` i JAR-ów są w manifeście, który generuje `installer
 Celowo pominięte: `libcardshim.so` mathsls (`zoomFactor` 1.5, `properties`/`uid` wyświetlacza). Wariant `map-square` przejmuje
 więc tylko układ safe area mathsls, nie całą ich konfigurację.
 
-Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „5. Confirm”), wszystkie z `build_core.py`, wszystkie
+Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „2. Confirm”), wszystkie z `build_core.py`, wszystkie
 240×144 mm. Safe area = x / y / szerokość / wysokość na strumieniu 800×480:
 
 | Wariant | URL | Safe area | Opis |
@@ -111,7 +111,7 @@ Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „5. Co
    - `UNKNOWN`: cokolwiek innego, np. inny mod albo zmieniony `lsd.sh`. **Wszystko jest odrzucane.**
    - Android Auto (`AASYS`, od v1.5.0, pokazuje go „Status”): `off`, `on` (zestaw tej karty), `old` (cały zestaw
      wcześniejszej karty w dowolnej wersji: nasz wrapper, sprawdzona kopia fabrycznego `gal`, `libdmdt_flush.so` i poprawny
-     `AA_BOOT`, od A188 bez listy hashy; przycisk 3 ekranu głównego / `aa-install` aktualizuje go na miejscu) albo `unknown`
+     `AA_BOOT`, od A188 bez listy hashy; „1. Install all” / `aa-install` aktualizuje go na miejscu) albo `unknown`
      (zły `AA_BOOT`, brakujące pliki, przerwane usuwanie: stan radia to wtedy `PARTIAL`; `aa-install` najpierw
      go usuwa, tak jak `aa-remove`, potem instaluje zestaw tej karty). Przycisk 4 nigdy go nie zmienia (przy `unknown`
      zatrzymuje się z `FEATURES_NEED_ANDROID_AUTO_REPLACED_FIRST_PRESS_3`). `aa-remove` („AA remove”, też pierwszy krok `restore`)
@@ -159,85 +159,63 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
 1. Na komputerze: skopiuj całą zawartość katalogu karty instalacyjnej na pustą kartę (katalog główny karty).
    Sprawdź w GEM w nagłówku ekranu pmcp wersję: musi być ta z pierwszej linii `BUILD-MANIFEST.txt`.
 2. W aucie: GEM → `=>M.I.B.<=` (menu jest odchudzone: na karcie nie ma plików M.I.B., a ten ekran pokazuje od razu nasze
-   główne przyciski, bez dodatkowych kliknięć). Ekran główny (po angielsku; tylko wersje stabilne, a 2, 3
-   i 4 naprawiają albo aktualizują każdy swoją część i zastępują wersje, których ta karta nie obsługuje):
-   - „1. Check card and unit (read-only)” → `verify`;
-   - „2. Install CarPlay: the map on the AID (also repairs or updates it)” → `map-install map-square-kf10`: na radiu
-     fabrycznym `install` (etap A, `PMCP_INSTALL_OK`); na instalacji pmcp `switch map-square-kf10`, gdy aktywny jest inny
-     układ (`PMCP_SWITCH_OK`), inaczej `PMCP_MAP_INSTALL_OK (already installed ...)`; przy pomieszanych plikach mapy
-     `restore` (zweryfikowane pliki fabryczne), potem `install` (Android Auto i funkcje znikają razem z nim: ponownie 3
-     i/lub 4); pliki innego moda: nic nie jest zmieniane;
-   - „3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)” → `aa-install` (`PMCP_AA_ON_OK mode=gamma`):
-     nieobsługiwany zestaw AA najpierw jest usuwany (tylko z `gal.real` z fabrycznym hashem, inaczej zatrzymuje się
-     i niczego nie zmienia), zestaw wcześniejszej karty (`old`, dowolna nasza wersja) jest aktualizowany na
-     miejscu; zestaw tej karty, który już jest (także ten zainstalowany przez v1.5.0), daje `PMCP_AA_INSTALL_OK (already
-     installed: ..., nothing changed)`. Gdy jednocześnie są nieobsługiwane pliki Android Auto i nieobsługiwane pliki
-     prowadzenia / Javy, 3 zatrzymuje się z `AA_INSTALL_NEEDS_THE_FEATURES_REPAIRED_FIRST_PRESS_4_THEN_3`: wtedy 4
-     przywraca pliki Javy i zatrzymuje się, prosząc o 3; potem 3, potem znowu 4;
-   - „4. Install additional features: route guidance, zoom, day/night, song title, settings page (needs 2)” → skrypt menu
-     `features-on.sh`: `features-reset` (pliki prowadzenia / Javy, których ta karta nie obsługuje, np. zestaw z nieznaną
-     paczką albo po karcie ratunkowej, wracają do zweryfikowanych kopii fabrycznych), `rg-update`, `java-update`,
-     `rg-system-on`, potem `java-on` nai, np, rg, zoom, dn po kolei (jeden zestaw, jeden start próbny; bez `sl`, mapy nie
-     rusza); stop na pierwszym `PMCP_FAIL` (`PMCP_FAIL=FEATURES_STOPPED_AT_...`), `*_ALREADY_*` liczy się jako zrobione,
-     więc ten sam przycisk doprowadza każdą wcześniejszą instalację do zestawu z karty (`PMCP_FEATURES_ON_OK`). Wymaga 2
-     i zatrzymuje się, gdy są pliki Android Auto w nieobsługiwanej wersji (najpierw 3);
-   - „5. Confirm: everything works (in the first start after 3 or 4)” → `confirm` (`PMCP_CONFIRM_OK`): jedno
-     potwierdzenie dla startu próbnego zestawu Java i dla próby Android Auto (pierwsze połączenie AA w starcie po
-     `aa-install`); gdy w próbie jest tylko jedno, potwierdza to jedno i pisze, dlaczego nie drugie (np. „connect the phone
-     first, then 5 again”);
-   - „6. Try again: the next start is a new trial” → `retry` (obie próby, która nie jest potwierdzona);
-   - „7. Status (read-only)”, „8. Remove everything (back to factory files)” → `restore`;
-   - „9. Delete saved logs: CarPlay and Android Auto (after the log card copied them)” (`log-clear`), jedyny przycisk
+   główne przyciski, bez dodatkowych kliknięć). Ekran główny karty wydania (po angielsku):
+   - „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”:
+     najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych; na fabrycznym radiu nie ma
+     czego usuwać), potem instaluje od nowa: mapę (`map-square-kf10`, 30 kl./s, IDR co 10 klatek, nasz most pmcp-most),
+     system prowadzenia (sterownik iAP2, `iap2.cfg`, reader), paczki Java nai, np, rg, zoom, dn, ui (jeden zestaw, jeden
+     start próbny) i Android Auto. Kończy się `PMCP_INSTALL_ALL_OK`. Aktualizacja z dowolnego wcześniejszego wydania
+     (testowana z v1.9.0) to tylko ten przycisk, restart i „2. Confirm”. Opcjonalna paczka `sl` i jej tryb ograniczenia
+     prędkości nie są przez niego zachowywane (włącz `sl` ponownie w `pmcp_advanced` → `features`, jeśli chcesz);
+   - „2. Confirm: everything works (in the first start after 1)” → `confirm` (`PMCP_CONFIRM_OK`): jedno
+     potwierdzenie dla startu próbnego zestawu Java i dla próby Android Auto (pierwsze połączenie AA w starcie po 1);
+     gdy w próbie jest tylko jedno, potwierdza to jedno i pisze, dlaczego nie drugie (np. „connect the phone
+     first, then 2 again”);
+   - „3. Try again: the next start is a new trial” → `retry` (obie próby, która nie jest potwierdzona);
+   - „4. Status (read-only)”;
+   - „5. Remove everything (back to factory files)” → `restore`;
+   - „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)” (`log-clear`), jedyny przycisk
      kasowania: logi AA i CarPlay, nagrane wideo z telefonu, niedokończony plik przełącznika AA, `boot.log` i `boot.log.1`,
      starsza połowa `gem.log`; wybrane wyjście AA i wszystkie znaczniki instalacji zostają;
-   - „10. Reinstall: remove everything, then this card's versions of what was on” (A188): najpierw `reinstall-plan`
-     (tylko odczyt: układ mapy, system prowadzenia, te same paczki Javy, Android Auto i jego wyjście, jako linie
-     `PMCP_PLAN`), potem `restore`, potem każda zaplanowana akcja. Plan żyje w pamięci skryptu przycisku, więc przerwanie
-     zostawia pliki fabryczne albo kroki zrobione do tej pory (2, 3 i 4 obsługują oba stany). Tryb ograniczenia prędkości
-     jest tylko zgłaszany: wymaga potwierdzonego zestawu, więc ustawia się go ponownie po 5. Confirm. Na fabrycznym radiu
-     niczego nie zmienia (`REINSTALL_NOTHING_INSTALLED_USE_2_3_4`), a gdy `restore` odmawia, nic więcej się nie wykonuje;
-   - podekran `pmcp_advanced` („Advanced” na ekranie, pod 10) z trzema podekranami:
-     `diagnostics` (tylko odczyt i logi): „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
+   - podekran `pmcp_advanced` („Advanced” na ekranie, pod 6) z trzema podekranami:
+     `diagnostics` (tylko odczyt i logi): „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
      ścisłe mapowanie; gdzie pokazuje main 0, paczka `rg` może jeszcze pokazać strzałkę zastępczą), „Navigation
      diagnostics: …”, „CP save log: copy this start's CarPlay log to the unit (for the log card)” (`cp-log-save`),
      oraz „Speed limit status: …”;
-     `features` (pierwszy start po zmianie jest próbny): „Route guidance system on (iAP2 driver, iap2.cfg, reader)”,
+     `features` (pojedyncze funkcje włącz/wyłącz; pierwszy start po zmianie jest próbny): „Route guidance system on (iAP2 driver, iap2.cfg, reader)”,
      „Route guidance system off (factory iAP2 driver and iap2.cfg)”, potem „On …” i „Off …” dla każdej paczki (nai, np,
      rg, zoom, dn i opcjonalnej `sl`, którą instaluje tylko ten ekran). Akcje `rg-update` i `java-update` nie mają
-     przycisku: główne „4. Install additional features” aktualizuje w miejscu sterownik, reader i paczki Javy z
-     wcześniejszej karty, a „10. Reinstall” robi wszystko od nowa; obie akcje nadal istnieją w wierszu poleceń. Nie ma
-     też przycisków układu mapy (tylko domyślny `map-square-kf10` daje „2. Install CarPlay”; `pmcp.sh switch <wariant>`
+     przycisku: „1. Install all” zastępuje sterownik, reader i paczki Javy z wcześniejszej karty; obie akcje nadal istnieją
+     w wierszu poleceń. Nie ma
+     też przycisków układu mapy (instaluje się tylko domyślny `map-square-kf10`; `pmcp.sh switch <wariant>`
      i `install <wariant>` zostają w wierszu poleceń);
-     `aa_advanced`: „AA Confirm: AA works (only in the start of the AA trial; 5 does the same)”, „AA Try again: the next
+     `aa_advanced` (szczegóły Android Auto): „AA Confirm: AA works (only in the start of the AA trial; 2 does the same)”, „AA Try again: the next
      AA connection is a new trial”, „AA status and stream analysis (read-only)”, „AA save log: …”, „AA remove (factory Android Auto back)”. Karty eksperymentalne (nie wydania) dodają swoje
      eksperymentalne oprogramowanie Android Auto tylko na tym ekranie.
+     Zapasowy most mathsls jest w `diagnostics` (zob. „Własny most MOST” niżej). Karty eksperymentalne zachowują stare
+     przyciski części (Check, Install CarPlay, Install Android Auto, Install additional features, Reinstall) na ekranie głównym.
    Żadna akcja nie wymaga pliku odblokowania (do v1.1.0 akcje Java i systemu prowadzenia wymagały `pmcp/ODBLOKUJ_ETAP_B`).
 3. Wynik jest na ekranie GEM. Karta SD jest w GEM tylko do odczytu (nawet `mount -uw` się nie udaje), więc logu nie da się
    zapisać na kartę. Wynik każdego przycisku trafia więc do radia: `/mnt/persist/pmcp/gem.log` (najwyżej ~2 x 32 KB,
-   starsza połowa w `gem.log.1`; tylko gdy pmcp już utworzył `/mnt/persist/pmcp`), kopiuje go karta logów, „9. Delete saved
+   starsza połowa w `gem.log.1`; tylko gdy pmcp już utworzył `/mnt/persist/pmcp`), kopiuje go karta logów, „6. Delete saved
    logs” go czyści, „Remove everything” usuwa. Przyciski tylko do odczytu nie zmieniają niczego zainstalowanego; ich wynik
    też jest dopisywany do gem.log. Gdy nie da się zapisać nigdzie: `PMCP_WARN=NO_LOG_WRITABLE`, akcja działa dalej. **Rób zdjęcia ekranu.** Jeśli karta jest zapisywalna, log trafia też do `/pmcp/log/pmcp-<akcja>-<pid>.log`.
 
 Wszystkie etykiety są po angielsku (od v1.4) i w czystym ASCII.
 
 Kolejność (jedna wizyta w aucie):
-1. „1. Check card and unit” (`verify`): tylko odczyt. Oczekiwane `PMCP_VERIFY_OK state=STOCK`.
-2. „2. Install CarPlay: the map on the AID” (etap A), potem pełny restart. Jeśli na AID nie ma obrazu CarPlay: w iPhonie
-   Ustawienia → Ogólne → CarPlay → auto → „Zapomnij to auto” i podłączyć ponownie (iPhone pamięta stare wyświetlacze auta).
-   Przyciski układu mapy usunięto z menu (instaluje się tylko domyślny `map-square-kf10`).
-3. Tylko gdy mapa działa: „4. Install additional features” (i opcjonalnie „3. Install Android Auto”) → restart (start
-   próbny) → sprawdzić HMI i funkcje → **w tym samym starcie** „5. Confirm” → restart. Bez potwierdzenia następny start
-   jest fabryczny.
-4. Wycofanie: „8. Remove everything (back to factory files)” i restart.
+1. „1. Install all” (zob. wyżej), oczekiwane `PMCP_INSTALL_ALL_OK`, potem pełny restart (pokrętło głośności ~10 s). Jeśli na AID
+   nie ma obrazu CarPlay: w iPhonie Ustawienia → Ogólne → CarPlay → auto → „Zapomnij to auto” i podłączyć ponownie (iPhone
+   pamięta stare wyświetlacze auta). Przyciski układu mapy usunięto z menu (instaluje się tylko domyślny `map-square-kf10`).
+2. Ten pierwszy start jest próbny: sprawdzić HMI i funkcje (z Android Auto: podłączyć telefon) → **w tym samym starcie**
+   „2. Confirm” → restart. Bez potwierdzenia następny start jest fabryczny.
+3. Wycofanie: „5. Remove everything (back to factory files)” i restart.
 
-Aktualizacja z v1.5.0, v1.4.x albo v1.0–v1.3: „1. Check” (stan `JAVA`; „7. Status” może pokazać „Route guidance system:
-old” i „packages of an earlier card: rglu”), potem „2. Install CarPlay” (zwykle „already installed”), „3. Install Android
-Auto”, jeśli używasz Android Auto, „4. Install additional features” (uruchamia `rg-update` i `java-update`); tylko jeśli 3
-albo 4 coś zainstalowały: restart (start próbny) → „5. Confirm” w tym starcie albo „Save: everything works” na stronie ustawień
-(z v1.5.0 przycisk 4 dodaje `ui`, więc restart i 5 są potrzebne; gdy wszystkie trzy odpowiadają „already installed” /
-„nothing changed” (karta z tymi samymi funkcjami): bez restartu i bez 5). Zrób też nową kartę ratunkową (niżej).
-Karta ratunkowa jest na awarię po potwierdzeniu; wcześniejszy test jest opcjonalny.
+Aktualizacja z dowolnego wcześniejszego wydania (testowana z v1.9.0): „1. Install all”, restart (start próbny), „2. Confirm”
+w tym starcie (albo „Save: everything works” na stronie ustawień). Przy przejściu z v1.0–v1.3 zrób też nową kartę ratunkową
+(niżej). Karta ratunkowa jest na awarię po potwierdzeniu; wcześniejszy test jest opcjonalny. Sprawdzenie tylko do odczytu
+(„Check card and unit (read-only)”, na fabrycznym radiu `PMCP_VERIFY_OK state=STOCK`) jest w `pmcp_advanced` → `diagnostics`.
 
 Szczegółowy przewodnik po kolejnych krokach w aucie: [09-tutorial-w-aucie.md](09-tutorial-w-aucie.md).
 
@@ -252,7 +230,7 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   czyli `dio_manager.wrapper.sh` mathsls bez zmian plus jeden blok przed `exec`: zapisuje właściciela kontraktu MOST
   `v=1 src=wired pid=<swój pid> gen=<poprzedni+1, bez 0> since_ms=0 kind=proxy` i `wired.session` do
   `/ramdisk/most-src/` (tmp + rename). Most, nadzorca i wrapper mathsls zostają na karcie jako zapas.
-- „2. Install CarPlay” na fabrycznym radiu instaluje pmcp-most, jego wrapper i naszego nadzorcę (pod ścieżkami, których
+- „1. Install all” na fabrycznym radiu instaluje pmcp-most, jego wrapper i naszego nadzorcę (pod ścieżkami, których
   używają wrappery), ze sprawdzonymi kopiami wszystkich pięciu plików w `carplaymaps/bridge/`. Na instalacji wcześniejszej
   karty (mathsls, bez wyboru) wstawia zestaw pmcp-most i to wypisuje; potem restart (wrapper czytany raz na start radia).
 - GEM `pmcp_advanced` → `diagnostics`: „Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)”,
@@ -260,8 +238,8 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   (read-only)” (`pmcp.sh bridge-status`). Przycisk Bridge wstawia most, jego wrapper i pasującego nadzorcę (pmcp-most →
   nasz, mathsls → mathsls), każdy jednym sprawdzonym przemianowaniem; zatrzymuje działającego nadzorcę, którego plik się
   zmienił (oddaje kanał MOST). Bez próby i bez Confirm; od następnego podłączenia telefonu, wrapper od następnego startu.
-- Wybór: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` albo `mathsls`; brak = domyślny karty, pmcp-most). „2. Install
-  CarPlay” go zostawia; „10. Reinstall” przywraca wybór mathsls po swoim kroku 2. „7. Status” pokazuje aktywny most z
+- Wybór: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` albo `mathsls`; brak = domyślny karty, pmcp-most). „1. Install all”
+  startuje od domyślnego karty, więc wybór mathsls robi się ponownie w `pmcp_advanced` po instalacji. „4. Status” pokazuje aktywny most z
   sha8, wrapper, nadzorcę, co jest wybrane i stan mostu w tym starcie (`/ramdisk/most-src/consumer`).
 - Enkoder VW zostaje przy fabrycznej ścieżce MOST: nadzorca zabiera mu kanał i oddaje przez `dmdt`. Ścieżka enkodera
   przez nasze dowiązanie (`dm-path`) zostaje tylko na kartach eksperymentalnych (A226).
@@ -269,10 +247,10 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   `/mnt/persist/pmcp/most-sup`); przycisk Bridge znów ustawia pasującego nadzorcę.
 - Logi CarPlay leżą w `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), najwyżej
   512 KB, a przy wolnym miejscu poniżej 1 MB nic się nie zapisuje; w `/ramdisk` nie ma logów. „CP save log” je kopiuje
-  (razem z plikami `most-src/`: `owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); „9. Delete saved logs” je czyści.
+  (razem z plikami `most-src/`: `owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); „6. Delete saved logs” je czyści.
 - Wyjście Android Auto „CarPlay bridge” (ring) uruchamia most, który leży pod `carplaymaps/altscreen-most-bridge`;
   pmcp-most przyjmuje strażnika AA jako rodzica (tryb ring) i ustępuje żywemu właścicielowi kanału AA.
-- „8. Remove everything” usuwa wszystko (carplaymaps, znaczniki); drzewo jest znowu fabryczne.
+- „5. Remove everything” usuwa wszystko (carplaymaps, znaczniki); drzewo jest znowu fabryczne.
 - Zanik zasilania w trakcie przełączenia albo 2: pod ścieżką nadzorcy zawsze jeden z dwóch sprawdzonych mostów,
   `carplay-cluster-supervisor` jeden z dwóch sprawdzonych nadzorców, dio_manager jeden z dwóch wrapperów
   (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); ten sam przycisk jeszcze raz kończy przełączenie.
@@ -289,7 +267,7 @@ shelle `mksh` (rodzina pdksh, jak QNX) i `ksh` (ksh93). Kod wyjścia = liczba ni
   zły rozmiar `lsd.jxe`, zmieniony `lsd.sh` i obcy mod są odrzucane bez zmian w drzewie;
 - pełny łańcuch install → paczki Java (1, 2 i 5 naraz) → system prowadzenia → switch → restore daje drzewo **bajtowo identyczne** z fabrycznym;
 - **próbny start na prawdziwym bloku `lsd.sh`** połączony z `pmcp.sh`: próba → start bez potwierdzenia fabryczny →
-  „5. Confirm” odrzucone → retry → start w trybie `swdl` niczego nie ładuje i kasuje `last-boot` → potwierdzenie tylko w starcie próbnym →
+  „2. Confirm” odrzucone → retry → start w trybie `swdl` niczego nie ładuje i kasuje `last-boot` → potwierdzenie tylko w starcie próbnym →
   potwierdzony zestaw ładuje się zawsze → `DISABLED` wyłącza i blokuje potwierdzenie;
 - `lsd.sh` po łatce = fabryczny + jeden blok (sprawdzane `diff`);
 - pozostałości (`.carplaymaps-new-*`, `.carplaymaps-old-*`, `*.pmcp-*`, stare znaczniki `ok.*`) sprząta `install`; przerwany `restore`
@@ -317,7 +295,7 @@ radio samo wchodzi w tryb aktualizacji (`RUN_MODE=swdl`; nasz blok nic wtedy nie
 - system prowadzenia: fabryczny sterownik iAP2 i `iap2.cfg` z kopii (po rozmiarach; zna oba nasze sterowniki: 743,196 B
   z v1.0–v1.3 i 743,272 B z v1.4), usunięcie `SYSTEM_ON`.
 
-Obraz (etap A) zostaje, resztę sprząta potem „8. Remove everything” w GEM. Na zdrowym radiu bez pmcp skrypt nic nie zmienia, tylko zapisuje log
+Obraz (etap A) zostaje, resztę sprząta potem „5. Remove everything” w GEM. Na zdrowym radiu bez pmcp skrypt nic nie zmienia, tylko zapisuje log
 `PMCP_RESCUE_LOG.txt` (`=== PMCP RESCUE start ===` … `RESULT=OK` albo `RESULT=UNSURE` … `=== PMCP RESCUE end ===`).
 Autorun M.I.B. w trybie aktualizacji P4512 działa bez interakcji z HMI (sprawdzone w aucie).
 
@@ -334,4 +312,4 @@ przed akcjami Java; jest zalecany, nie wymuszany.
 Klasy w wersji 46, odwołania sprawdzone względem klas `java/*` jednostki (RefCheck), każde wywołanie z kodu fabrycznego osłonięte
 (narzędzia w [`buildtools/`](../../buildtools/)). Skrypty używają konstrukcji ksh z instalatora mathsls (backticki, `while read`,
 heredoc, `case`, `read` z przekierowaniem). Zabezpieczenie na wypadek błędu: próbny start z ręcznym potwierdzeniem, potem karta
-ratunkowa. Czarny ekran w starcie próbnym (przed „5. Confirm”): pokrętło głośności 10 s, następny start jest bez naszych JAR-ów.
+ratunkowa. Czarny ekran w starcie próbnym (przed „2. Confirm”): pokrętło głośności 10 s, następny start jest bez naszych JAR-ów.

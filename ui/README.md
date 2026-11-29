@@ -2,11 +2,11 @@
 
 This Java package adds an entry **AID navigation configuration** to App-Connect > Settings on the head unit
 (MU1161, the 1280x640 VW skin). The entry opens a page that uses the factory look, with native rows, drop-down lists,
-touch input and a back button. Main menu *4. Install additional features* installs it.
+touch input and a back button. Main menu *1. Install all* installs it.
 
 | Row | Choices | What it changes |
 |---|---|---|
-| Changes | Save: everything works | During a trial start (the first start after a change from the card), the same as GEM *5. Confirm*: the Java set (`ok.SET`) and/or the Android Auto set (`aa-ok.SET`) now load on every start. Without it, the next restart loads none of our JARs (lsd.sh; not the previously saved set). No SD card needed. |
+| Changes | Save: everything works | During a trial start (the first start after a change from the card), the same as GEM *2. Confirm*: the Java set (`ok.SET`) and/or the Android Auto set (`aa-ok.SET`) now load on every start. Without it, the next restart loads none of our JARs (lsd.sh; not the previously saved set). No SD card needed. |
 | Speed limit | Off / Before street name / Street name (trial) | `/mnt/persist/pmcp/native-speedlimit-mode`, the same file and bytes as the GEM buttons (`pmcp.sh speedlimit-mode off\|turnto\|street`). Package `sl` reads it within about a second. |
 | Android Auto output | pmcp MOST writer (default) / CarPlay bridge (fallback) | `PMCP_AA_OUTPUT=direct\|ring` in `/mnt/persist/pmcp/aa-extra.conf`, the same line as `pmcp.sh aa-output`. Applies at the next phone connection, no trial, no confirmation change. Only with Android Auto from pmcp in the Google Maps on the AID mode (`AA_BOOT` "gamma-…"), not after the rescue card or with `AA_DISABLED`. A saved value other than exactly `direct` or `ring` counts as the default, as in the feeder. |
 
@@ -56,15 +56,15 @@ Planned rows (later, they need changes in `core.so`): map layout, fps, IDR.
   file-system `sync` after the rename, so a power cut right after a change can bring back the previous mode.
 - A save holds the lock `/ramdisk/pmcp-speedlimit.lock` across the `fsync`, on the HMI thread (milliseconds). If the
   HMI dies inside that window, the lock stays until the next unit start, and until then GEM speed-limit and package
-  actions, also main 4 (features-reset takes the same lock), answer `SPEEDLIMIT_LOCK_BUSY`. A unit restart clears it.
+  actions, also "1. Install all" (features-reset takes the same lock), answer `SPEEDLIMIT_LOCK_BUSY`. A unit restart clears it.
 - The page checks fewer things than `pmcp.sh`: it cannot see the card or the firmware and does not compute the unit
   state; it relies on the Java set that is confirmed and running in this boot.
-- **Going back to a card without `ui`:** a card with the new GEM menu (main screen `pmcp_stream_map_aid`) replaces a
-  Java set it does not know with *4. Install additional features*, so nothing is needed first. Older cards (v1.5.0
+- **Going back to a card without `ui`:** a card with the new GEM menu (main screen `=>M.I.B.<=`) replaces a
+  Java set it does not know with *1. Install all*, so nothing is needed first. Older cards (v1.5.0
   and earlier) see such a set as PARTIAL and change nothing (fail-closed): press *Off ui* on the `ui` card first, or
   only *Remove everything* helps there (installer test [40]).
 - To remove the package for good, use *Off ui* in GEM `features`. All Java packages also have the usual
-  safety net: the trial boot plus *5. Confirm*, and the rescue card.
+  safety net: the trial boot plus *2. Confirm*, and the rescue card.
 
 ## Build
 

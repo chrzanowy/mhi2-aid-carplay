@@ -17,9 +17,8 @@ in between; the CarPlay bridge path below stays as the fallback output ("AA outp
 screen and coming back, the phone may slow down the cluster stream and, rarely, stop it; plugging the phone in again
 brings it back.
 
-Android Auto is installed with its own main-screen button in GEM, "3. Install Android Auto: Google Maps on the AID + VW
-arrows (needs 2)"; its details (AA confirm, status, logs, removal) are on the screen `pmcp_advanced` → `aa_advanced`.
-"4. Install additional features" neither installs nor removes it. CarPlay works exactly as without it.
+Android Auto is installed by the main-screen button "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"; its details (AA confirm, status, logs, removal) are on the screen `pmcp_advanced` → `aa_advanced`.
+CarPlay works exactly as without it.
 
 ## How it works
 
@@ -58,11 +57,11 @@ CarPlay).
 
 ## Safety
 
-- **Trial start:** a new AA set runs with the hook during one unit start only. After a restart without "5. Confirm"
+- **Trial start:** a new AA set runs with the hook during one unit start only. After a restart without "2. Confirm"
   (or `aa_advanced` → "AA Confirm") `gal` is factory again. `DISABLED` from the rescue card also switches the hook off.
 - **Nothing on an SD card affects `gal`:** `hook/patch_no_sd.py` removes the hook's SD card and `/tmp` paths before the build.
 - The feeder reads only its settings keys from `feeder.conf`, never paths.
-- `AA remove` and "8. Remove everything" put the factory `gal` back, only from a copy with the factory hash.
+- `AA remove` and "5. Remove everything" put the factory `gal` back, only from a copy with the factory hash.
 - AA sets of earlier cards are recognised whatever their version (our wrapper, the verified factory `gal` copy and a
   well-formed `AA_BOOT`; no list of hashes since A188): status `old`, main menu 3 brings them up to date without removing
   anything first. A set it does not know (status `unknown`) is removed first, only from the factory `gal` copy with the

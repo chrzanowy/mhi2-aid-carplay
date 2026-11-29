@@ -11,7 +11,11 @@ experimental cards of this tree (cable, Wi-Fi and Android Auto). Highlights:
 - **Our own MOST bridge pmcp-most is the default** (mathsls stays as the fallback button in `diagnostics`).
 - **The map runs at 30 fps with an IDR every 10 frames:** "2. Install CarPlay" installs `map-square-kf10`;
   `map-square-fps40` (the earlier default) stays on the card.
-- **Slim installer:** the card carries no M.I.B. files; GEM's `=>M.I.B.<=` screen shows our main buttons directly.
+- **One installer:** the main screen has "1. Install all" (it removes any earlier install first, back to the verified
+  factory files, then installs the map, route guidance, the extras and Android Auto fresh; one trial start, then
+  "2. Confirm"), "3. Try again", "4. Status", "5. Remove everything" and "6. Delete saved logs". `sl` stays optional
+  (`pmcp_advanced` → `features`). An install of any earlier release (tested from v1.9.0) is replaced the same way.
+- **Slim card:** the card carries no M.I.B. files; GEM's `=>M.I.B.<=` screen shows our main buttons directly.
 - **The installer knows only factory files and its own,** overwrites anything else in its places, and a layout switch
   or "Remove everything" no longer restarts CarPlay.
 - **Logs on the eMMC:** CarPlay and Android Auto logs in `/mnt/ota/pmcp/logs` (bounded, nothing written below 1 MB

@@ -67,75 +67,62 @@ CZĘŚĆ 2 - W AUCIE
 
   Weź obie karty do auta. Potrzebna jest tylko KARTA 1. KARTA 2 (ratunkowa) jest na awarię.
 
-  Krok 1. Sprawdzenie (niczego nie zmienia)
+  Krok 1. Instalacja wszystkiego
     Włóż KARTĘ 1. Przytrzymaj przycisk MENU około 10 sekund -> otwiera się zielone menu.
-    Wejdź w  =>M.I.B.<=  ->  pmcp_stream_map_aid.
+    Wejdź w  =>M.I.B.<=  (nasze przyciski są od razu tam).
     Górna linia musi pokazać:  @@VERSION@@
-    Naciśnij  "1. Check card and unit (read-only)".
-    Oczekiwane:  PMCP_VERIFY_OK state=STOCK
-    Cokolwiek innego: STOP, zrób zdjęcie, poproś o pomoc. Nic nie zostało zmienione.
+    Naciśnij  "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)".
+    Najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików
+    fabrycznych; na fabrycznym radiu nie ma czego usuwać), potem instaluje od nowa: mapę,
+    system prowadzenia, dodatki (tytuł utworu, zoom, dzień/noc, stronę ustawień) i Android Auto.
+    Oczekiwane:  PMCP_INSTALL_ALL_OK
+    Cokolwiek innego: STOP, zrób zdjęcie, poproś o pomoc.
+    (Opcjonalne sprawdzenie tylko do odczytu: pmcp_advanced -> diagnostics ->
+    "Check card and unit (read-only)". Niczego nie zmienia.)
 
-  Krok 2. Instalacja mapy
-    Naciśnij  "2. Install CarPlay: the map on the AID (also repairs or updates it)".
-    Oczekiwane:  PMCP_INSTALL_OK ...
-    Restart (pokrętło głośności 10 s).
+  Krok 2. Restart (start próbny)
+    Restart (pokrętło głośności 10 s). Ten pierwszy start jest PRÓBNY.
     Podłącz iPhone'a, uruchom nawigację w Apple Maps albo Google Maps i przełącz licznik
     na widok nawigacji/mapy (przyciski po prawej stronie kierownicy).
     Brak obrazu na liczniku? W iPhonie: Ustawienia -> Ogólne -> CarPlay -> twoje auto ->
-    "Zapomnij to auto", potem podłącz ponownie. Dalej nic: nie przechodź do kroku 3.
+    "Zapomnij to auto", potem podłącz ponownie.
 
-  Krok 3. Instalacja reszty (tylko jeśli mapa działa)
-    Zielone menu -> pmcp_stream_map_aid ->
-    "4. Install additional features: route guidance, zoom, day/night, song title, settings page (needs 2)".
-    (Masz już zainstalowaną wcześniejszą wersję? Zobacz AKTUALIZACJA niżej.)
-    Oczekiwane:  PMCP_FEATURES_ON_OK
-    Android Auto (opcjonalnie, telefon z Androidem): naciśnij też
-    "3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)".
-    Oczekiwane:  PMCP_AA_ON_OK mode=gamma. Zobacz docs/pl/13-instrukcja-android-auto.md.
-    Restart (pokrętło głośności 10 s). Ten start jest PRÓBNY.
-
-  Krok 4. Test, potem potwierdzenie
+  Krok 3. Test, potem potwierdzenie
     Sprawdź: CarPlay się łączy, mapa jest na liczniku, a podczas nawigacji pojawia się
     strzałka skrętu VW, dystans i godzina przyjazdu (strzałka pokazuje się, gdy auto ruszy),
     a do tego pasy ruchu, pasek odległości przed skrętem i nazwa ulicy.
-      - Z Android Auto: podłącz też telefon z Androidem i sprawdź mapę na liczniku.
+      - Z Android Auto: podłącz też telefon z Androidem (kabel), uruchom trasę w Google
+        Maps i sprawdź mapę na liczniku. Własną próbą Android Auto jest jego pierwsze
+        połączenie, więc naciśnij 2 także w tym samym starcie.
       - Wszystko działa: otwórz zielone menu i naciśnij
-        "5. Confirm: everything works (in the first start after 3 or 4)"
+        "2. Confirm: everything works (in the first start after 1)"
         W TYM SAMYM STARCIE (nie wyłączaj auta przed tym). Oczekiwane: PMCP_CONFIRM_OK
       - Coś jest nie tak albo ekran zostaje czarny: po prostu zrób restart
         (pokrętło głośności 10 s).
         Bez Confirm następny start jest oryginalny, fabryczny. Nie trzeba niczego naprawiać.
-        Żeby spróbować jeszcze raz: "6. Try again: the next start is a new trial", potem restart.
+        Żeby spróbować jeszcze raz: "3. Try again: the next start is a new trial", potem restart.
 
-  Krok 5. Jeszcze jeden restart (pokrętło głośności 10 s). Gotowe: od teraz tak to działa.
+  Krok 4. Jeszcze jeden restart (pokrętło głośności 10 s). Gotowe: od teraz tak to działa.
 
-  Żeby usunąć wszystko: "8. Remove everything (back to factory files)", potem restart.
-  "7. Status (read-only)" pokazuje, co jest zainstalowane.
+  Pozostałe przyciski na ekranie głównym:
+    "4. Status (read-only)" pokazuje, co jest zainstalowane.
+    "5. Remove everything (back to factory files)", potem restart, cofa wszystko.
+    "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 
-  AKTUALIZACJA z wcześniejszej wersji (v1.0 - v1.8.0):
-    Z v1.7.x albo v1.8.0: 2 pisze "already installed"; 3 (Android Auto) i 4 aktualizują na miejscu,
-    więc kroki 5 i 6 są potrzebne.
-    1. Zrób KARTĘ 1 z tej paczki. W aucie: "1. Check card and unit (read-only)".
-       Oczekiwane: PMCP_VERIFY_OK state=JAVA. "7. Status (read-only)" może pokazać
-       "Route guidance system: old" i "packages of an earlier card: rglu" - tak ma być.
-    2. "2. Install CarPlay: the map on the AID ..."  ->  zwykle
-       PMCP_MAP_INSTALL_OK (already installed ...)
-    3. Tylko jeśli używasz Android Auto: "3. Install Android Auto: ..."  ->  PMCP_AA_ON_OK
-       albo PMCP_AA_INSTALL_OK (already installed: ...) (aktualizuje Android Auto z karty
-       eksperymentalnej; wersję, której ta karta nie obsługuje, najpierw usuwa i zastępuje).
-    4. "4. Install additional features: ..."  ->  PMCP_FEATURES_ON_OK
-       (zastępuje wcześniejsze pliki prowadzenia i paczki, także eksperymentalne rg-aa)
-       Z v1.5.x i v1.6.0 przycisk 3 daje Android Auto 1.1, a 4 nowe prowadzenie i tytuły utworów
-       (z v1.5.x także stronę ustawień), więc kroki 5 i 6 są potrzebne. Tylko
-       gdy wszystkie trzy (2, 3 i 4) piszą "already installed" / "everything was already on, nothing
-       changed" (karta z tymi samymi funkcjami), nic się nie zmieniło - bez restartu i bez 5.
-    5. Tylko jeśli 3 albo 4 coś zainstalowały: restart, ten start jest PRÓBNY. Sprawdź strzałki, pasy, nazwę ulicy (i Android Auto,
-       jeśli naciśnięto 3: podłącz telefon).
-    6. "5. Confirm: everything works ..." w tym samym starcie, potem restart. Albo bez karty:
+  AKTUALIZACJA z wcześniejszej wersji (testowana z v1.9.0):
+    Dokładnie te same trzy kroki. Zrób KARTĘ 1 z tej paczki, potem w aucie:
+    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
+       then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
+       (najpierw usuwa wcześniejszą instalację i instaluje wersje z tej paczki)
+    2. Restart (pokrętło głośności 10 s), ten start jest PRÓBNY. Sprawdź strzałki, pasy, nazwę
+       ulicy (i Android Auto: podłącz telefon).
+    3. "2. Confirm: everything works ..." w tym samym starcie, potem restart. Albo bez karty:
        App-Connect > Settings > AID navigation configuration > Changes >
        "Save: everything works".
-    7. Przy przejściu z v1.0 - v1.3: zrób NOWĄ KARTĘ 2 pomocnikiem kopiowania (opcja 2):
-       karty ratunkowe sprzed v1.4 nie przywracają nowego sterownika prowadzenia.
+    Opcjonalna paczka sl (limit prędkości) i jej tryb nie są zachowywane przez "1. Install all":
+    żeby jej znów używać, włącz ją w pmcp_advanced -> features.
+    Przy przejściu z v1.0 - v1.3: zrób NOWĄ KARTĘ 2 pomocnikiem kopiowania (opcja 2):
+    karty ratunkowe sprzed v1.4 nie przywracają nowego sterownika prowadzenia.
 
 ------------------------------------------------------------------------------------------
 AWARIA - KARTA 2 (RATUNKOWA)
@@ -146,7 +133,7 @@ AWARIA - KARTA 2 (RATUNKOWA)
        aktualizacji i może kilka razy się zrestartować. Jeśli o coś zapyta, wybierz Kontynuuj.
        NIE wyjmuj karty podczas aktualizacji.
     2. Gdy wróci normalny ekran, wyjmij kartę. Funkcje są znowu wyłączone; obraz mapy
-       zostaje. W zielonym menu: "8. Remove everything (back to factory files)", jeśli chcesz
+       zostaje. W zielonym menu: "5. Remove everything (back to factory files)", jeśli chcesz
        cofnąć też mapę.
     3. Karta po użyciu sama się rozbraja, więc nie uruchomi się ponownie przypadkiem. Żeby
        przygotować ją na następny raz: na komputerze uruchom pomocnika kopiowania i wybierz 3

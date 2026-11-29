@@ -64,74 +64,62 @@ PART 2 - IN THE CAR
 
   Take both cards to the car. You only need CARD 1. CARD 2 (rescue) is for emergencies.
 
-  Step 1. Check (changes nothing)
+  Step 1. Install everything
     Insert CARD 1. Hold the MENU button about 10 seconds -> green menu opens.
-    Go to  =>M.I.B.<=  ->  pmcp_stream_map_aid.
+    Go to  =>M.I.B.<=  (our buttons are shown right there).
     The top line must show:  @@VERSION@@
-    Press  "1. Check card and unit (read-only)".
-    Expected:  PMCP_VERIFY_OK state=STOCK
-    Anything else: STOP, take a photo, ask for help. Nothing was changed.
+    Press  "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)".
+    It first removes any earlier install (back to the verified factory files; on a factory
+    unit there is nothing to remove), then installs fresh: the map, the route guidance
+    system, the extras (song title, zoom, day/night, settings page) and Android Auto.
+    Expected:  PMCP_INSTALL_ALL_OK
+    Anything else: STOP, take a photo, ask for help.
+    (Optional read-only check: pmcp_advanced -> diagnostics ->
+    "Check card and unit (read-only)". It changes nothing.)
 
-  Step 2. Install the map
-    Press  "2. Install CarPlay: the map on the AID (also repairs or updates it)".
-    Expected:  PMCP_INSTALL_OK ...
-    Restart (volume knob 10 s).
+  Step 2. Restart (trial start)
+    Restart (volume knob 10 s). This first start is a TRIAL.
     Connect the iPhone, start navigation in Apple Maps or Google Maps, and switch the
     dashboard to the navigation/map view (buttons on the right side of the steering wheel).
     No picture on the dashboard? On the iPhone: Settings -> General -> CarPlay -> your car ->
-    "Forget This Car", then connect again. Still nothing: do not go on to step 3.
+    "Forget This Car", then connect again.
 
-  Step 3. Install the rest (only if the map works)
-    Green menu -> pmcp_stream_map_aid ->
-    "4. Install additional features: route guidance, zoom, day/night, song title, settings page (needs 2)".
-    (Already have an earlier version installed? See UPDATING below.)
-    Expected:  PMCP_FEATURES_ON_OK
-    Android Auto (optional, Android phone): also press
-    "3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)".
-    Expected:  PMCP_AA_ON_OK mode=gamma. See docs/en/13-android-auto-guide.md.
-    Restart (volume knob 10 s). This start is a TRIAL.
-
-  Step 4. Test, then confirm
+  Step 3. Test, then confirm
     Check: CarPlay connects, the map is on the dashboard, and during navigation the VW turn
     arrow, distance and arrival time appear (the arrow shows once the car moves), plus lanes,
     the distance bar before a turn and the street name.
-      - With Android Auto: connect the Android phone too and check the map on the dashboard.
+      - With Android Auto: connect the Android phone too (cable), start a route in Google
+        Maps and check the map on the dashboard. Android Auto's own trial is its first
+        Android Auto connection, so press 2 in this same start as well.
       - Everything works: open the green menu and press
-        "5. Confirm: everything works (in the first start after 3 or 4)"
+        "2. Confirm: everything works (in the first start after 1)"
         IN THIS SAME START (do not switch the car off before it). Expected: PMCP_CONFIRM_OK
       - Something is wrong, or the screen stays black: just restart (volume knob 10 s).
         Without Confirm the next start is the original factory one. Nothing to fix.
-        To try once more: "6. Try again: the next start is a new trial", then restart.
+        To try once more: "3. Try again: the next start is a new trial", then restart.
 
-  Step 5. Restart once more (volume knob 10 s). Done: it works like this from now on.
+  Step 4. Restart once more (volume knob 10 s). Done: it works like this from now on.
 
-  To remove everything: "8. Remove everything (back to factory files)", then restart.
-  "7. Status (read-only)" shows what is installed.
+  Other buttons on the main screen:
+    "4. Status (read-only)" shows what is installed.
+    "5. Remove everything (back to factory files)", then restart, undoes everything.
+    "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 
-  UPDATING from an earlier version (v1.0 - v1.8.0):
-    From v1.7.x or v1.8.0: 2 says "already installed"; 3 (Android Auto) and 4 update in place,
-    so steps 5 and 6 are needed.
-    1. Make CARD 1 from this package. In the car: "1. Check card and unit (read-only)".
-       Expected: PMCP_VERIFY_OK state=JAVA. "7. Status (read-only)" may show
-       "Route guidance system: old" and "packages of an earlier card: rglu" - that is expected.
-    2. "2. Install CarPlay: the map on the AID ..."  ->  usually
-       PMCP_MAP_INSTALL_OK (already installed ...)
-    3. Only if you use Android Auto: "3. Install Android Auto: ..."  ->  PMCP_AA_ON_OK,
-       or PMCP_AA_INSTALL_OK (already installed: ...) (it updates an experimental card's
-       Android Auto; a version this card does not support is removed first and replaced).
-    4. "4. Install additional features: ..."  ->  PMCP_FEATURES_ON_OK
-       (it replaces the earlier route guidance files and packages, also an experimental rg-aa)
-       From v1.5.x and v1.6.0, 3 brings Android Auto 1.1 and 4 the new route guidance and song
-       titles (from v1.5.x also the settings page), so steps 5 and 6 are needed. Only if 2, 3 and 4
-       all say "already installed" / "everything was already on, nothing changed" (an update
-       to a card with the same features), nothing changed - no restart and no 5 needed.
-    5. Only if 3 or 4 installed something: restart, this start is a TRIAL. Check the arrows, lanes, street name (and Android Auto,
-       if you pressed 3: connect the phone).
-    6. "5. Confirm: everything works ..." in this same start, then restart. Or, without the
+  UPDATING from an earlier version (tested from v1.9.0):
+    Just the same three steps. Make CARD 1 from this package, then in the car:
+    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
+       then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
+       (it removes the earlier install first and installs this package's versions of
+       everything)
+    2. Restart (volume knob 10 s), this start is a TRIAL. Check the arrows, lanes, street name
+       (and Android Auto: connect the phone).
+    3. "2. Confirm: everything works ..." in this same start, then restart. Or, without the
        card: App-Connect > Settings > AID navigation configuration > Changes >
        "Save: everything works".
-    7. Coming from v1.0 - v1.3: make a NEW CARD 2 with the copy helper (option 2): rescue
-       cards made before v1.4 do not restore the new route guidance driver.
+    The optional sl package (speed limit) and its mode are not kept by "1. Install all": to use
+    it again, turn it on in pmcp_advanced -> features.
+    Coming from v1.0 - v1.3: make a NEW CARD 2 with the copy helper (option 2): rescue
+    cards made before v1.4 do not restore the new route guidance driver.
 
 ------------------------------------------------------------------------------------------
 EMERGENCY - CARD 2 (RESCUE)
@@ -142,7 +130,7 @@ EMERGENCY - CARD 2 (RESCUE)
        itself and may restart a few times. If it asks a question, choose Continue.
        Do NOT pull the card while it updates.
     2. When the normal screen is back, remove the card. The features are off again; the map
-       picture stays. In the green menu: "8. Remove everything (back to factory files)" if you
+       picture stays. In the green menu: "5. Remove everything (back to factory files)" if you
        want to undo the map too.
     3. The card disarms itself after use, so it cannot run again by accident. To make it ready
        for the next time: on your computer start the copy helper and choose 3 (it also shows
@@ -150,7 +138,8 @@ EMERGENCY - CARD 2 (RESCUE)
   Optional: you can test CARD 2 once on a working unit before step 1. It changes nothing on a
   unit without our files. Re-arm it afterwards with the copy helper, option 3.
 
-  Single features, Android Auto details and the log buttons are in the
+  Diagnostics (including the read-only check), saving logs, single features on/off (including
+  the optional sl package), the bridge fallback mathsls and Android Auto details are in the
   submenu  pmcp_advanced  (screens diagnostics, features, aa_advanced;
   explained in docs/in-car-guide.md).
 

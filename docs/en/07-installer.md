@@ -19,24 +19,24 @@ the backup's `version.txt` (train and MU must match exactly one profile; today o
 |---|---|---|
 | 0 Rescue card | nothing on the unit (separate card from `installer/build_rescue.py`) | tested in the car (`RESULT=OK`; until v1.3 `WYNIK=OK`) |
 | A CarPlay video + `core.so` variants | `dio_manager` → wrapper, `/mnt/app/carplaymaps` | works |
-| B Java mechanism + NavActiveIgnore | one fixed block in `lsd.sh` + JAR | works; main-screen button "4. Install additional features" (no unlock needed since v1.2.0) |
+| B Java mechanism + NavActiveIgnore | one fixed block in `lsd.sh` + JAR | works; part of main-screen button "1. Install all" (no unlock needed since v1.2.0) |
 | C iPhone map parameters in the URL | `core.so` only (variant `url-map-hybrid`, `showSpeedLimit=yes`) | in the menu; the parameter shows nothing on this unit |
 | D Track title and artist | JAR `pmcp-np.jar` (`HsmTarget` + `CurrentStationInfo`) | works ([`nowplaying/`](../../nowplaying/)) |
 | E Native guidance (port of Tomasz's work) | "Route guidance system" (iAP2 driver with log gate, `iap2.cfg`, reader `pmcp-r1`) + one JAR `pmcp-guidance.jar` (package `rg`: arrows, lanes, distance bar, street, ETA, maneuver fallbacks) | works ([`rg/`](../../rg/)) |
 | F Steering-wheel zoom | JAR `pmcp-zoom.jar` (hook in `DSIKeyPanelDispatcher`, short press only) | works ([`hmiextras/`](../../hmiextras/)) |
 | G Day/night for the AID map | JAR `pmcp-dn.jar` (hooks in `ASLHandler`) | works ([`hmiextras/`](../../hmiextras/)) |
 
-**Stage A does not touch the HMI** (Java): the worst outcome is no CarPlay/AA, while GEM and "8. Remove everything" still work.
+**Stage A does not touch the HMI** (Java): the worst outcome is no CarPlay/AA, while GEM and "5. Remove everything" still work.
 
 **Everything Java goes through one block in `lsd.sh`** (before J9 starts, nothing after it), with a trial boot:
 - the block reads a single file: `/mnt/app/carplaymaps/HMI_BOOT` = `SET_ID JAR JAR …` (id = `name-8 chars of sha` joined with `+`).
   `pmcp.sh` replaces it with a single `mv`, so after a power loss the boot sees either the old or the new set, never a mix;
 - a new set loads **once** as a trial (`/mnt/persist/pmcp/trial.<ID>`);
-- it becomes permanent **only when "5. Confirm" (`confirm`) is pressed in GEM during that trial boot**. On every boot `lsd.sh` first
+- it becomes permanent **only when "2. Confirm" (`confirm`) is pressed in GEM during that trial boot**. On every boot `lsd.sh` first
   deletes and then writes `/mnt/persist/pmcp/last-boot` (`set=<ID> use=trial|yes|no`); `confirm` (for the Java set; `java-confirm` alone does the same) requires `use=trial` for the
   current id, no `ok.<ID>` and no `DISABLED`. A stock boot after a failed trial therefore cannot confirm a broken set;
 - **there is no automatic confirmation**. A running J9 process does not prove a working HMI;
-- without confirmation **every following boot (e.g. a reset with the knob) is stock**; to try again: "6. Try again" (repeat
+- without confirmation **every following boot (e.g. a reset with the knob) is stock**; to try again: "3. Try again" (repeat
   trial boot);
 - **in update mode (`RUN_MODE=swdl`) the block does nothing** (the stock `lsd.sh` starts the HMI in that mode too, with a copy of
   `jars/` in `/ramdisk`). The rescue card therefore always meets a stock HMI;
@@ -65,7 +65,7 @@ The current `core.so` and JAR hashes are in the manifest that `installer/build_s
 Left out on purpose: mathsls's `libcardshim.so` (`zoomFactor` 1.5, display `properties`/`uid`). The `map-square` variant therefore
 takes only mathsls's safe-area layout, not their whole configuration.
 
-`core.so` variants (`switch` changes only this file, then restart, no "5. Confirm"), all built by `build_core.py`, all 240×144 mm.
+`core.so` variants (`switch` changes only this file, then restart, no "2. Confirm"), all built by `build_core.py`, all 240×144 mm.
 Safe area = x / y / width / height on the 800×480 stream:
 
 | Variant | URL | Safe area | Description |
@@ -112,7 +112,7 @@ Safe area = x / y / width / height on the 800×480 stream:
    - `UNKNOWN`: anything else, e.g. another mod or a modified `lsd.sh`. **Everything is refused.**
    - Android Auto (`AASYS`, since v1.5.0, shown by "Status"): `off`, `on` (this card's set), `old` (a whole set of an
      earlier card, whatever its version: our wrapper, the verified factory `gal` copy, `libdmdt_flush.so` and a well-formed
-     `AA_BOOT`, since A188 without a list of hashes; main-screen button 3 / `aa-install` updates it in place) or `unknown`
+     `AA_BOOT`, since A188 without a list of hashes; "1. Install all" / `aa-install` updates it in place) or `unknown`
      (a malformed `AA_BOOT`, missing files, an interrupted removal: the unit state is then `PARTIAL`; `aa-install` removes it first, as
      `aa-remove` does, then installs this card's set). Button 4 never changes it (it stops with
      `FEATURES_NEED_ANDROID_AUTO_REPLACED_FIRST_PRESS_3` while it is `unknown`). `aa-remove` ("AA remove", also the first step of `restore`) writes only
@@ -161,62 +161,45 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
 1. On the computer: copy the whole content of the install card directory to an empty card (card root).
    Check the version in the header of the pmcp screen in GEM: it must match the first line of `BUILD-MANIFEST.txt`.
 2. In the car: GEM → `=>M.I.B.<=` (the menu is slim: the card has no M.I.B. files, and this screen shows our main buttons
-   directly, with no extra clicks). Main screen (English; stable versions only, and 2, 3 and 4
-   each repair or update their own part and replace versions this card does not support):
-   - "1. Check card and unit (read-only)" → `verify`;
-   - "2. Install CarPlay: the map on the AID (also repairs or updates it)" → `map-install map-square-kf10`: on a stock
-     unit `install` (stage A, `PMCP_INSTALL_OK`); on a pmcp install `switch map-square-kf10` if another layout is active
-     (`PMCP_SWITCH_OK`), otherwise `PMCP_MAP_INSTALL_OK (already installed ...)`; with mixed map files `restore`
-     (verified factory files) and then `install` (Android Auto and the features are gone with it: press 3 and/or 4 again);
-     another mod's files: nothing is changed;
-   - "3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)" → `aa-install` (`PMCP_AA_ON_OK mode=gamma`):
-     an unsupported AA set is removed first (`aa_off`, only from a `gal.real` with the factory hash, otherwise it stops and
-     changes nothing), an earlier card's set (`old`, any version of ours) is updated in place; this card's set
-     already there (also the one v1.5.0 installed) answers `PMCP_AA_INSTALL_OK (already installed: ..., nothing
-     changed)`. If unsupported Android Auto files and unsupported route guidance / Java files are present at the same
-     time, 3 stops with `AA_INSTALL_NEEDS_THE_FEATURES_REPAIRED_FIRST_PRESS_4_THEN_3`: 4 then resets the Java files and
-     stops asking for 3; then 3, then 4 again;
-   - "4. Install additional features: route guidance, zoom, day/night, song title, settings page (needs 2)" → menu script
-     `features-on.sh`: `features-reset` (route guidance / Java files this card does not support, e.g. a set with an
-     unknown package or after the rescue card, back to verified factory copies), `rg-update`, `java-update`,
-     `rg-system-on`, then `java-on` nai, np, rg, zoom, dn, one after another (one set, one trial boot; not `sl`, and the
-     map is not touched); stops at the first `PMCP_FAIL` (`PMCP_FAIL=FEATURES_STOPPED_AT_...`), `*_ALREADY_*` counts as
-     done, so the same button brings any earlier install to this card's set (`PMCP_FEATURES_ON_OK`). It needs 2 and stops
-     while Android Auto files of an unsupported version are present (press 3 first);
-   - "5. Confirm: everything works (in the first start after 3 or 4)" → `confirm` (`PMCP_CONFIRM_OK`): one confirm for
-     the Java set's trial boot and the Android Auto trial (the first AA connection in the start after `aa-install`); when
-     only one is in its trial it confirms that one and says why the other is not (e.g. "connect the phone first, then 5
+   directly, with no extra clicks). Main screen of the release card (English):
+   - "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)":
+     removes any earlier install first (back to the verified factory files; on a factory unit there is nothing to remove),
+     then installs fresh: the map (`map-square-kf10`, 30 fps, an IDR every 10 frames, our bridge pmcp-most), the route
+     guidance system (iAP2 driver, `iap2.cfg`, reader), the Java packages nai, np, rg, zoom, dn, ui (one set, one trial
+     boot) and Android Auto. It ends with `PMCP_INSTALL_ALL_OK`. Updating from any earlier release (tested from v1.9.0) is
+     just this button, a restart and "2. Confirm". The optional `sl` package and its speed-limit mode are not kept by it
+     (turn `sl` on again in `pmcp_advanced` → `features` if wanted);
+   - "2. Confirm: everything works (in the first start after 1)" → `confirm` (`PMCP_CONFIRM_OK`): one confirm for
+     the Java set's trial boot and the Android Auto trial (the first AA connection in the start after 1); when
+     only one is in its trial it confirms that one and says why the other is not (e.g. "connect the phone first, then 2
      again");
-   - "6. Try again: the next start is a new trial" → `retry` (both trials, whichever is not confirmed);
-   - "7. Status (read-only)", "8. Remove everything (back to factory files)" → `restore`;
-   - "9. Delete saved logs: CarPlay and Android Auto (after the log card copied them)" (`log-clear`), the only delete
+   - "3. Try again: the next start is a new trial" → `retry` (both trials, whichever is not confirmed);
+   - "4. Status (read-only)";
+   - "5. Remove everything (back to factory files)" → `restore`;
+   - "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)" (`log-clear`), the only delete
      button: the AA and CarPlay logs, the recorded phone video, a half-written AA switch file, `boot.log` and
      `boot.log.1`, the older half of `gem.log`; the chosen AA output and every install marker stay;
-   - "10. Reinstall: remove everything, then this card's versions of what was on" (A188): first `reinstall-plan`
-     (read-only: the map layout, the route guidance system, the same Java packages, Android Auto and its output, as
-     `PMCP_PLAN` lines), then `restore`, then each planned action. The plan lives in the button script's memory, so an
-     interruption leaves the factory files or the steps done so far (2, 3 and 4 handle both). A speed-limit mode is
-     only reported: it needs a confirmed set, so it is set again after 5. Confirm. On a factory unit it changes nothing
-     (`REINSTALL_NOTHING_INSTALLED_USE_2_3_4`), and when `restore` refuses, nothing else runs;
-   - sub-screen `pmcp_advanced` ("Advanced" on the screen, below 10) with three sub-screens:
-     `diagnostics` (read-only and log buttons only): "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
+   - sub-screen `pmcp_advanced` ("Advanced" on the screen, below 6) with three sub-screens:
+     `diagnostics` (read-only and log buttons only): "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
      self test), "Start timeline: …", "RG last maneuver: …" (what the iPhone sent and which VW arrow the strict mapping
      gives; where it shows main 0 the `rg` package may still show a fallback arrow), "Navigation diagnostics: …", "CP save
      log: copy this start's CarPlay log to the unit (for the log card)" (`cp-log-save`) and "Speed limit status: …";
-     `features` (the first start after a change is a trial): "Route guidance system on (iAP2 driver, iap2.cfg,
+     `features` (single features on/off; the first start after a change is a trial): "Route guidance system on (iAP2 driver, iap2.cfg,
      reader)", "Route guidance system off (factory iAP2 driver and iap2.cfg)", then "On …" and "Off …" for each package
      (nai, np, rg, zoom, dn, and the optional `sl`, which only this screen installs). The `rg-update` and `java-update`
-     actions have no button: main "4. Install additional features" updates an earlier card's driver, reader and Java
-     packages in place, and "10. Reinstall" redoes everything; both actions still exist on the command line. There are
-     no map layout buttons either (only the default `map-square-kf10` is offered by "2. Install CarPlay"; `pmcp.sh
+     actions have no button: "1. Install all" replaces an earlier card's driver, reader and Java packages; both actions
+     still exist on the command line. There are
+     no map layout buttons either (only the default `map-square-kf10` is installed; `pmcp.sh
      switch <variant>` and `install <variant>` remain on the command line);
-     `aa_advanced`: "AA Confirm: AA works (only in the start of the AA trial; 5 does the same)", "AA Try again: the next
+     `aa_advanced` (Android Auto details): "AA Confirm: AA works (only in the start of the AA trial; 2 does the same)", "AA Try again: the next
      AA connection is a new trial", "AA status and stream analysis (read-only)", "AA save log: …", "AA remove (factory Android Auto back)". Experimental cards (not releases) add their experimental
      Android Auto software only on this screen.
+     The bridge fallback mathsls is in `diagnostics` (see "Own MOST bridge" below). Experimental cards keep the old part buttons
+     (Check, Install CarPlay, Install Android Auto, Install additional features, Reinstall) on the main screen.
    No action needs an unlock file (until v1.1.0 the Java and route guidance actions needed `pmcp/ODBLOKUJ_ETAP_B`).
 3. The result is on the GEM screen. The SD card is read-only in GEM (even `mount -uw` fails), so the log cannot be written to the
    card. Every button's output therefore goes to the unit: `/mnt/persist/pmcp/gem.log` (at most ~2 x 32 KB, the older half in
-   `gem.log.1`; only once pmcp has made `/mnt/persist/pmcp`); the log card copies it, "9. Delete saved logs" empties it,
+   `gem.log.1`; only once pmcp has made `/mnt/persist/pmcp`); the log card copies it, "6. Delete saved logs" empties it,
    "Remove everything" removes it. Read-only buttons change nothing installed; their output is appended to gem.log too. When
    nothing is writable: `PMCP_WARN=NO_LOG_WRITABLE`, the action carries on.
    **Photograph the screen.** If the card is writable, the log also goes to `/pmcp/log/pmcp-<action>-<pid>.log`.
@@ -224,22 +207,18 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
 All labels are in English (since v1.4) and plain ASCII.
 
 Order (one visit to the car):
-1. "1. Check card and unit" (`verify`): read-only. Expected `PMCP_VERIFY_OK state=STOCK`.
-2. "2. Install CarPlay: the map on the AID" (stage A), then a full restart. If the AID shows no CarPlay picture: on the iPhone,
-   Settings → General → CarPlay → the car → "Forget This Car", and reconnect (the iPhone remembers the car's old displays).
-   The map layout buttons were removed from the menu (only the default `map-square-kf10` is installed).
-3. Only if the map works: "4. Install additional features" (and, optionally, "3. Install Android Auto") → restart (trial
-   boot) → check the HMI and the features → **in the same boot** "5. Confirm" → restart. Without confirmation the next
-   boot is stock.
-4. Rollback: "8. Remove everything (back to factory files)" and restart.
+1. "1. Install all" (see above), expected `PMCP_INSTALL_ALL_OK`, then a full restart (hold the volume knob ~10 s). If the AID shows
+   no CarPlay picture: on the iPhone, Settings → General → CarPlay → the car → "Forget This Car", and reconnect (the iPhone
+   remembers the car's old displays). The map layout buttons were removed from the menu (only the default `map-square-kf10` is
+   installed).
+2. That first start is the trial boot: check the HMI and the features (with Android Auto: connect the phone) → **in the same
+   boot** "2. Confirm" → restart. Without confirmation the next boot is stock.
+3. Rollback: "5. Remove everything (back to factory files)" and restart.
 
-Updating from v1.5.0, v1.4.x or v1.0-v1.3: "1. Check" (state `JAVA`; "7. Status" may show "Route guidance system: old"
-and "packages of an earlier card: rglu"), then "2. Install CarPlay" (usually "already installed"), "3. Install Android
-Auto" if Android Auto is used, "4. Install additional features" (runs `rg-update` and `java-update`); only if 3 or 4
-installed something: restart (trial boot) → "5. Confirm" in that boot or "Save: everything works" on the settings page (from v1.5.0,
-4 adds `ui`, so a restart and 5 are needed; when all three answer "already installed" / "nothing changed" (a card with the same
-features): no restart, no 5). Make a new rescue card too (see below).
-The rescue card is for emergencies after Confirm; testing it first is optional.
+Updating from any earlier release (tested from v1.9.0): "1. Install all", restart (trial boot), "2. Confirm" in that boot (or
+"Save: everything works" on the settings page). Make a new rescue card too when coming from v1.0-v1.3 (see below).
+The rescue card is for emergencies after Confirm; testing it first is optional. The read-only check ("Check card and unit
+(read-only)", `PMCP_VERIFY_OK state=STOCK` on a factory unit) is in `pmcp_advanced` → `diagnostics`.
 
 Step-by-step guide for the car: [09-in-car-guide.md](09-in-car-guide.md).
 
@@ -257,7 +236,7 @@ unplug test without the WL receiver.
   (`v=1 state=start gen=<same> pid=<same> ts_ms=0 reason=start`) to `/ramdisk/most-src/` (tmp + rename). The `exec`
   keeps the pid, so the owner lives as long as dio_manager. mathsls's bridge, supervisor and wrapper stay on the card as
   the fallback.
-- "2. Install CarPlay" on a factory unit installs pmcp-most, its wrapper and our supervisor (at the paths the wrappers
+- "1. Install all" on a factory unit installs pmcp-most, its wrapper and our supervisor (at the paths the wrappers
   use: `carplaymaps/altscreen-most-bridge`, `carplaymaps/carplay-cluster-supervisor`), with verified copies of all five
   files in `carplaymaps/bridge/`. On an install of an earlier card (mathsls, no choice) it puts the pmcp-most set in
   place and says so; then restart (the wrapper is read once per unit start).
@@ -267,8 +246,8 @@ unplug test without the WL receiver.
   place (pmcp-most → ours, mathsls → mathsls's), each with one verified rename; it stops a running supervisor whose file
   changed (it gives the MOST channel back). No trial, no Confirm; from the next phone connection, the wrapper from the
   next unit start.
-- Choice: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` or `mathsls`; none = the card's default, pmcp-most). "2. Install
-  CarPlay" keeps it; "10. Reinstall" brings a choice of mathsls back after its step 2. "7. Status" shows the active
+- Choice: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` or `mathsls`; none = the card's default, pmcp-most). "1. Install all"
+  starts from the card's default, so a choice of mathsls is made again in `pmcp_advanced` afterwards. "4. Status" shows the active
   bridge with its sha8, the wrapper, the supervisor, what is wanted and this start's bridge status
   (`/ramdisk/most-src/consumer`).
 - The VW encoder keeps its factory MOST path: the supervisor takes the channel from it and gives it back with `dmdt`.
@@ -277,11 +256,11 @@ unplug test without the WL receiver.
   `/mnt/persist/pmcp/most-sup`); a Bridge button sets the matching supervisor again.
 - CarPlay logs live in `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), at most
   512 KB, and nothing is written below 1 MB free; there are no logs in `/ramdisk`. "CP save log" copies them (and
-  `most-src/owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); "9. Delete saved logs" empties them.
+  `most-src/owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); "6. Delete saved logs" empties them.
 - Android Auto's output "CarPlay bridge" (ring) starts whichever bridge is at `carplaymaps/altscreen-most-bridge`;
   pmcp-most accepts AA's guardian as its parent (the ring mode) and backs off from a live AA holder of the channel.
-- "8. Remove everything" removes it all (carplaymaps, the markers); the tree is the factory one again.
-- Power loss during a switch or during 2: the supervisor's path always holds one of the two verified bridges,
+- "5. Remove everything" removes it all (carplaymaps, the markers); the tree is the factory one again.
+- Power loss during a switch or during 1: the supervisor's path always holds one of the two verified bridges,
   `carplay-cluster-supervisor` one of the two verified supervisors, dio_manager one of the two verified wrappers
   (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); the same button again finishes it.
 - Tests: `run_tests.sh` section [57] (default install, switch both ways, an earlier card's install, wrapper lines,
@@ -296,7 +275,7 @@ QNX) and `ksh` (ksh93). The exit status is the number of failed checks. They cov
 - `verify` writes nothing; a wrong variant, a corrupted payload byte (also with an unwritable log directory), a corrupted self test,
   a wrong `lsd.jxe` size, a modified `lsd.sh` and a foreign mod are refused with no change to the tree;
 - the full chain install → Java packages (1, 2 and 5 at once) → route guidance system → switch → restore gives a tree **byte-identical** to stock;
-- **trial boot on the real `lsd.sh` block** combined with `pmcp.sh`: trial → unconfirmed boot is stock → "5. Confirm" refused →
+- **trial boot on the real `lsd.sh` block** combined with `pmcp.sh`: trial → unconfirmed boot is stock → "2. Confirm" refused →
   retry → a boot in `swdl` mode loads nothing and deletes `last-boot` → confirmation only during the trial boot → a confirmed set
   always loads → `DISABLED` disables and blocks confirmation;
 - the patched `lsd.sh` = stock + one block (checked with `diff`);
@@ -325,7 +304,7 @@ the unit enters update mode by itself (`RUN_MODE=swdl`; our block loads nothing 
 - route guidance system: stock iAP2 driver and `iap2.cfg` from the backup copies (selected by size; our driver sizes known:
   743,196 B for v1.0-v1.3 and 743,272 B for v1.4), `SYSTEM_ON` removed.
 
-The video (stage A) stays; "8. Remove everything" in GEM cleans up the rest afterwards. On a healthy unit without pmcp the script changes
+The video (stage A) stays; "5. Remove everything" in GEM cleans up the rest afterwards. On a healthy unit without pmcp the script changes
 nothing and only writes the log `PMCP_RESCUE_LOG.txt` (`=== PMCP RESCUE start ===` … `RESULT=OK` or `RESULT=UNSURE` …
 `=== PMCP RESCUE end ===`). The M.I.B. autorun in P4512 update mode works without any HMI interaction (checked in the car).
 
@@ -342,4 +321,4 @@ before the Java actions; it is recommended, not enforced.
 Classes are version 46, references are checked against the unit's `java/*` classes (RefCheck), and every call from stock code is
 guarded (tools in [`buildtools/`](../../buildtools/)). The scripts use the ksh constructs of the mathsls installer (backticks,
 `while read`, heredoc, `case`, `read` with redirection). Fallback if something goes wrong: the trial boot with manual confirmation,
-then the rescue card. Black screen during a trial boot (before "5. Confirm"): hold the volume knob for 10 s; the next boot runs without our JARs.
+then the rescue card. Black screen during a trial boot (before "2. Confirm"): hold the volume knob for 10 s; the next boot runs without our JARs.

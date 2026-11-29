@@ -52,21 +52,20 @@ bajt w bajt bazowy `717fb53c`.
 
 ## Instalacja (przyciski GEM)
 
-Wszystko to robi przycisk „4. Install additional features: route guidance, zoom, day/night, song title, settings page (needs 2)” na
+Wszystko to robi przycisk „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)” na
 ekranie głównym. Pojedyncze kroki w `pmcp_advanced` → `features`:
 
 1. „Route guidance system on (iAP2 driver, iap2.cfg, reader)”: zapisuje fabryczny sterownik i cfg w `carplaymaps/rollback/`
    (hash), podmienia sterownik i cfg (remount `/mnt/app` i `/mnt/system`), instaluje czytnik, na końcu znacznik
    `rg/SYSTEM_ON`. Nie dotyka HMI; najgorszy skutek: problem z CarPlay/iPod, który cofa „Route guidance system off (factory
-   iAP2 driver and iap2.cfg)” albo „8. Remove everything (back to factory files)”.
+   iAP2 driver and iap2.cfg)” albo „5. Remove everything (back to factory files)”.
 2. „On rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)”: JAR przez mechanizm
    Java z próbnym startem.
-3. Aktualizacja z wcześniejszej karty: robi ją główne „4. Install additional features: ...” (albo „10. Reinstall:
-   remove everything, then this card's versions of what was on”); osobnych przycisków nie ma. Akcja `rg-update` podmienia
+3. Aktualizacja z wcześniejszej karty: robi ją główne „1. Install all” (najpierw usuwa wszystko, potem instaluje wersje z tej karty); osobnych przycisków nie ma. Akcja `rg-update` podmienia
    tylko sterownik v1.0–v1.3 `76926bde…` i czytnik Tomasza `b683cef7…` (kopia robocza, hash, kopie fabryczne zostają;
    wcześniej „Status” pokazuje „Route guidance system: old”). Akcja `java-update` tworzy jeden nowy zestaw, w którym `rg`, `rglu` albo wariant eksperymentalny staje się tą paczką `rg`
    (nowa nazwa pliku JAR, więc stary zestaw zostaje nietknięty, aż przełączy się `HMI_BOOT`; jeden start próbny, potem
-   „5. Confirm”).
+   „2. Confirm”).
 4. Czytnik startuje z naszego bloku `lsd.sh` w tle, tylko gdy jest `SYSTEM_ON` i zestaw Java się ładuje
    (z argumentami Tomasza: `start-live /dev/ipod0/rgi-events /ramdisk/carplay-route-guidance`).
 

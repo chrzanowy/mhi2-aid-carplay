@@ -73,8 +73,8 @@ Więcej zdjęć i interaktywny model ramki AID (gdzie obraz trafia na panel w ka
 
 ### Strona ustawień w radiu (`ui`)
 
-App-Connect → Settings → **AID navigation configuration** (instaluje ją przycisk 4). Dwa wiersze:
-- **Changes**: „Save: everything works” zatwierdza start próbny tak jak GEM „5. Confirm”, bez karty SD.
+App-Connect → Settings → **AID navigation configuration** (instaluje ją „1. Install all”). Dwa wiersze:
+- **Changes**: „Save: everything works” zatwierdza start próbny tak jak GEM „2. Confirm”, bez karty SD.
 - **Speed limit**: Off / Before street name / Street name (trial), działa w ciągu sekundy (wymaga `sl`; „Before street
   name” także `rg`).
 
@@ -108,35 +108,25 @@ Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podm
    kartę SD FAT32, sprawdza każdy plik i wysuwa kartę. Niczego nie formatuje ani nie usuwa. Zrób kartę 1
    (instalacyjną) i kartę 2 (ratunkową, na awarię).
 3. W aucie, jedna wizyta, tylko karta 1 (część 2 w `README-FIRST.txt`, szczegóły: [tutorial w aucie](docs/pl/09-tutorial-w-aucie.md)):
-   **1. Check → 2. Install CarPlay → restart → mapa OK? → 4. Install additional features → restart (start próbny) →
-   test → 5. Confirm → restart.** Od tej chwili tak już zostaje. (Android Auto, opcjonalnie: 3. Install Android Auto,
-   niżej.)
+   GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**
+   → restart (przytrzymaj gałkę głośności ok. 10 s; ten pierwszy start jest próbny) → test → **„2. Confirm: everything works (in the first start after 1)”**
+   (naciśnij 2 w tym starcie; własną próbą Android Auto jest jego pierwsze połączenie) → restart.
    Karta 2 jest tylko na awarię po potwierdzeniu. Po użyciu sama się rozbraja; opcja 3 pomocnika kopiowania ją uzbraja.
 
-**Aktualizacja z v1.5.0, v1.4.x albo v1.0–v1.3:** karta 1 z tego wydania, „1. Check”, potem **2. Install CarPlay**
-(zwykle „already installed”), **3. Install Android Auto**, jeśli używasz Android Auto, **4. Install additional
-features**. Jeśli 3 albo 4 coś zainstalowały: restart (start próbny) → test → **5. Confirm** w tym starcie (albo „Save: everything works” na stronie ustawień).
-Z v1.5.0 przycisk 4 dodaje stronę ustawień, więc restart i 5 są potrzebne. Jeśli wszystkie odpowiadają
-„already installed” / „nothing changed” (karta z tymi samymi funkcjami), nic się nie zmieniło: bez restartu i bez 5. Przycisk 4 zastępuje wcześniejszy sterownik,
-czytnik i paczki Java (`rglu`, `rg`, eksperymentalne `rg-aa` → `rg` z tej karty) plikami z tej karty. Przycisk 3
-aktualizuje na miejscu znane mu Android Auto z wcześniejszej karty eksperymentalnej, a Android Auto, którego nie
-obsługuje, zastępuje zestawem z tej karty. Przy przejściu z v1.0–v1.3 zrób też nową kartę 2: karty ratunkowe sprzed
-v1.4 nie przywracają sterownika iAP2 z v1.4.
-**Z v1.9.0 (release-candidate, v2.0):** 2 wstawia nasz most MOST pmcp-most z nadzorcą („MOST bridge: pmcp-most (this
-card's default; was mathsls)”); restart. „Bridge: mathsls (fallback)” w pmcp_advanced, diagnostics wraca do mathsls,
-a 2 zostawia ten wybór.
-**Z v1.8.0:** 2 („already installed”), 3, jeśli używasz Android Auto (feeder v17 na miejscu, wybrane wyjście zostaje), 4
-(JAR prowadzenia po trasie i skrypt startowy `lsd.sh` na miejscu; `sl`, `ui` i tryb ograniczeń prędkości zostają); potem
-restart (start próbny), podłącz telefon i 5 (albo „Save” na stronie ustawień) w tym starcie.
-**Z v1.7.0 albo v1.7.1:** 2 („already installed”), 3, jeśli używasz Android Auto (nowy zestaw Android Auto na miejscu,
-wybrane wyjście zostaje), 4 (paczki Java dostają nowe nazwy plików na miejscu; `sl`, `ui` i tryb ograniczeń prędkości
-zostają); potem restart (start próbny), telefon i 5 (albo „Save” na stronie ustawień) w tym starcie.
-**Z v1.6.0:** 2 („already installed”), 3, jeśli używasz Android Auto (Android Auto 1.1 na miejscu, wybrane wyjście zostaje),
-4 (prowadzenie i tytuły utworów na miejscu, `sl`, `ui` i tryb ograniczeń prędkości zostają); potem restart, telefon
-i 5 (albo „Save” na stronie ustawień) w tym starcie.
-**Z v1.5.1:** 2 („already installed”), 3, jeśli używasz Android Auto (przenosi na miejscu Android Auto na 1.1, także
-z feederów v11–v13 kart eksperymentalnych), 4 (strona ustawień z nowym wierszem „Android Auto output”); potem restart,
-telefon i 5 (albo „Save” na stronie ustawień) w tym starcie.
+Przycisk 1 najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych; na fabrycznym radiu
+nie ma czego usuwać), potem instaluje wszystko od nowa: mapę (`map-square-kf10`, 30 fps, IDR co 10 klatek, nasz własny most
+pmcp-most), system prowadzenia po trasie, paczki Java nai, np, rg, zoom, dn, ui oraz Android Auto. Kończy się komunikatem
+`PMCP_INSTALL_ALL_OK`.
+
+**Aktualizacja z dowolnego wcześniejszego wydania (testowana z v1.9.0):** te same trzy kroki: karta 1 z tego wydania,
+„1. Install all”, restart, „2. Confirm”. Nic więcej nie jest potrzebne. Paczka `sl` i jej tryb ograniczeń prędkości nie są
+zachowywane przez „Install all” (`sl` jest opcjonalna): żeby jej znów używać, włącz ją w `pmcp_advanced` → features. Przy
+przejściu z v1.0–v1.3 zrób też nową kartę 2: karty ratunkowe sprzed v1.4 nie przywracają sterownika iAP2 z v1.4.
+
+Pozostałe główne przyciski karty wydania: „3. Try again: the next start is a new trial”, „4. Status (read-only)”,
+„5. Remove everything (back to factory files)”, „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”.
+Niżej jest `pmcp_advanced`: diagnostyka (także „Check card and unit (read-only)”), zapis logów, pojedyncze funkcje
+włącz/wyłącz (także opcjonalna paczka `sl`), zapasowy most mathsls i szczegóły Android Auto.
 
 Wcześniej potrzebny jest [M.I.B. w radiu i backup](docs/pl/01-mib-instalacja-backup.md). Instalator na karcie najpierw
 sprawdza każdy plik radia; przy innym firmware zatrzymuje się i niczego nie zmienia.
@@ -152,9 +142,9 @@ z karty SD. Zasady:
 - **Fail-closed.** Każdy plik w radiu i na karcie jest sprawdzany dokładnym hashem i rozmiarem, zanim cokolwiek zostanie
   zapisane. Nieznany stan oznacza brak zmian.
 - Pliki są kopiowane do katalogu przejściowego, sprawdzane i dopiero wtedy podmieniane. Wcześniej powstaje kopia plików
-  fabrycznych. „8. Remove everything (back to factory files)” działa zawsze.
-- **Paczki Java mają start próbny.** Po „4. Install additional features” (albo „On ...” dla jednej paczki) i restarcie
-  zmianę trzeba potwierdzić („5. Confirm”) w tym samym starcie.
+  fabrycznych. „5. Remove everything (back to factory files)” działa zawsze.
+- **Paczki Java mają start próbny.** Po „1. Install all” (albo „On ...” dla jednej paczki w `pmcp_advanced`) i restarcie
+  zmianę trzeba potwierdzić („2. Confirm”) w tym samym starcie.
   Inaczej następny start jest znowu fabryczny.
 - Osobna **karta ratunkowa** (`installer/build_rescue.py`) startuje sama w trybie aktualizacji i przywraca fabryczne HMI
   bez potrzeby wchodzenia do GEM.
@@ -251,17 +241,16 @@ Ograniczenia:
   sama instrukcja, w języku telefonu. Pokazujemy ją tak, jak przychodzi;
 - czas do celu jest zaokrąglany w górę do pełnej minuty (jak przy CarPlay), więc bywa o minutę dłuższy niż w Google Maps.
 
-Instalacja (potrzebna mapa CarPlay z „2.”; dla strzałek także „4. Install additional features”):
-1. GEM → `=>M.I.B.<=` → **„3. Install Android Auto: Google Maps on the AID + VW arrows (needs 2)”**. Aktualizuje
-   na miejscu Android Auto z v1.5.x i z wcześniejszych kart eksperymentalnych i zastępuje pliki Android Auto, których ta
-   karta nie obsługuje.
-2. Restart, telefon z Androidem na kablu, trasa w Google Maps. Ta pierwsza sesja to próba.
-3. Jeśli obraz jest na AID: „5. Confirm: everything works (in the first start after 3 or 4)” w tym samym starcie,
-   z podłączonym telefonem (jednocześnie potwierdza próbę funkcji CarPlay, jeśli trwa).
+Instalacja: Android Auto jest częścią „1. Install all”.
+1. GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**.
+   Zastępuje Android Auto z wcześniejszych wydań i z wcześniejszych kart eksperymentalnych.
+2. Restart (przytrzymaj gałkę głośności ok. 10 s), telefon z Androidem na kablu, trasa w Google Maps. Ta pierwsza sesja to próba.
+3. Jeśli obraz jest na AID: **„2. Confirm: everything works (in the first start after 1)”** w tym samym starcie,
+   z podłączonym telefonem (własną próbą Android Auto jest jego pierwsze połączenie; to samo naciśnięcie potwierdza próbę funkcji CarPlay).
 
-Usuwanie: `pmcp_advanced` → `aa_advanced` → „AA remove (factory Android Auto back)” albo „8. Remove everything (back to
+Usuwanie: `pmcp_advanced` → `aa_advanced` → „AA remove (factory Android Auto back)” albo „5. Remove everything (back to
 factory files)” na ekranie głównym. Oba przywracają fabryczny odbiornik Android Auto (`gal`), tylko z kopii o fabrycznym
-hashu. Przycisk 4 ani nie instaluje, ani nie usuwa Android Auto.
+hashu.
 
 Krok po kroku i co sfotografować, gdy coś nie działa: [docs/pl/13-instrukcja-android-auto.md](docs/pl/13-instrukcja-android-auto.md).
 Jak to działa (hook `gal` od MacsInSpace, nasz feeder, start próbny): [aa/README.pl.md](aa/README.pl.md).
