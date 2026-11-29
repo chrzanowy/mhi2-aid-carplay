@@ -360,6 +360,69 @@ def test_late_aus():
           int(m[2]) >= 250, m)
     ev = [e for e in events_of(r) if 'late-aus' in e]
     check('late-aus: stall: late-aus event in events.log', len(ev) >= 1 and re.search(r'late=[1-9]', ev[0]) is not None, ev)
+    ex = summary_ok(events_of(r)[-1] if events_of(r) else '')
+    check('late-aus: stall: exit event summary aus_late = the last metrics aus_late (> 0)',
+          ex is not None and m is not None and ex['aus_late'] == int(m[0]) > 0, (ex, m))
+    r.cleanup()
+
+
+SUMMARY_RE = re.compile(r'keys=(\d+) dur_ms=(\d+) fps=(\d+)\.(\d) key_int=(\d+)\.(\d) aus_late=(\d+) aus_tight=(\d+) '
+                        r'lag_ms_max=(\d+) pts_gap_small=(\d+) write_us_max=(\d+) slow_writes=(\d+)$')
+
+
+def summary_ok(line):
+    """The session summary fields at the end of an exit/summary event, consistent with its frames= (2026-11-29):
+    fps = frames * 1000 / dur_ms and key_int = frames / keys, both truncated to one decimal."""
+    s = SUMMARY_RE.search(line or '')
+    f = re.search(r' frames=(\d+) ', line or '')
+    if not s or not f:
+        return None
+    frames = int(f.group(1))
+    keys, dur = int(s.group(1)), int(s.group(2))
+    fps10, kint10 = int(s.group(3)) * 10 + int(s.group(4)), int(s.group(5)) * 10 + int(s.group(6))
+    if dur == 0 or fps10 != frames * 10000 // dur or kint10 != (frames * 10 // keys if keys else 0):
+        return None
+    return dict(frames=frames, keys=keys, dur_ms=dur, fps10=fps10, kint10=kint10, aus_late=int(s.group(7)),
+                write_us_max=int(s.group(11)), slow_writes=int(s.group(12)))
+
+
+def test_summary():
+    """Session summary (2026-11-29): the exit event carries keys, duration, average fps, keyframe interval and the
+    late-AU/write counters; a summary event repeats them periodically (10 min, here 1 s by PMCP_MOST_SUMMARY_MS)."""
+    if not LIB:
+        print('skip   summary: stage 2 (bridge-host-lib) only')
+        return
+    r = Run('summary', env=dict(PMCP_MOST_SUMMARY_MS='1000')).start()
+    r.produce('--frames', 150, '--gop', 10)
+    time.sleep(1.2)
+    rc = r.stop()
+    ev = events_of(r)
+    ex = summary_ok(ev[-1] if ev and ' exit ' in ev[-1] else '')
+    print(f'info   summary: exit {ex}', flush=True)
+    check('summary: exit event has the session summary, fps = frames*1000/dur_ms and key_int = frames/keys',
+          ex is not None, ev[-1:])
+    head = EV_HEAD.match(ev[-1]) if ev else None
+    # 15 IDRs of --gop 10, plus any the bridge asked for (the start IDR request): key_int 8.8..10.0
+    check('summary: exit: 150 frames, 15..17 keys, key_int 8.8..10.0, dur_ms ~ the run time (up_ms), fps 15..40, '
+          'write_us_max > 0', ex and ex['frames'] == 150 and 15 <= ex['keys'] <= 17 and 88 <= ex['kint10'] <= 100 and
+          head and
+          abs(int(head.group(2)) - ex['dur_ms']) <= 100 and 150 <= ex['fps10'] <= 400 and ex['write_us_max'] > 0,
+          (ex, ev[-1:]))
+    sums = [e for e in ev if ' summary ' in e]
+    check('summary: periodic summary events (>= 4 in ~6 s at 1 s), each consistent, up to 150 frames',
+          len(sums) >= 4 and all(summary_ok(e) for e in sums) and
+          [summary_ok(e)['frames'] for e in sums] == sorted(summary_ok(e)['frames'] for e in sums) and
+          summary_ok(sums[-1])['frames'] == 150, sums[-2:])
+    check('summary: every event line <= 400 bytes', all(len(e.encode()) <= 400 for e in ev),
+          max((len(e) for e in ev), default=0))
+    check('summary: exit 0', rc == 0, rc)
+    r.cleanup()
+    r = Run('summary-default').start()
+    r.produce('--frames', 30)
+    r.stop()
+    ev = events_of(r)
+    check('summary: default period 10 min: no summary event in a short run, exit has the summary',
+          not any(' summary ' in e for e in ev) and ev and summary_ok(ev[-1]) is not None, ev[-1:])
     r.cleanup()
 
 
@@ -859,7 +922,7 @@ def main():
     tests = [('provenance', test_provenance), ('steady', None), ('real-h264', None), ('parity', test_upstream_parity), ('force-idr', test_force_idr),
              ('slow-recovery', test_slow_recovery),
              ('enomem', test_enomem), ('session', test_session_stop), ('gate', test_gate), ('log', test_log_rotation), ('persist', test_persist_logs),
-             ('events', test_events), ('late-aus', test_late_aus)]
+             ('events', test_events), ('late-aus', test_late_aus), ('summary', test_summary)]
     for name, fn in tests:
         if ONLY and name not in ONLY: continue
         if LIB and name in ('parity', 'slow-recovery'):

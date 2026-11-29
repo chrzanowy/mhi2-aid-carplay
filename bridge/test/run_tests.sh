@@ -5,7 +5,7 @@
 # upstream bridge, an ENOMEM-injection build and the synthetic producer, then runs test/harness.py.
 # Prints "BRIDGE TESTS: N ok, M failed"; exit status non-zero on any failure.
 # Optional: PMCP_TEST_H264=<Annex-B capture> (default: the AA car capture if present, else skipped).
-#           ./run_tests.sh [test ...]   with test = steady real-h264 parity force-idr enomem session gate log events
+#           ./run_tests.sh [test ...]   with test = steady real-h264 parity force-idr enomem session gate log events late-aus summary
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)

@@ -94,6 +94,10 @@ static void raise_priority(pthread_t th, const char *name);
 #define PMCP_CP_POOL_BYTES (4U * 1024U * 1024U) /* AU bytes; a ring slot holds at most 256 KB */
 #define PMCP_CP_POOL_ENTRIES 1024U
 #define PMCP_CP_METRICS_US 5000000ULL           /* one metrics line every 5 s */
+/* Session summary (2026-11-29): bridge.log keeps only ~30 min of metrics, so the exit event carries the session's
+ * numbers, and a "summary" event repeats them every 10 min (about 300 bytes each, so ~2 KB per hour of the 64 KB of
+ * events.log) for a run killed without exit. PMCP_MOST_SUMMARY_MS overrides the period (0 = no summary events). */
+#define PMCP_CP_SUMMARY_US 600000000ULL
 #define PMCP_CP_WRITER_CHECK_US 5000ULL
 #define PMCP_CP_DEBUG_DEV "/dev/mlb/debug/isoTX2"
 
@@ -588,6 +592,33 @@ static void log_metrics(void)
     }
 }
 
+/* The session summary fields (exit and summary events), from the counters of the metrics line:
+ *   keys        IDR frames put
+ *   dur_ms      time since the bridge started (pmcp_most_init)
+ *   fps         frames * 1000 / dur_ms, one decimal (integer arithmetic: frames * 10000 / dur_ms, printed x.y)
+ *   key_int     frames / keys, one decimal (0.0 without keys): the average keyframe interval in frames
+ *   aus_late aus_tight lag_ms_max pts_gap_small write_us_max slow_writes   as in the metrics line
+ * The writer and mux counters are read only when they exist (zero otherwise). */
+static void session_summary(char *buf, size_t size, int writer_on, int mux_on)
+{
+    most_stats_t w;
+    ts_mux_stats_t m;
+    uint64_t dur_ms = (monotonic_us() - g_pmcp.start_us) / 1000ULL;
+    uint64_t fps10 = dur_ms ? (uint64_t)g_frames * 10000ULL / dur_ms : 0;
+    uint64_t kint10 = g_keyframes ? (uint64_t)g_frames * 10ULL / g_keyframes : 0;
+    memset(&w, 0, sizeof(w));
+    memset(&m, 0, sizeof(m));
+    if (writer_on) most_snapshot(&g_w, &w);
+    if (mux_on) ts_mux_snapshot(&g_mux, &m);
+    snprintf(buf, size, "keys=%lu dur_ms=%llu fps=%llu.%llu key_int=%llu.%llu aus_late=%llu aus_tight=%llu "
+             "lag_ms_max=%llu pts_gap_small=%llu write_us_max=%llu slow_writes=%llu",
+             g_keyframes, (unsigned long long)dur_ms, (unsigned long long)(fps10 / 10U),
+             (unsigned long long)(fps10 % 10U), (unsigned long long)(kint10 / 10U),
+             (unsigned long long)(kint10 % 10U), (unsigned long long)w.aus_late, (unsigned long long)w.aus_tight,
+             (unsigned long long)(w.lag_us_max / 1000u), (unsigned long long)m.pts_gap_small,
+             (unsigned long long)w.write_us_max, (unsigned long long)w.slow_writes);
+}
+
 static void status_now(uint32_t generation, uint32_t next_sequence, uint64_t now_us)
 {
     PmcpConsumerStats s;
@@ -661,7 +692,8 @@ int main(int argc, char **argv)
     ts_mux_cfg_t mcfg;
     int fd = -1, cache_leased = 0, mux_on = 0, writer_on = 0, result = 1, replay = 0, new_epoch = 1;
     uint32_t generation = 0, next_sequence = 1, replay_end = 0;
-    uint64_t next_writer_check = 0, next_metrics;
+    uint64_t next_writer_check = 0, next_metrics, next_summary = 0, summary_us = PMCP_CP_SUMMARY_US;
+    char summary[200];
     unsigned int i;
     memset(&g_wcfg, 0, sizeof(g_wcfg));
     g_wcfg.dev = argc > 1 ? argv[1] : "/dev/mlb/isoTX2";
@@ -750,6 +782,11 @@ int main(int argc, char **argv)
             PMCP_CP_LIMIT_PACKETS, (unsigned)(ALTSCREEN_BRIDGE_RECLAIM_WINDOW_US / 1000000ULL));
     new_stream("bridge start");
     next_metrics = monotonic_us() + PMCP_CP_METRICS_US;
+    {
+        const char *v = getenv("PMCP_MOST_SUMMARY_MS");
+        if (v && *v) summary_us = (uint64_t)strtoul(v, NULL, 10) * 1000ULL;
+        if (summary_us) next_summary = g_pmcp.start_us + summary_us;
+    }
     while (!g_stop) {
         uint32_t available;
         uint64_t now = monotonic_us();
@@ -763,6 +800,11 @@ int main(int argc, char **argv)
         if (now >= next_metrics) {
             next_metrics = now + PMCP_CP_METRICS_US;
             log_metrics();
+        }
+        if (next_summary && now >= next_summary) {
+            next_summary = now + summary_us;
+            session_summary(summary, sizeof(summary), writer_on, mux_on);
+            pmcp_event("summary frames=%lu drops=%lu %s", g_frames, g_drops, summary);
         }
         if (tick & PMCP_TICK_CUT) {
             /* contract v1.1 consumer gate (R92): restart at cut_seq + 1; video consumed before is not resent */
@@ -905,10 +947,11 @@ done:
         cpmap_log_fprintf(stderr, CPMAP_BRIDGE_LOG_LIMIT,
                 "bridge: pmcp avcc_repeats=%lu frame_gaps=%lu gap_max_ms=%lu overruns=%lu\n",
                 g_pmcp.avcc_repeats, g_pmcp.gaps, g_pmcp.gap_max_ms, g_pmcp_overruns);
+        session_summary(summary, sizeof(summary), writer_on, mux_on);
         pmcp_event("exit result=%d frames=%lu drops=%lu overruns=%lu latency_resets=%lu reclaims=%u queue_hi=%u "
-                   "most_errno=%d frame_gaps=%lu gap_max_ms=%lu", result, g_frames, g_drops, g_pmcp_overruns,
+                   "most_errno=%d frame_gaps=%lu gap_max_ms=%lu %s", result, g_frames, g_drops, g_pmcp_overruns,
                    g_latency_resets, g_reclaims, m.queue_packets_hi, (int)g_pmcp_most_errno, g_pmcp.gaps,
-                   g_pmcp.gap_max_ms);
+                   g_pmcp.gap_max_ms, summary);
     }
     if (g_pmcp_gate.cuts)
         cpmap_log_fprintf(stderr, CPMAP_BRIDGE_LOG_LIMIT,

@@ -1264,6 +1264,12 @@ def sc_zoom():
               sm and all(x['late'] == 0 and x['close'] == 0 for x in sm), sm)
         check('zoom-kf%d: no broken picture on the AID' % gop,
               sm and all(x['broken_s'] == 0 and not x['broken_open'] for x in sm), sm)
+        su = bridge_counters(car).get('summary')
+        print('       zoom-kf%d: exit summary %s' % (gop, su), flush=True)
+        check('zoom-kf%d: bridge exit event has the session summary: keys > 0, fps 30..40, key_int %d..%d (extra '
+              'requested IDRs only shorten it), write_us_max > 0' % (gop, gop * 7 // 10, gop),
+              su is not None and su['keys'] > 0 and 300 <= su['fps10'] <= 400 and
+              gop * 7 <= su['key_int10'] <= gop * 10 and su['write_us_max'] > 0, su)
         common_invariants(car)
 
 
@@ -1302,6 +1308,12 @@ def bridge_counters(car):
         x = re.search(r'\b%s=(\d+)' % k, ex[-1]) if ex else None
         if x:
             r[k] = max(r.get(k) or 0, int(x.group(1)))
+    # session summary of the exit event (2026-11-29): keys, duration, fps and keyframe interval x10, late AUs
+    x = re.search(r'\bkeys=(\d+) dur_ms=(\d+) fps=(\d+)\.(\d) key_int=(\d+)\.(\d) aus_late=(\d+) aus_tight=(\d+) '
+                  r'lag_ms_max=(\d+) pts_gap_small=(\d+) write_us_max=(\d+) slow_writes=(\d+)$', ex[-1]) if ex else None
+    r['summary'] = dict(keys=int(x.group(1)), dur_ms=int(x.group(2)), fps10=int(x.group(3)) * 10 + int(x.group(4)),
+                        key_int10=int(x.group(5)) * 10 + int(x.group(6)), aus_late=int(x.group(7)),
+                        write_us_max=int(x.group(11))) if x else None
     r['latency_reset_lines'] = ev.count('latency-reset ')
     waits = [int(x) for x in re.findall(r'idr-resume seq=\d+ wait_ms=(\d+)', ev)]
     r['idr_wait_ms_max'] = max(waits) if waits else 0

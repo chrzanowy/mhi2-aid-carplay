@@ -317,7 +317,7 @@ static void pmcp_event_rotate(size_t bytes)
  * append, skipped when the log guard says no. Errors are ignored. */
 static void pmcp_event(const char *format, ...)
 {
-    char line[320];
+    char line[512]; /* the exit event with the session summary is about 330 bytes */
     uint64_t now_us = pmcp_now_us();
     int head;
     int body;
