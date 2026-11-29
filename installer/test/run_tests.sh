@@ -1443,7 +1443,7 @@ PEOF
 
     echo "[40] package ui (AID navigation configuration page, Save of trial starts): own JAR, in main 4, java-off and restore exact, shares the mode file"
     UI=$(jid ui)
-    grep -q -e "java-on_ui" -e "^java-on ui$" "$SDB/pmcp/menu/features-on.sh" "$SDB/pmcp/menu/install-all.sh" 2>/dev/null && ok "main 4 / Install all installs ui (Save on the page)" || bad "main 4 leaves ui out"
+    sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | grep -q '^java-on ui$' && ok "Install all installs ui (Save on the page)" || bad "Install all leaves ui out"
     tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen features/,/^screen aa_advanced/p' > "$W/feat.esd"
     grep -q '"On ui: AID navigation configuration in App-Connect settings, saves trial starts without the card"' "$W/feat.esd" \
         && grep -q '"Off ui: AID navigation configuration in App-Connect settings, saves trial starts without the card"' "$W/feat.esd" \
