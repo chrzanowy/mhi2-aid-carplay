@@ -5,9 +5,20 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **"1. Install all" checks once:** one installer run checks the card (every payload file) and the unit's self test
+  once, then removes the earlier install and installs every step in the same run, instead of starting the installer
+  again for each step. Files copied to the unit are still checked before and after each write.
+- **Experimental cards have the same main menu and default as release cards** ("1. Install all", `map-square-kf10`);
+  their "Install all" also installs `wl`. Risky extras (keyframe A/B every 5 or 30 frames, VW encoder path, MOST
+  supervisor, AA tests) stay on the `experimental` screen.
 - **The HMI's Java logs moved to the eMMC too:** rg's `pmcp-kombi-view.log`, np's `pmcp-aa-np.log` and the settings
   page's `pmcp-ui.log` are now in `/mnt/ota/pmcp/logs` (16 KB + `.1` each, written only while that directory exists),
   no longer in `/ramdisk`; "CP save log" and "AA save log" copy them from there, "Delete saved logs" deletes them.
+- **A drive's numbers survive in `events.log`:** pmcp-most's `exit` event now ends with a session summary (`keys`,
+  `dur_ms`, `fps` = frames × 1000 / dur_ms and `key_int` = frames / keys, both with one decimal, `aus_late`,
+  `aus_tight`, `lag_ms_max`, `pts_gap_small`, `write_us_max`, `slow_writes`), and a `summary` event repeats it every
+  10 minutes for a run that ends without `exit`; `bridge.log` keeps only about 30 minutes of metrics. pmcp-most
+  `9459148f`.
 
 ## v2.0.0 (2026-11-29)
 
@@ -15,7 +26,7 @@ Installer version `pmcp-2.0.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in t
 experimental cards of this tree (cable, Wi-Fi and Android Auto). Highlights:
 
 - **Our own MOST bridge pmcp-most is the default** (mathsls stays as the fallback button in `diagnostics`).
-- **The map runs at 30 fps with an IDR every 10 frames:** "2. Install CarPlay" installs `map-square-kf10`;
+- **The map runs at 30 fps with an IDR every 10 frames:** "1. Install all" installs `map-square-kf10`;
   `map-square-fps40` (the earlier default) stays on the card.
 - **One installer:** the main screen has "1. Install all" (it removes any earlier install first, back to the verified
   factory files, then installs the map, route guidance, the extras and Android Auto fresh; one trial start, then

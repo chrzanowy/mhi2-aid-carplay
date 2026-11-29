@@ -206,7 +206,7 @@ PAYLOAD_BY_PROFILE["MU1161"].update({
 # bridge/build.sh OUTDIR prints the size and sha256; copy the file to bridge/prebuilt.
 # Since 2026-11-16 (A203): stage 2 (PMCP_MOST_LIB=1, src/pmcp_most_lib.c on the AA MOST output library); stage 1c was 8c104a06.
 # 2026-11-18: stage 2 with thread priority 14 and the rotated event file (was 175eee71).
-PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "5b952bdfc5c49a3fae4a32178c4f6371cd35a89e86214e6ccbfbbc4e0470e9f5", 42068)
+PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "9459148f171e56e6b19406e08d6b1c13744a1c31d7540686447a195447c6bfca", 43268)
 # MOST supervisor v1 (stage 5, bridge/src/pmcp_most_sup.c; PMCP_MOST_SUP=1 bridge/build.sh OUTDIR, then bridge/prebuilt):
 # every MU1161 card, it goes with pmcp-most (bridge pmcp-most|mathsls sets the matching supervisor); experimental cards
 # also have pmcp.sh most-sup pmcp|mathsls on its own
