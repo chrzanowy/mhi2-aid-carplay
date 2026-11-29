@@ -50,7 +50,7 @@ W=$(mktemp -d /tmp/pmcp-test.XXXX)
 export PMCP_TEST_GEMLOG="$W/gem.log"   # the GEM button log outside the unit tree (the tree checks stay exact)
 STOCK_LSD=$(pf stock.LSD | sed -n 2p)
 # the main layout of main menu 2: release cards map-square-fps40, experimental cards map-square (30 fps, A251)
-case "$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")" in *-exp-*) MAINV=map-square ;; *) MAINV=map-square-fps40 ;; esac
+case "$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")" in *-exp-*) MAINV=map-square ;; *) MAINV=map-square-kf10 ;; esac
 LSD_JAVA=$(sed -n 's/^LSD_JAVA \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")
 jsha() { sed -n "s/^JAR_$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
 # A251: this card's JAR content dates (pmcp.sh JAR_DATES "package YYYYMMDDHHMM"); a set id part is <package>-<date>
