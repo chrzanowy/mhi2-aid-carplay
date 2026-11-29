@@ -36,11 +36,11 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-0.9.0-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.0.0-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-0.9.0-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.0.0-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
@@ -108,11 +108,15 @@ START_VARIANT = "map-square-fps40"
 KF_AB = ["map-square-fps40-kf10", "map-square-fps40-kf30"]
 # A251 (user 2026-11-28): experimental cards go to at most 30 fps: main 2 installs map-square (30 fps, an IDR every 5
 # frames) and the A/B buttons offer 30 fps with an IDR every 10 or 30 frames (30 = about one per second at full motion).
-# Release cards keep map-square-fps40 until the car confirms 30 fps.
+# v2.0.0 (user 2026-11-29, after the car tests of visit 5): release cards install map-square-kf10, 30 fps with an IDR every
+# 10 frames, with our bridge pmcp-most. map-square-fps40 stays on the card for a manual switch back.
 if IS_EXP:
     START_VARIANT = "map-square"
     KF_AB = ["map-square-kf10", "map-square-kf30"]
     VARIANTS = VARIANTS + KF_AB
+else:
+    START_VARIANT = "map-square-kf10"
+    VARIANTS = VARIANTS + ["map-square-kf10"]
 
 # Pins of the unit's factory files come from the profile: path relative to the backup's appimg folder, "@system/..." to its
 # system folder. Android Auto receiver (GAL): aa-on replaces it by the AA wrapper and keeps this factory file as
