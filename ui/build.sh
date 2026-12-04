@@ -45,7 +45,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 PY
 
 # helpers: Java 8 language against the unit's own classes; the patcher rewrites them to class version 46
-"$JAVAC" --release 8 -g:none -Xlint:-options -nowarn -cp "$STOCK_JAR" -d "$W/helpers" "$H"/src/com/pmcp/ui/*.java
+"$JAVAC" --release 8 -g:none -Xlint:-options -nowarn -cp "$STOCK_JAR" -d "$W/helpers" "$H"/src/com/pmcp/ui/*.java "$H"/src/com/pmcp/ui/ext/*.java
 "$JAVAC" -g:none -nowarn -cp "$CP" -d "$W/tools" "$REPO/buildtools/Guard.java" "$REPO/buildtools/RefCheck.java" \
     "$REPO/navactiveignore/patcher/Verify.java" "$H"/patcher/*.java
 "$JAVA" -cp "$TOOLS_CP" PatchMenuHook "$W/stock" "$W/helpers" "$W/patched"
@@ -80,7 +80,7 @@ while IFS= read -r path; do classes+=("$path"); done < <(find "$W/patched" -name
 "$JAVA" -cp "$TOOLS_CP" Verify "$W/patched" "$STOCK_JAR" "${classes[@]}"
 
 # host tests: real factory widget classes, the patched AbstractViewHandler first on the class path
-"$JAVAC" -g -nowarn -cp "$W/pmcp-ui.jar:$STOCK_JAR:$CP" -d "$W/tests" "$H"/test/com/pmcp/ui/*.java
+"$JAVAC" -g -nowarn -cp "$W/pmcp-ui.jar:$STOCK_JAR:$CP" -d "$W/tests" "$H"/test/com/pmcp/ui/*.java "$H"/test/com/wlcp/hmi/*.java
 "$JAVA" -Xverify:all -cp "$W/tests:$W/pmcp-ui.jar:$STOCK_JAR:$CP" com.pmcp.ui.TestUi
 # the patched class alone, no helper classes: every hooked lifecycle method still completes
 mkdir -p "$W/hook-only/$(dirname "$AVH")"

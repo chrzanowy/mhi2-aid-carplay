@@ -33,6 +33,8 @@ public final class MenuHook {
     static String root = "";
     private static final Hashtable PAGES = new Hashtable();
     private static boolean disabled;
+    /** Extension ids turned off by a Throwable: off until the next unit start (this HMI run). */
+    private static final Hashtable EXT_OFF = new Hashtable();
 
     private MenuHook() {
     }
@@ -58,6 +60,8 @@ public final class MenuHook {
             SettingsPage page = new SettingsPage(view, settings());
             page.attach();
             PAGES.put(handler, page);
+            // extension point API 1: after our entry exists, still before the factory View.init
+            page.attachExtension(ExtHost.CLASS_NAME);
             UiLog.log("ATTACH_MS", String.valueOf(System.currentTimeMillis() - started));
         } catch (Throwable error) {
             UiLog.log("ATTACH_FAILED view stays factory:", error);
@@ -103,6 +107,11 @@ public final class MenuHook {
             if (PAGES.isEmpty() || !PAGES.containsKey(handler)) {
                 return;
             }
+            try {
+                ((SettingsPage) PAGES.get(handler)).extensionFailure();
+            } catch (Throwable ignored) {
+                // the extension guards itself; our page goes off below either way
+            }
             turnOff();
             StringWriter text = new StringWriter();
             error.printStackTrace(new PrintWriter(text));
@@ -110,6 +119,32 @@ public final class MenuHook {
         } catch (Throwable ignored) {
             // diagnostics only
         }
+    }
+
+    static boolean extensionOff(String id) {
+        return EXT_OFF.containsKey(id);
+    }
+
+    static void setExtensionOff(String id) {
+        EXT_OFF.put(id, id);
+    }
+
+    /** com.pmcp.ui.ext.Pages.open: the extension entry of an attached setup view, as if tapped. */
+    public static boolean openExtension(String id) {
+        try {
+            if (disabled || id == null || PAGES.isEmpty()) {
+                return false;
+            }
+            java.util.Enumeration pages = PAGES.elements();
+            while (pages.hasMoreElements()) {
+                if (((SettingsPage) pages.nextElement()).openExtension(id)) {
+                    return true;
+                }
+            }
+        } catch (Throwable error) {
+            UiLog.log("EXT_PAGES_OPEN_FAILED", error);
+        }
+        return false;
     }
 
     /** No page in any view attached from now on, and none until the next unit start (the RAM off switch). */
@@ -135,6 +170,7 @@ public final class MenuHook {
 
     static void resetForTest() {
         PAGES.clear();
+        EXT_OFF.clear();
         disabled = false;
     }
 }

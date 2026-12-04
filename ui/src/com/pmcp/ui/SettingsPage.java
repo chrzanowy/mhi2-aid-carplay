@@ -61,6 +61,7 @@ final class SettingsPage {
     static final int ID_FRAME = 96892073;          // line under the headline
     static final String ENTRY_TEXT = "AID navigation configuration";
     static final int MAX_CHOICES = 6;
+    static final int ROW_SLOTS = com.pmcp.ui.ext.Page.MAX_ROWS;   // rows cloned: ours use the first ones
     static final int VIEW_WIDTH = 1280;
     static final int VIEW_HEIGHT = 640;
     static final int ROW_PITCH = 91;
@@ -73,6 +74,7 @@ final class SettingsPage {
     static final int ACTION_DISMISS = 20;
     static final int ACTION_OPEN = 60;
     static final int ACTION_BACK = 61;
+    static final int ACTION_EXT_OPEN = 62;
     static final int ACTION_PAGE_TOUCH = 90;
 
     private final Setting[] settings;
@@ -112,6 +114,12 @@ final class SettingsPage {
     private int activeRow = -1;
     private String noteText = "";
     private boolean attached;
+    // extension point API 1 (ExtHost): one more entry in the setup list, its page drawn with our rows and popup
+    private final ExtHost ext = new ExtHost(this);
+    private ListItemModel extEntryItem;
+    private TextAreaModel extEntryLabel;
+    private final Vector extEntryClones = new Vector();
+    private boolean extPopup;
 
     SettingsPage(ViewModel target, Setting[] rowSettings) throws Exception {
         view = target;
@@ -209,11 +217,12 @@ final class SettingsPage {
         WidgetModel frame = cloneTree(frameDonor);
         geometry(frame, 0, 82, VIEW_WIDTH, 16);
         panel = container("PMCP_SETTINGS_ROWS", PANEL_X, PANEL_Y, 1139, PANEL_HEIGHT);
-        rows = new ButtonModel[settings.length];
-        names = new TextAreaModel[settings.length];
-        values = new TextAreaModel[settings.length];
-        WidgetModel[] panelNodes = new WidgetModel[settings.length + 1];
-        for (int i = 0; i < settings.length; i++) {
+        int slots = Math.max(settings.length, ROW_SLOTS);
+        rows = new ButtonModel[slots];
+        names = new TextAreaModel[slots];
+        values = new TextAreaModel[slots];
+        WidgetModel[] panelNodes = new WidgetModel[slots + 1];
+        for (int i = 0; i < slots; i++) {
             rows[i] = (ButtonModel) cloneTree(rowDonor);
             names[i] = (TextAreaModel) find(rows[i], "TextLabel");
             values[i] = (TextAreaModel) find(rows[i], "CurrentConnectiontype");
@@ -230,7 +239,7 @@ final class SettingsPage {
         }
         note = (TextAreaModel) cloneTree(entryLabel);
         normalizeText(note, 100, true);
-        panelNodes[settings.length] = note;
+        panelNodes[slots] = note;
         panel.setChildren(panelNodes);
         page.setChildren(new WidgetModel[] {background, pageTouch, frame, (WidgetModel) headline, panel});
         page.set_visible(false);
@@ -345,6 +354,11 @@ final class SettingsPage {
     /** Puts back the factory arrays and clone factory; each step on its own, so one failure does not skip the rest. */
     void detach() {
         int failures = 0;
+        try {
+            ext.detach();
+        } catch (Throwable error) {
+            failures++;
+        }
         for (int i = 0; i < listeners.size(); i++) {
             if (!removeListener(listeners.elementAt(i))) {
                 failures++;
@@ -393,11 +407,13 @@ final class SettingsPage {
             return;
         }
         closePopup();
+        ext.open = false;
         page.set_visible(false);
         stockList.set_height(stockHeight);
         fill();
         ((WidgetListModel) stockList).validateList();
         entryItem.repaint();
+        ext.refresh();
     }
 
     int listenerCount() {
@@ -428,12 +444,28 @@ final class SettingsPage {
         return entryItem;
     }
 
+    ListItemModel extEntry() {
+        return extEntryItem;
+    }
+
+    boolean rowVisible(int row) {
+        return rows[row].is_visible();
+    }
+
+    String rowName(int row) {
+        return names[row].get_text();
+    }
+
+    String titleText() {
+        return pageTitle.get_text();
+    }
+
     /** Texts and the geometry the factory layout may have changed during init/activate. */
     private void fill() {
         entryLabel.set_text(ENTRY_TEXT);
         entryLabel.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
         entryLabel.invalidate();
-        pageTitle.set_text(ENTRY_TEXT);
+        pageTitle.set_text(ext.open && ext.active() ? ext.title : ENTRY_TEXT);
         pageTitle.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
         pageTitle.invalidate();
         for (int i = 0; i < entryClones.size(); i++) {
@@ -443,14 +475,30 @@ final class SettingsPage {
                 label.invalidate();
             }
         }
+        if (extEntryLabel != null) {
+            extEntryLabel.set_text(ext.entryLabel);
+            extEntryLabel.set_alpha(ext.entryEnabled ? 255 : 96);
+            extEntryLabel.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
+            extEntryLabel.invalidate();
+            for (int i = 0; i < extEntryClones.size(); i++) {
+                TextAreaModel label = (TextAreaModel) find((WidgetModel) extEntryClones.elementAt(i), "TextLabel");
+                if (label != null) {
+                    label.set_text(ext.entryLabel);
+                    label.invalidate();
+                }
+            }
+        }
         int width = stockReference.get_width();
         int height = stockReference.get_height();
         if (PANEL_X + width > VIEW_WIDTH || width < 600 || height < 64 || height > 100) {
             throw new IllegalStateException("OEM grey-bar bounds invalid");
         }
         geometry(panel, PANEL_X, PANEL_Y, width, PANEL_HEIGHT);
+        boolean extMode = ext.open && ext.active();
+        int shown = extMode ? ext.rowCount : settings.length;
         for (int i = 0; i < rows.length; i++) {
             geometry(rows[i], 0, i * ROW_PITCH, width, height);
+            rows[i].set_visible(i < shown);
             resizeBackground(rows[i]);
             names[i].set_x(30);
             names[i].set_width(510);
@@ -464,16 +512,39 @@ final class SettingsPage {
             if (separator != null) {
                 separator.set_x(569);
             }
-            names[i].set_text(settings[i].label());
-            values[i].set_text(valueText(settings[i]));
+            if (i >= shown) {
+                names[i].set_text("");
+                values[i].set_text("");
+            } else if (extMode) {
+                names[i].set_text(ext.labels[i]);
+                values[i].set_text(ext.values[i]);
+                boolean live = ext.enabled[i] && ext.kinds[i] != com.pmcp.ui.ext.Page.TEXT;
+                names[i].set_alpha(ext.enabled[i] ? 255 : 96);
+                values[i].set_alpha(ext.enabled[i] ? 255 : 96);
+                if (arrow != null) {
+                    arrow.set_visible(live);
+                }
+            } else {
+                names[i].set_text(settings[i].label());
+                values[i].set_text(valueText(settings[i]));
+                names[i].set_alpha(255);
+                values[i].set_alpha(255);
+                if (arrow != null) {
+                    arrow.set_visible(true);
+                }
+            }
             names[i].set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
             values[i].set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
             names[i].invalidate();
             values[i].invalidate();
             rows[i].repaint();
         }
-        geometry(note, 30, rows.length * ROW_PITCH + 20, width - 60, 100);
+        geometry(note, 30, shown * ROW_PITCH + 20, width - 60, 100);
+        note.set_visible(shown * ROW_PITCH + 20 + 100 <= PANEL_HEIGHT);
         note.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
+        if (extMode) {
+            noteText = ext.note;
+        }
         note.set_text(noteText);
         note.invalidate();
     }
@@ -546,6 +617,7 @@ final class SettingsPage {
         popupBackground.set_visible(false);
         popup.set_visible(false);
         activeRow = -1;
+        extPopup = false;
     }
 
     private void choose(int choice) {
@@ -580,13 +652,20 @@ final class SettingsPage {
                 page.set_visible(true);
                 page.repaint();
                 UiLog.log("PAGE_OPEN");
+            } else if (action == ACTION_EXT_OPEN) {
+                if (ext.active() && ext.entryEnabled) {
+                    UiLog.log("EXT_OPEN", ext.id);
+                    ext.runGuarded(ext.onOpen);
+                }
+            } else if (ext.open && ext.active()) {
+                extAction(action);
             } else if (action == ACTION_BACK) {
                 closePopup();
                 page.set_visible(false);
                 UiLog.log("PAGE_CLOSE");
             } else if (action == ACTION_DISMISS) {
                 closePopup();
-            } else if (action >= ACTION_ROW && action < ACTION_ROW + rows.length) {
+            } else if (action >= ACTION_ROW && action < ACTION_ROW + settings.length) {
                 fill();
                 openChoices(action - ACTION_ROW);
             } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + MAX_CHOICES && activeRow >= 0) {
@@ -603,10 +682,181 @@ final class SettingsPage {
         }
     }
 
+    // ---- extension point API 1 (ExtHost calls these on the HMI thread) ----
+
+    /** MenuHook.attach, after attach(): look the extension up and let it add its entry. */
+    void attachExtension(String className) {
+        if (attached) {
+            ext.load(className);
+        }
+    }
+
+    ExtHost extension() {
+        return ext;
+    }
+
+    /** Pages.open: the extension's entry as if tapped. */
+    boolean openExtension(String id) {
+        if (!attached || !ext.active() || !ext.hasEntry || !ext.entryEnabled || !id.equals(ext.id)) {
+            return false;
+        }
+        action(ACTION_EXT_OPEN);
+        return ext.active();
+    }
+
+    /** ExtHost.addEntry, only inside the extension's attach (still before the factory View.init). */
+    void addExtensionEntry(String label) throws Exception {
+        if (!attached || extEntryItem != null) {
+            throw new IllegalStateException("entry not possible now");
+        }
+        ListItemModel item = (ListItemModel) cloneTree(entryDonor);
+        ButtonModel button = findButton(item);
+        TextAreaModel text = (TextAreaModel) find(button, "TextLabel");
+        if (text == null) {
+            throw new IllegalStateException("Native entry label missing");
+        }
+        prepareStaticItem(item, button);
+        geometry(item, 30, 0, 1139, 94);
+        geometry(button, 0, 0, 1139, 94);
+        geometry(text, 30, 23, 1024, 47);
+        resizeBackground(button);
+        text.set_text(label);
+        push(button, ACTION_EXT_OPEN);
+        ((ContainerModel) stockList).setChildren(append(append(originalStockChildren, entryItem), item));
+        extEntryItem = item;
+        extEntryLabel = text;
+        UiLog.log("EXT_ENTRY_ADDED", label);
+    }
+
+    void showExtensionPage() {
+        closePopup();
+        fill();
+        page.set_visible(true);
+        page.repaint();
+    }
+
+    void extensionChanged() {
+        if (ext.open && attached) {
+            fill();
+        }
+    }
+
+    void closeExtensionPage() {
+        closePopup();
+        page.set_visible(false);
+        fill();
+    }
+
+    /** ExtHost.setChoices (row >= 0) or confirm (row -1): our native popup with the extension's items. */
+    void openExtensionChoices(int row) {
+        String[] items = ext.choices;
+        int count = items.length;
+        fill();
+        activeRow = -1;
+        extPopup = true;
+        choiceList.set_visible(true);
+        choiceList.set_height(count * ROW_PITCH + 3);
+        popupBackground.set_height(count * ROW_PITCH + 50);
+        for (int i = 0; i < MAX_CHOICES; i++) {
+            boolean visible = i < count;
+            choiceItems[i].set_visible(visible);
+            options[i].set_visible(visible);
+            options[i].set_enabled(true);
+            options[i].set_selected(false);
+            optionLabels[i].set_text(visible ? items[i] : "");
+            optionLabels[i].set_alpha(255);
+            optionLabels[i].invalidate();
+            options[i].repaint();
+        }
+        popup.set_visible(true);
+        choiceList.validateList();
+        if (ext.selected >= 0) {
+            choiceList.setActivatedIndex(ext.selected);
+            choiceList.set_selectedIndex(ext.selected);
+        }
+        popupBackground.set_layoutAutomatically(true);
+        popupBackground.setAutoLayoutArea(new de.vw.mib.graphics.Rectangle(0, PANEL_Y, VIEW_WIDTH, PANEL_HEIGHT));
+        de.vw.mib.graphics.Rectangle anchor = new de.vw.mib.graphics.Rectangle();
+        (row >= 0 ? (WidgetModel) rows[row] : (WidgetModel) note).getAbsBounds(anchor);
+        popupBackground.setArrowDestinationArea(anchor);
+        popupBackground.set_visible(true);
+        choiceList.setViewportY(0);
+        for (int i = 0; i < count; i++) {
+            options[i].set_activated(i == ext.selected);
+        }
+        popup.repaint();
+    }
+
+    /** One Throwable from the extension: its page closes and its entry leaves the setup list. */
+    void extensionFailed() {
+        if (ext.open || extPopup) {
+            closePopup();
+            page.set_visible(false);
+        }
+        if (extEntryItem != null && attached) {
+            ((ContainerModel) stockList).setChildren(append(originalStockChildren, entryItem));
+            extEntryItem = null;
+            extEntryLabel = null;
+            ((WidgetListModel) stockList).validateList();
+        }
+    }
+
+    void extensionFailure() {
+        ext.failure();
+    }
+
+    private void extAction(int action) {
+        if (action == ACTION_BACK) {
+            closePopup();
+            ext.choices = null;
+            if (ext.onBack != null) {
+                ext.runGuarded(ext.onBack);
+            } else {
+                ext.close();
+            }
+        } else if (action == ACTION_DISMISS) {
+            closePopup();
+            ext.choices = null;
+            ext.listener = null;
+            ext.onOk = null;
+            ext.note = "";
+            fill();
+        } else if (action >= ACTION_ROW && action < ACTION_ROW + ext.rowCount) {
+            int i = action - ACTION_ROW;
+            if (ext.enabled[i] && ext.kinds[i] != com.pmcp.ui.ext.Page.TEXT) {
+                ext.runGuarded(ext.presses[i]);
+            }
+        } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + MAX_CHOICES && extPopup) {
+            int choice = action - ACTION_CHOICE;
+            if (ext.choices == null || choice >= ext.choices.length) {
+                return;
+            }
+            closePopup();
+            ext.chosen(choice);
+            if (ext.open && ext.active()) {
+                fill();
+            }
+        }
+    }
+
     // ---- the setup list clones its entries (scrolling): ours is cloned here, the factory ones by the factory ----
 
     private final class EntryCloneFactory implements WidgetCloneFactory {
         public WidgetCloneable createWidgetCloneable(WidgetCloneable source) {
+            if (source == extEntryItem && extEntryItem != null) {
+                try {
+                    ListItemModel item = (ListItemModel) cloneTree(extEntryItem);
+                    ButtonModel button = findButton(item);
+                    prepareStaticItem(item, button);
+                    cloneListeners.put(item, push(button, ACTION_EXT_OPEN));
+                    extEntryClones.addElement(item);
+                    return (WidgetCloneable) item;
+                } catch (Throwable error) {
+                    UiLog.log("EXT_ENTRY_CLONE_FAILED factory entry instead, page off from the next start:", error);
+                    MenuHook.turnOff();
+                    return originalCloneFactory.createWidgetCloneable((WidgetCloneable) entryDonor);
+                }
+            }
             if (source != entryItem) {
                 return originalCloneFactory.createWidgetCloneable(source);
             }
@@ -631,7 +881,7 @@ final class SettingsPage {
         }
 
         public void destroyWidgetCloneable(WidgetCloneable clone) {
-            if (entryClones.removeElement(clone)) {
+            if (entryClones.removeElement(clone) || extEntryClones.removeElement(clone)) {
                 try {
                     Object listener = cloneListeners.remove(clone);
                     if (listener != null) {

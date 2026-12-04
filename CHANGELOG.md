@@ -27,6 +27,12 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   wl watches Bluetooth device deletes read-only (kill switch `/mnt/persist/wlcp/BT_DELETE_WATCH_OFF`). Install WL card
   `wlcp-202611292008` first or together.
 
+- **Settings page extension point (API 1):** `pmcp-ui` now has package `com.pmcp.ui.ext` (MenuExtension, MenuHost,
+  Entry, Page, Row, ChoiceListener, Pages). Another package can add one entry next to ours in App-Connect → Settings
+  and one page with up to 6 rows drawn with our native rows and popup (lookup by name `com.wlcp.hmi.SettingsEntry`).
+  Every call into it is guarded: one error turns it off until the next start, and our page stays. `Pages.open(id)`
+  opens it from elsewhere while the setup view is built.
+
 ## v2.0.0 (2026-11-29)
 
 Installer version `pmcp-2.0.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-11-28/29 (visit 5) with

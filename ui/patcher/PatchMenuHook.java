@@ -165,7 +165,9 @@ public final class PatchMenuHook {
         boolean mainFound = false;
         for (Path path : files) {
             ClassNode node = read(Files.readAllBytes(path));
-            expect(node.name.startsWith(HELPER_PACKAGE) && node.name.indexOf('/', HELPER_PACKAGE.length()) < 0,
+            // com/pmcp/ui/* and the extension point API com/pmcp/ui/ext/* (one level), nothing else
+            String rest = node.name.startsWith(HELPER_PACKAGE) ? node.name.substring(HELPER_PACKAGE.length()) : "/";
+            expect(rest.indexOf('/') < 0 || (rest.startsWith("ext/") && rest.indexOf('/', 4) < 0),
                     "unexpected helper " + node.name);
             mainFound |= node.name.equals(HELPER);
             expect(node.version == 52, "helper must be compiled with --release 8");

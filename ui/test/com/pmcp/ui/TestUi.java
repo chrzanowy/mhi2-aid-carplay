@@ -44,6 +44,7 @@ public final class TestUi {
         trialSave();
         aaOutput();
         uiLogRules();
+        extensionPoint();
         System.out.println("UI_HOST_PASS " + checks);
     }
 
@@ -72,6 +73,99 @@ public final class TestUi {
         UiLog.log("LOST line");
         check(!Files.exists(none), "ui log: no /mnt/ota/pmcp -> nothing created, silent");
         UiLog.path = saved;
+    }
+
+    // ---------------------------------------------------------------- extension point API 1 (fake com.wlcp.hmi.SettingsEntry)
+
+    static void extensionPoint() throws Exception {
+        com.wlcp.hmi.SettingsEntry.mode = 1;
+        try {
+            hookEnv("ext");
+            Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
+            Object handler = HostRuntime.createdHandler(t.view);
+            start(handler);
+            SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            WidgetModel[] lc = t.list.getChildren();
+            check(com.wlcp.hmi.SettingsEntry.attaches == 1, "ext: attached once");
+            check(lc.length == 4 && lc[2] == page.entry() && lc[3] == page.extEntry(), "ext: entry after ours");
+            check(com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("second-entry=true") >= 0, "ext: API 1 = one entry");
+            WidgetCloneFactory cf = ((TemplateListModel) t.list).getWidgetCloneFactory();
+            int before = page.listenerCount();
+            WidgetCloneable clone = cf.createWidgetCloneable((WidgetCloneable) page.extEntry());
+            check(clone != null && clone != page.extEntry() && page.listenerCount() == before + 1, "ext: entry clone with listener");
+            cf.destroyWidgetCloneable(clone);
+            check(page.listenerCount() == before, "ext: destroyed entry clone drops its listener");
+            HostRuntime.call(handler, "activate");
+            check(com.wlcp.hmi.SettingsEntry.refreshes == 1, "ext: refresh on activate");
+
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            check(page.isPageVisible() && "Wireless CarPlay".equals(page.titleText()), "ext: page open with its title");
+            check("Status".equals(page.rowName(0)) && "Connected".equals(page.rowValue(0)) && page.rowVisible(2)
+                && !page.rowVisible(3) && !page.rowVisible(5), "ext: three rows shown, the others hidden");
+            page.action(SettingsPage.ACTION_ROW);
+            check(!page.isPopupVisible(), "ext: TEXT row does nothing");
+            page.action(SettingsPage.ACTION_ROW + 2);
+            check(page.isPopupVisible(), "ext: CHOICE row opens the popup");
+            page.action(SettingsPage.ACTION_CHOICE + 1);
+            check(!page.isPopupVisible() && com.wlcp.hmi.SettingsEntry.chosen == 1 && "Off".equals(page.rowValue(2)),
+                "ext: chosen(1), popup closed, row value updated");
+            page.action(SettingsPage.ACTION_ROW + 1);
+            check(page.isPopupVisible() && page.noteText().startsWith("Forget"), "ext: confirm popup with its text");
+            page.action(SettingsPage.ACTION_DISMISS);
+            check(!page.isPopupVisible() && com.wlcp.hmi.SettingsEntry.oks == 0, "ext: outside tap = no ok");
+            page.action(SettingsPage.ACTION_ROW + 1);
+            page.action(SettingsPage.ACTION_CHOICE + 1);
+            check(com.wlcp.hmi.SettingsEntry.oks == 0, "ext: cancel = no ok");
+            page.action(SettingsPage.ACTION_ROW + 1);
+            page.action(SettingsPage.ACTION_CHOICE);
+            check(com.wlcp.hmi.SettingsEntry.oks == 1 && "".equals(page.noteText()), "ext: ok runs onOk once");
+            page.action(SettingsPage.ACTION_BACK);
+            check(!page.isPageVisible() && com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("back;") >= 0,
+                "ext: back goes to its handler, which closes the page");
+            check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
+            page.action(SettingsPage.ACTION_BACK);
+            check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
+            // our own page still has its three rows
+            page.action(SettingsPage.ACTION_OPEN);
+            check(page.isPageVisible() && page.rowVisible(2) && !page.rowVisible(3) && "Off".equals(page.rowValue(1))
+                && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
+            page.action(SettingsPage.ACTION_BACK);
+            // deinit: the extension's detach first, then the factory state
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            check(com.wlcp.hmi.SettingsEntry.detaches == 1, "ext: detach on deinit");
+            factoryState(t, "ext: after deinit");
+
+            // a Throwable from the extension: off until restart, entry gone, our page fine
+            com.wlcp.hmi.SettingsEntry.mode = 2;
+            HostRuntime.setLifeCycle(handler, 2);
+            HostRuntime.init(handler);
+            page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            HostRuntime.call(handler, "activate");
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            page.action(SettingsPage.ACTION_ROW + 1);
+            String log = bytes(Path.of(UiLog.path));
+            check(!page.isPageVisible() && page.extEntry() == null && t.list.getChildren().length == 3
+                && log.indexOf("ext wlcp off: java.lang.IllegalStateException: boom") >= 0, "ext: throw -> off, entry gone, logged");
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            check(!page.isPageVisible() && !com.pmcp.ui.ext.Pages.open("wlcp"), "ext: nothing of it runs after off");
+            page.action(SettingsPage.ACTION_OPEN);
+            check(page.isPageVisible() && "Off".equals(page.rowValue(1)), "ext: our page still works");
+            int attaches = com.wlcp.hmi.SettingsEntry.attaches;
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "ext: deinit after off");
+            HostRuntime.setLifeCycle(handler, 2);
+            HostRuntime.init(handler);
+            check(com.wlcp.hmi.SettingsEntry.attaches == attaches && t.list.getChildren().length == 3,
+                "ext: stays off until restart");
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "ext: final deinit");
+        } finally {
+            com.wlcp.hmi.SettingsEntry.mode = 0;
+            MenuHook.resetForTest();
+        }
     }
 
     static void check(boolean ok, String what) {
