@@ -61,7 +61,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202611291603", "wl": "202611292008"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612041948", "wl": "202612041943"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -81,7 +81,9 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # while the WL guard (card WLTEST) marks enough free space.
 # wl 202611292008 (WL ba55a76): OEM icon requestUI only logged; read-only DSIBluetooth interceptors (always return true)
 # and bt-trusted/bt-deleted publisher, kill switch /mnt/persist/wlcp/BT_DELETE_WATCH_OFF. Needs WLTEST wlcp-202611292008.
-WL_JAR_PIN = ("build/wl-364c7555/pmcp-wl.jar", "364c7555b29909911206f0e5497aa618517da2df1d32546b2710d4bfd42a251a", 55004)
+# wl 202612041943 (WL 0b6c855): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
+# icon -> Pages.request("wlcp") by reflection (log only while pmcp-ui has no view switch).
+WL_JAR_PIN = ("build/wl-9f657d06/pmcp-wl.jar", "9f657d06c0ea6c1b8dbefecb6e0b65b31750b7c87cbb3cf4f6c1a5c589c987b8", 78290)
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
 # only what the profile supports reaches the card, the GEM menu and the settings page
@@ -173,7 +175,7 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
     # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
     "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "6a8ac80fa4c65009f419382d58ec9d80d9ff3ccce022405ca5f688463bb94ba1", 29973, "jars/pmcp-ui-202611291603.jar"),
+               "f6bb998970851cc129aff98f2013e17ca604ca76f6f9fcdc8d678840d4216f8a", 39878, "jars/pmcp-ui-202612041948.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
