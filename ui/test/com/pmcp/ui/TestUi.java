@@ -122,6 +122,10 @@ public final class TestUi {
             page.action(SettingsPage.ACTION_BACK);
             check(!page.isPageVisible() && com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("back;") >= 0,
                 "ext: back goes to its handler, which closes the page");
+            check(!com.pmcp.ui.ext.Pages.request("other") && bytes(Path.of(UiLog.path)).indexOf("EXT_REQUEST id=other result=refused") >= 0,
+                "ext: Pages.request of an unknown id refused");
+            check(!com.pmcp.ui.ext.Pages.request("wlcp") && bytes(Path.of(UiLog.path)).indexOf("EXT_REQUEST id=wlcp result=no-view-switch") >= 0
+                && MenuHook.takeRequest() == null, "ext: Pages.request without a view switch: false, nothing pending");
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");

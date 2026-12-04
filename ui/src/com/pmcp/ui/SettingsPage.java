@@ -695,6 +695,11 @@ final class SettingsPage {
         return ext;
     }
 
+    /** Any thread (reads plain fields only): an attached, enabled extension with this id. */
+    boolean hasExtension(String id) {
+        return attached && ext.active() && ext.hasEntry && ext.entryEnabled && id.equals(ext.id);
+    }
+
     /** Pages.open: the extension's entry as if tapped. */
     boolean openExtension(String id) {
         if (!attached || !ext.active() || !ext.hasEntry || !ext.entryEnabled || !id.equals(ext.id)) {

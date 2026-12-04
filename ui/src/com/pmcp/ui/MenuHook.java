@@ -35,6 +35,12 @@ public final class MenuHook {
     private static boolean disabled;
     /** Extension ids turned off by a Throwable: off until the next unit start (this HMI run). */
     private static final Hashtable EXT_OFF = new Hashtable();
+    /** Pages.request: one pending request (any thread writes, the HMI thread acts in refresh). */
+    private static final Object REQUEST_LOCK = new Object();
+    private static String requestId;
+    private static long requestAt;
+    private static String lastResult = "";
+    private static long lastLogAt;
 
     private MenuHook() {
     }
@@ -76,6 +82,11 @@ public final class MenuHook {
             SettingsPage page = (SettingsPage) PAGES.get(handler);
             if (page != null) {
                 page.activated();
+                String id = takeRequest();
+                if (id != null) {
+                    UiLog.log(new StringBuffer("EXT_REQUEST id=").append(id).append(" result=")
+                            .append(page.openExtension(id) ? "opened" : "not-opened").toString());
+                }
             }
         } catch (Throwable error) {
             UiLog.log("REFRESH_FAILED", error);
@@ -129,6 +140,66 @@ public final class MenuHook {
         EXT_OFF.put(id, id);
     }
 
+    /** com.pmcp.ui.ext.Pages.request, any thread: record, then hand the view switch to the factory. */
+    public static boolean requestExtension(String id) {
+        String result;
+        boolean ok = false;
+        try {
+            if (disabled || id == null || EXT_OFF.containsKey(id) || !extensionAttached(id)) {
+                result = "refused";
+            } else if (!ViewSwitch.available()) {
+                result = "no-view-switch";
+            } else {
+                synchronized (REQUEST_LOCK) {
+                    requestId = id;
+                    requestAt = System.currentTimeMillis();
+                }
+                ok = ViewSwitch.toSetup();
+                if (!ok) {
+                    takeRequest();
+                }
+                result = ok ? "switching" : "switch-failed";
+            }
+        } catch (Throwable error) {
+            result = String.valueOf(error);
+            ok = false;
+        }
+        // the icon may be tapped every 2 s: a repeated refusal is logged at most once a minute
+        long now = System.currentTimeMillis();
+        boolean quiet;
+        synchronized (REQUEST_LOCK) {
+            quiet = !ok && result.equals(lastResult) && now - lastLogAt >= 0 && now - lastLogAt < 60000L;
+            if (!quiet) {
+                lastResult = result;
+                lastLogAt = now;
+            }
+        }
+        if (!quiet) {
+            UiLog.log(new StringBuffer("EXT_REQUEST id=").append(id).append(" result=").append(result).toString());
+        }
+        return ok;
+    }
+
+    /** The pending request if it is fresh (REQUEST_MS), cleared either way. */
+    static String takeRequest() {
+        synchronized (REQUEST_LOCK) {
+            String id = requestId;
+            long age = System.currentTimeMillis() - requestAt;
+            requestId = null;
+            return id != null && age >= 0 && age <= com.pmcp.ui.ext.Pages.REQUEST_MS ? id : null;
+        }
+    }
+
+    private static boolean extensionAttached(String id) {
+        java.util.Enumeration pages = PAGES.elements();
+        while (pages.hasMoreElements()) {
+            if (((SettingsPage) pages.nextElement()).hasExtension(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** com.pmcp.ui.ext.Pages.open: the extension entry of an attached setup view, as if tapped. */
     public static boolean openExtension(String id) {
         try {
@@ -171,6 +242,8 @@ public final class MenuHook {
     static void resetForTest() {
         PAGES.clear();
         EXT_OFF.clear();
+        takeRequest();
+        lastResult = "";
         disabled = false;
     }
 }

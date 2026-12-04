@@ -756,14 +756,14 @@ def esd_block(version, top, feat, onoff, aa, exp):
     for n, _, l in feat:
         out += sc(n, l)
     out += ['screen features pmcp_advanced', '']
-    out += kv("The first start after a change is a trial: if everything works, press 5. Confirm in that start.")
-    out += kv("Without Confirm the next start is the factory one (then: 6. Try again).")
+    out += kv("The first start after a change is a trial: if everything works, press %s in that start." % BUTTON_NAMES["@@B_CONFIRM@@"])
+    out += kv("Without Confirm the next start is the factory one (then: %s)." % BUTTON_NAMES["@@B_RETRY@@"])
     out += kv("Black screen: hold the volume knob ~10 s, the next start loads none of our JARs.")
     for n, _, l in onoff:
         out += sc(n, l)
     out += ['screen aa_advanced pmcp_advanced', '']
-    out += kv("Android Auto: main menu 3, connect the phone, then 5. Confirm in that start.")
-    out += kv("VW arrows from Google Maps: rg (main menu 4). Lost picture: AA status, then AA save log.")
+    out += kv("Android Auto: %s, connect the phone, then %s in that start." % (BUTTON_NAMES["@@B_AA@@"], BUTTON_NAMES["@@B_CONFIRM@@"]))
+    out += kv("VW arrows from Google Maps: rg (%s). Lost picture: AA status, then AA save log." % BUTTON_NAMES["@@B_FEAT@@"])
     for n, _, l in aa:
         out += sc(n, l)
     if exp:
