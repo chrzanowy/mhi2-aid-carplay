@@ -481,6 +481,10 @@ int main(int argc, char **argv)
     int burst_paced = 0;   /* --burst-paced 1: the burst frames keep the frame rate (a map zoom: large frames, same cadence) */
     unsigned stop_hold_ms = 2000;
     int repeat_avcc = 0, pause_at = -1, pause_ms = 0;
+    /* --avcc-flip-every N (synthetic stream only): every N frames a new avcC between keyframes whose SPS
+     * differs in one byte (level_idc 31 <-> 32, same lengths), as the phone's alt screen sent over Wi-Fi
+     * (car 2026-12-04, WL): the bridge must pass it on and keep every frame */
+    unsigned avcc_flip_every = 0, avcc_variant = 0;
     unsigned gop = 0;
     unsigned keyframe_ms = 0;  /* --keyframe-ms: an IDR when this much time passed since the last one (0 = off) */
     uint64_t last_idr_ns = 0;
@@ -533,6 +537,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--kill-old-ms")) sw.kill_old_ms = atoi(v);
         else if (!strcmp(a, "--new-frames")) sw.new_frames = (unsigned)atoi(v);
         else if (!strcmp(a, "--repeat-avcc")) repeat_avcc = atoi(v);
+        else if (!strcmp(a, "--avcc-flip-every")) avcc_flip_every = (unsigned)atoi(v);
         else if (!strcmp(a, "--gop")) gop = (unsigned)atoi(v);
         else if (!strcmp(a, "--keyframe-ms")) keyframe_ms = (unsigned)atoi(v);
         else if (!strcmp(a, "--burst-delta")) {
@@ -640,6 +645,11 @@ int main(int argc, char **argv)
         }
         if (pending == 0) pending = -1;
         else if (pending > 0) --pending;
+        if (!h264 && avcc_flip_every && idx > 0 && idx % avcc_flip_every == 0) {
+            avcc_variant ^= 1U;
+            sps[3] = avcc_variant ? 32 : 31;
+            avcc_sent = 0;
+        }
         if (!avcc_sent || (repeat_avcc && idr)) {
             const uint8_t *s = h264 ? g_sps : sps, *p = h264 ? g_pps : pps;
             size_t sn = h264 ? g_sps_n : sps_n, pn = h264 ? g_pps_n : pps_n;

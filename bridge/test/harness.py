@@ -912,6 +912,51 @@ def test_provenance():
           len(ours) == 7 and not diff, f'{sorted(ours)} differ={diff}')
 
 
+def test_wl_alt():
+    """WL car 2026-12-04 (wireless, airplayd): (1) the phone pauses the alt stream 5-12 s while it sets up the main
+    screen; (3) it sends a changed avcC between keyframes every 1-7 s. The bridge must keep running through a
+    12 s pause, pass every frame after it, and pass every changed avcC without losing a frame."""
+    # (3) config churn: new avcC (one SPS byte different, same lengths) every 17 frames, keyframe every 10
+    r = Run('wl-churn').start()
+    r.produce('--frames', 300, '--fps', 30, '--gop', 10, '--avcc-flip-every', 17)
+    time.sleep(0.6)
+    rc = r.stop()
+    code, out, norm = r.analyse()
+    man = [json.loads(l) for l in open(os.path.join(r.dir, 'input', 'frames.raw.jsonl'))]
+    n_avcc = sum(1 for m in man if m.get('event') == 'avcC')
+    ev = events_of(r)
+    n_ev = sum(1 for e in ev if ' avcC ' in e)
+    check('wl-alt: producer sent a changed avcC 17 times (+ the first)', n_avcc == 18, n_avcc)
+    check('wl-alt: events.log has one avcC event per change', n_ev == n_avcc, (n_ev, n_avcc))
+    nin = norm['input_frames'] if norm else -1
+    check('wl-alt: config churn loses no frame: every frame out, format checks pass',
+          code == 0 and norm and not norm['missing_frame_nos'] and norm['output_aus'] == nin, out[-600:])
+    last = ev[-1] if ev else ''
+    check('wl-alt: config churn: exit 0, drops=0, no latency reset',
+          rc == 0 and ' exit result=0 ' in last and ' drops=0 ' in last and ' latency_resets=0 ' in last, last)
+    r.cleanup()
+    # (1) a 12 s pause of the alt stream in the middle of a session (no session stop)
+    r = Run('wl-pause').start()
+    r.produce('--frames', 120, '--fps', 30, '--gop', 10, '--pause-at', 60, '--pause-ms', 12000)
+    time.sleep(0.6)
+    st = parse_status(r.status() or '')[1]
+    alive = r.p.poll() is None
+    rc = r.stop()
+    code, out, norm = r.analyse()
+    ev = events_of(r)
+    gaps = [e for e in ev if ' frame-gap ' in e]
+    g = re.search(r'gap_ms=(\d+)', gaps[0]) if gaps else None
+    check('wl-alt: 12 s pause: the bridge keeps running (same consumer pid)', alive and st.get('pid') == str(r.p.pid), st)
+    check('wl-alt: 12 s pause: one frame-gap of ~12 s', len(gaps) == 1 and g and 11500 <= int(g.group(1)) <= 13500, gaps)
+    nin = norm['input_frames'] if norm else -1
+    check('wl-alt: 12 s pause: every frame before and after it out, format checks pass',
+          code == 0 and norm and not norm['missing_frame_nos'] and norm['output_aus'] == nin, out[-600:])
+    last = ev[-1] if ev else ''
+    check('wl-alt: 12 s pause: exit 0, drops=0', rc == 0 and ' exit result=0 ' in last and ' drops=0 ' in last, last)
+    print('info   wl-alt pause exit: ' + last[-400:], flush=True)
+    r.cleanup()
+
+
 def main():
     os.makedirs(os.path.join(BUILD, 'runs'), exist_ok=True)
     br = os.path.join(BUILD, 'build-results.txt')
@@ -922,7 +967,7 @@ def main():
     tests = [('provenance', test_provenance), ('steady', None), ('real-h264', None), ('parity', test_upstream_parity), ('force-idr', test_force_idr),
              ('slow-recovery', test_slow_recovery),
              ('enomem', test_enomem), ('session', test_session_stop), ('gate', test_gate), ('log', test_log_rotation), ('persist', test_persist_logs),
-             ('events', test_events), ('late-aus', test_late_aus), ('summary', test_summary)]
+             ('events', test_events), ('late-aus', test_late_aus), ('summary', test_summary), ('wl-alt', test_wl_alt)]
     for name, fn in tests:
         if ONLY and name not in ONLY: continue
         if LIB and name in ('parity', 'slow-recovery'):
