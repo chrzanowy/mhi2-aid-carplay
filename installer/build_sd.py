@@ -61,7 +61,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612041948", "wl": "202612041948"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612041950", "wl": "202612041948"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -82,7 +82,7 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # wl 202611292008 (WL ba55a76): OEM icon requestUI only logged; read-only DSIBluetooth interceptors (always return true)
 # and bt-trusted/bt-deleted publisher, kill switch /mnt/persist/wlcp/BT_DELETE_WATCH_OFF. Needs WLTEST wlcp-202611292008.
 # wl 202612041948 (WL c2c6709): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
-# icon -> Pages.request("wlcp") by reflection (log only while pmcp-ui has no view switch); BT delete-all zero address.
+# icon -> Pages.request("wlcp") by reflection (pmcp-ui opens SMI setup: datapool 19672=2 + event 1234002012); BT delete-all zero address.
 WL_JAR_PIN = ("build/wl-9612b6be/pmcp-wl.jar", "9612b6beef98891715946340978761c5605ffae3aa1bb7826d79cda6f8e35507", 78383)
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
@@ -175,7 +175,7 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
     # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
     "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "f6bb998970851cc129aff98f2013e17ca604ca76f6f9fcdc8d678840d4216f8a", 39878, "jars/pmcp-ui-202612041948.jar"),
+               "48f178ac2d3d3c197bd42a278034850b9a797f40bd5186ecbd7bd37115b92b20", 41618, "jars/pmcp-ui-202612041950.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),

@@ -41,6 +41,8 @@ public final class MenuHook {
     private static long requestAt;
     private static String lastResult = "";
     private static long lastLogAt;
+    /** The handler of the view activated last (any view; HMI thread only). */
+    private static AbstractViewHandler lastActive;
 
     private MenuHook() {
     }
@@ -75,6 +77,7 @@ public final class MenuHook {
     }
 
     public static void refresh(AbstractViewHandler handler) {
+        lastActive = handler;
         if (PAGES.isEmpty()) {
             return;
         }
@@ -180,6 +183,24 @@ public final class MenuHook {
         return ok;
     }
 
+    /** HMI thread (ViewSwitch): our setup view is the active one -> open the pending request's page at once. */
+    static boolean openPendingInActiveSetup() {
+        SettingsPage page = lastActive == null ? null : (SettingsPage) PAGES.get(lastActive);
+        if (page == null) {
+            return false;
+        }
+        String id = takeRequest();
+        if (id != null) {
+            UiLog.log(new StringBuffer("EXT_REQUEST id=").append(id).append(" result=")
+                    .append(page.openExtension(id) ? "opened" : "not-opened").toString());
+        }
+        return true;
+    }
+
+    static void noteActiveForTest(AbstractViewHandler handler) {
+        lastActive = handler;
+    }
+
     /** The pending request if it is fresh (REQUEST_MS), cleared either way. */
     static String takeRequest() {
         synchronized (REQUEST_LOCK) {
@@ -242,6 +263,7 @@ public final class MenuHook {
     static void resetForTest() {
         PAGES.clear();
         EXT_OFF.clear();
+        lastActive = null;
         takeRequest();
         lastResult = "";
         disabled = false;

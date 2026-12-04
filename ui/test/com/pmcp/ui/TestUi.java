@@ -126,6 +126,41 @@ public final class TestUi {
                 "ext: Pages.request of an unknown id refused");
             check(!com.pmcp.ui.ext.Pages.request("wlcp") && bytes(Path.of(UiLog.path)).indexOf("EXT_REQUEST id=wlcp result=no-view-switch") >= 0
                 && MenuHook.takeRequest() == null, "ext: Pages.request without a view switch: false, nothing pending");
+            // with the factory services (fakes): queued for the HMI thread; our view active -> page at once,
+            // another view active -> datapool 19672=2 + HMI event 1234002012, then our activate opens it
+            final java.util.List<Runnable> queue = new java.util.ArrayList<>();
+            final java.util.List<String> fired = new java.util.ArrayList<>();
+            de.vw.mib.hmi.internal.ServiceManagerCommon.hmiThreadInvoker = queue::add;
+            de.vw.mib.hmi.internal.ServiceManagerCommon.modelDatapool = (de.vw.mib.datapool.ModelDatapool) java.lang.reflect.Proxy
+                .newProxyInstance(TestUi.class.getClassLoader(), new Class<?>[] {de.vw.mib.datapool.ModelDatapool.class},
+                    (o, m, a) -> { fired.add(m.getName() + java.util.Arrays.toString(a)); return null; });
+            de.vw.mib.hmi.internal.ServiceManagerCommon.statemachineEventDispatcher = (de.vw.mib.event.dispatcher.StatemachineEventDispatcher)
+                java.lang.reflect.Proxy.newProxyInstance(TestUi.class.getClassLoader(),
+                    new Class<?>[] {de.vw.mib.event.dispatcher.StatemachineEventDispatcher.class},
+                    (o, m, a) -> { fired.add(m.getName() + java.util.Arrays.toString(a)); return null; });
+            try {
+                check(com.pmcp.ui.ext.Pages.request("wlcp") && queue.size() == 1 && !page.isPageVisible(),
+                    "ext: request queued for the HMI thread, nothing drawn on the caller's thread");
+                queue.remove(0).run();
+                check(page.isPageVisible() && fired.isEmpty(), "ext: our view active -> page opened at once, no switch");
+                page.action(SettingsPage.ACTION_BACK);
+                MenuHook.noteActiveForTest(null);
+                check(com.pmcp.ui.ext.Pages.request("wlcp"), "ext: request from another view");
+                queue.remove(0).run();
+                check(fired.size() == 2 && fired.get(0).equals("setInteger[19672, 2]")
+                    && fired.get(1).equals("createAndSubmitHMIEvent[null, null, 1234002012]") && !page.isPageVisible(),
+                    "ext: another view -> SMI setup requested: " + fired);
+                HostRuntime.setLifeCycle(handler, 3);
+                HostRuntime.call(handler, "activate");
+                check(page.isPageVisible() && "Wireless CarPlay".equals(page.titleText()),
+                    "ext: the setup view's activate opens the requested page");
+                page.action(SettingsPage.ACTION_BACK);
+                check(MenuHook.takeRequest() == null, "ext: request used once");
+            } finally {
+                de.vw.mib.hmi.internal.ServiceManagerCommon.hmiThreadInvoker = null;
+                de.vw.mib.hmi.internal.ServiceManagerCommon.modelDatapool = null;
+                de.vw.mib.hmi.internal.ServiceManagerCommon.statemachineEventDispatcher = null;
+            }
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
