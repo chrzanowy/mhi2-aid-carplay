@@ -61,7 +61,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612041950", "wl": "202612041951"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612041950", "wl": "202612042011"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -81,10 +81,10 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # while the WL guard (card WLTEST) marks enough free space.
 # wl 202611292008 (WL ba55a76): OEM icon requestUI only logged; read-only DSIBluetooth interceptors (always return true)
 # and bt-trusted/bt-deleted publisher, kill switch /mnt/persist/wlcp/BT_DELETE_WATCH_OFF. Needs WLTEST wlcp-202611292008.
-# wl 202612041951 (WL fd1968a): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
-# icon -> factory DSICarplayListener.oemAppSelected (App-Connect, as with a cable; user 2026-12-04); BT delete-all zero
+# wl 202612042011 (WL 63399ea): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
+# icon -> factory oemAppSelected + airplayd "modes screen take user" (the phone gives the screen back); BT delete-all zero
 # address. pmcp-ui Pages.request (SMI setup switch) stays unused by wl for now.
-WL_JAR_PIN = ("build/wl-1478303b/pmcp-wl.jar", "1478303bcbccc02c8bd7a7cd185cf3bd81f86ddf23a9d084c112410669eeb3a7", 78308)
+WL_JAR_PIN = ("build/wl-1c478644/pmcp-wl.jar", "1c4786444a175b546821c13a3fba7d78270f013eb7ca0e8d8ad04c1c3ddf5abb", 78386)
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
 # only what the profile supports reaches the card, the GEM menu and the settings page
