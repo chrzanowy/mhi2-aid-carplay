@@ -730,6 +730,15 @@ public final class TestUi {
         AidMapSetting a = new AidMapSetting(root.toString());
         check(a.current() == 0 && "On".equals(a.valueText()), "no flag: On");
         check(a.blocked(1) != null && error(a) != null, "no pmcp supervisor: blocked");
+        Path aaDir = root.resolve("mnt/app/carplaymaps/aa");
+        Files.createDirectories(aaDir);
+        Files.write(aaDir.resolve("AA_BOOT"), "gamma-8cf95553-a6e484fe-716516eb\n".getBytes(StandardCharsets.US_ASCII));
+        check(a.blocked(1) != null, "AA set with an older feeder: blocked");
+        Files.write(aaDir.resolve("AA_BOOT"), "gamma-8cf95553-2b28911f-716516eb\n".getBytes(StandardCharsets.US_ASCII));
+        check(a.aaReads() && a.blocked(1) == null, "AA set with feeder v23 (2b28911f): free without the supervisor");
+        Files.write(aaDir.resolve("AA_BOOT"), "most-8cf95553-2b28911f-716516eb\n".getBytes(StandardCharsets.US_ASCII));
+        check(!a.aaReads(), "not a gamma set: AA does not count");
+        Files.delete(aaDir.resolve("AA_BOOT"));
         Files.createDirectories(root.resolve("ramdisk/pmcp-most"));
         Files.write(root.resolve("ramdisk/pmcp-most/sup.pid"), "123\n".getBytes(StandardCharsets.US_ASCII));
         check(a.blocked(1) == null, "supervisor running: free");

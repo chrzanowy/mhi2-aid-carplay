@@ -10,20 +10,48 @@ import java.io.FileOutputStream;
  *    at once when it holds it (the AID shows the factory picture). On = the file is missing (the default).
  *  - Applies at once (no restart, no card); the restore card and "5. Remove everything" remove /mnt/persist/pmcp, so a
  *    factory unit has no switch left.
- *  - Only our supervisor reads the file: with mathsls's supervisor (no /ramdisk/pmcp-most/sup.pid) the row is blocked.
- *  - Android Auto: its own writer (aa-most-feeder) must read the same file (AA session; until then only CarPlay).
+ *  - Android Auto: aa-most-feeder v23 (202612091900) and later read the same file (start of each session, then every
+ *    0.5 s) and give the channel back the same way (AA 331ed5e).
+ *  - The row works when a reader is there: our supervisor runs (/ramdisk/pmcp-most/sup.pid; not with mathsls's), or the
+ *    installed Android Auto set (carplaymaps/aa/AA_BOOT gamma-HOOK-FEEDER-CONF) has a feeder that reads the file
+ *    (AA_FLAG_FEEDERS: add every later feeder pin). Otherwise it is blocked.
  */
 final class AidMapSetting extends Setting {
     static final String[] LABELS = {"On", "Off (factory picture)"};
+    /** sha8 of feeder builds that read AID_MAP_OFF (AA set id part 2). */
+    static final String[] AA_FLAG_FEEDERS = {"2b28911f"};
 
     private final String persist;
     private final String flag;
     private final String supPid;
+    private final String aaBoot;
 
     AidMapSetting(String root) {
         persist = new StringBuffer(root).append("/mnt/persist/pmcp").toString();
         flag = new StringBuffer(persist).append("/AID_MAP_OFF").toString();
         supPid = new StringBuffer(root).append("/ramdisk/pmcp-most/sup.pid").toString();
+        aaBoot = new StringBuffer(root).append("/mnt/app/carplaymaps/aa/AA_BOOT").toString();
+    }
+
+    /** true when the installed AA set's feeder reads AID_MAP_OFF. */
+    boolean aaReads() {
+        String set = SpeedLimitSetting.firstLine(aaBoot);
+        if (set == null || !set.startsWith("gamma-")) {
+            return false;
+        }
+        int a = set.indexOf('-');
+        int b = set.indexOf('-', a + 1);
+        int c = set.indexOf('-', b + 1);
+        if (b < 0 || c < 0) {
+            return false;
+        }
+        String feeder = set.substring(b + 1, c);
+        for (int k = 0; k < AA_FLAG_FEEDERS.length; k++) {
+            if (AA_FLAG_FEEDERS[k].equals(feeder)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     String label() {
@@ -55,8 +83,8 @@ final class AidMapSetting extends Setting {
             if (!new File(persist).isDirectory()) {
                 return "pmcp is not installed.";
             }
-            if (!new File(supPid).isFile()) {
-                return "Needs the pmcp MOST supervisor (not running now).";
+            if (!new File(supPid).isFile() && !aaReads()) {
+                return "Needs the pmcp MOST supervisor or Android Auto feeder v23+ (neither here now).";
             }
             return null;
         } catch (Throwable error) {
