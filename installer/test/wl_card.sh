@@ -26,6 +26,7 @@ case "$1" in
     wl-uninstall) rm -f "$R/mnt/app/wlcp/bt/wlcpd"; echo "WLCP_UNINSTALL_OK (fake)" ;;
     wl-status) echo "WL: on"; echo "WLCP_STATUS_OK" ;;
     logs-clear) echo "WLCP_LOGS_CLEAR_OK" ;;
+    wl-logs-save|telnet-wifi-on|telnet-wifi-off) echo "WLCP_DIAG_OK $1" ;;
     *) echo "WLCP_FAIL=UNKNOWN_ACTION_$1"; exit 1 ;;
 esac
 exit 0

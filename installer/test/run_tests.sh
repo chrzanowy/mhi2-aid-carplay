@@ -176,6 +176,7 @@ jar_replaced() {
 wl_join_tests() {
     echo "[70] joint installer: WL's own wlcp.sh from the card's WL bundle (Install all, Status, Remove everything, log-clear)"
     WLC="$W/unit/ramdisk/wl-calls.log"
+    case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) EXPC=yes ;; *) EXPC=no ;; esac
     export PMCP_TEST_KSH=$(command -v "$SH"); unset WL_FAKE_FAIL   # full path: pmcp.sh sets the unit's PATH
     fails() { if [ -n "$1" ]; then export WL_FAKE_FAIL=$1; else unset WL_FAKE_FAIL; fi; }
     wl_iall() {
@@ -227,6 +228,14 @@ wl_join_tests() {
     wl_iall; rc_is 0
     expect_out "PMCP_FAIL=" "changed wlcp.sh: Install all refused"
     [ ! -e "$U/carplaymaps" ] && [ ! -e "$WLC" ] && ok "changed wlcp.sh: nothing installed, wlcp.sh never run" || bad "changed wlcp.sh: something ran"
+    # experimental screen: WL diagnostics through pmcp.sh wl (only the allowed actions)
+    if [ $EXPC = yes ]; then
+        rm -f "$WLC"; run wl wl-logs-save; rc_is 0; expect_out "PMCP_WL_OK wl-logs-save" "wl wl-logs-save through wlcp.sh"
+        run wl wl-reset; rc_is 1; expect_out "WL_ACTION_NOT_ALLOWED_wl-reset" "wl: other actions refused"
+        [ "$(calls)" = "wl-logs-save " ] && ok "wl: only the allowed action reached wlcp.sh" || bad "calls: $(calls)"
+        [ -f "$W/sd/menu/wl-logs-save.sh" ] && [ -f "$W/sd/menu/wl-telnet-on.sh" ] && [ ! -e "$W/sd/menu/wl-reset.sh" ] \
+            && ok "experimental screen: WL telnet on/off and save logs only" || bad "WL buttons"
+    fi
     unset PMCP_TEST_KSH
 }
 
@@ -589,7 +598,7 @@ PY
             # v2.0 (A227): the MOST bridge switch on every card with pmcp-most
             "bridge pmcp-most"|"bridge mathsls"|bridge-status)
                 [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] || bad "Bridge button without the pmcp-most payload: $args" ;;
-            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
+            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make"|"wl telnet-wifi-on"|"wl telnet-wifi-off"|"wl wl-logs-save")
                 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) ;; *) bad "experimental button on a release card: $args" ;; esac ;;
             *) bad "unexpected button command in $(basename "$m"): $args" ;;
         esac

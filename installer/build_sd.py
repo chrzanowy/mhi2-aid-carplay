@@ -753,7 +753,12 @@ EXP_MENU = [] if not IS_EXP else [
     ("aa-regrant-off", "aa-regrant off", "AA cluster re-grant: off (default)"),
     # A215-AA: feeder v17 "nothing changed" pictures while the phone is silent (aa-extra.conf)
     ("aa-keepalive-on", "aa-keepalive on", "AA map keep-alive while the phone sends nothing: on (default)"),
-    ("aa-keepalive-off", "aa-keepalive off", "AA map keep-alive: off (test only)")]
+    ("aa-keepalive-off", "aa-keepalive off", "AA map keep-alive: off (test only)")] + ([
+    # wireless CarPlay diagnostics (user 2026-12-09 via WL: only these two on the experimental screen), run by WL's wlcp.sh
+    ("wl-telnet-on", "wl telnet-wifi-on", "WL diagnostics: read-only telnet over the hotspot on (this start only)"),
+    ("wl-telnet-off", "wl telnet-wifi-off", "WL diagnostics: telnet over the hotspot off"),
+    ("wl-logs-save", "wl wl-logs-save", "WL save logs: this start's WL logs to the unit (for the log card)")]
+    if WL_BUNDLE else [])
 
 
 # main menu 4, in order: unsupported route guidance / Java files back to factory (features-reset), an earlier card's

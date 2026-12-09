@@ -336,6 +336,16 @@ WLEOF
     return $_w_rc
 }
 
+# experimental cards: "pmcp.sh wl ACTION", WL's diagnostics only (user 2026-12-09): telnet-wifi-on|off, wl-logs-save
+do_wl() {
+    case "$ARG" in telnet-wifi-on|telnet-wifi-off|wl-logs-save) ;; *) fail "WL_ACTION_NOT_ALLOWED_$ARG" ;; esac
+    wl_card || fail "NO_WL_ON_THIS_CARD"
+    selftest
+    firmware_identity
+    wl_run "$ARG" </dev/null || fail "WL_${WL_RESULT#WLCP_FAIL=}"
+    say "PMCP_WL_OK $ARG"
+}
+
 # Java packages known to this build, in manifest order: "name jarfile" per line
 java_catalog() {
     echo "$MANIFEST" | while read _k_k _k_h _k_s _k_p; do
@@ -3024,6 +3034,7 @@ case "$ACTION" in
     dm-path)       do_dm_path ;;
     dm-link)       do_dm_link ;;
     dm-diag)       do_dm_diag ;;
+    wl)            do_wl ;;
 #@@EXP_END
     speedlimit-mode) do_speedlimit_mode ;;
     speedlimit-status) do_speedlimit_status ;;
