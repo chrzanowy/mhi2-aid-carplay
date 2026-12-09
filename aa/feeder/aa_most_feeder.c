@@ -157,6 +157,17 @@
  * replays SPS/PPS + the whole chain from the IDR at PMCP_AA_REPLAY_FPS (default 60) while the queue is below the ACK
  * release mark; phone frames meanwhile join the record behind it, an IDR from the phone restarts it.
  *
+ * v23 (A255-AA, user 2026-12-09 through CP, docs/32): the settings page switch "Navigation map on AID". The file
+ * PMCP_AA_MAPOFF_FILE (environment only, default /mnt/persist/pmcp/AID_MAP_OFF, "off" = never looked at) exists = Off.
+ * It is checked at the start and then at most every 500 ms from the main loop (never from the writer thread). Off at
+ * the start: MOST is not taken, the session runs as analysis. Off later: MOST goes back exactly as at a session end
+ * (queue drained up to 200 ms, writer stopped, isoTX2 closed, then the guardian restores dmdt and removes the isotx2
+ * file). On again (direct output only): no IDR request (a focus cycle breaks the phone's session, A-AA11), so MOST is
+ * taken again by the normal path once the record holds a chain from an IDR (the reclaim record if it is still there,
+ * else one of PMCP_AA_MAPON_GOP_KB, default 8192, taken only until the replay is done), and the chain is replayed
+ * after PMCP_AA_SETTLE_MS. With the ring output the map stays off until the next session. Events: aid-map-off /
+ * aid-map-on, status line "AID map switch:".
+ *
  * v22 (A254-AA, user 2026-11-28: no logs on /ramdisk): the log files go to PMCP_AA_LOGDIR (environment only, default
  * /mnt/ota/pmcp/logs/aa, eMMC; only when /mnt/ota/pmcp exists): feeder-1..3.txt = the status of the last 3 sessions (at most 8 KB each, saved when a session
  * ends, or at the next start for a killed one; replaces <status>-prev1..3) and sessions.txt (at most 4 KB, replaces
@@ -209,8 +220,8 @@
 #include "../most/most_writer.h"
 #include "h264_ka.h"
 
-#define FEEDER_VERSION "202611282307"  /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
-#define FEEDER_REV "22"            /* the old sequence number, kept for the audit and the READMEs */
+#define FEEDER_VERSION "202612091900"  /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
+#define FEEDER_REV "23"            /* the old sequence number, kept for the audit and the READMEs */
 
 #define RING_MAGIC      0x43505247u
 #define RING_VERSION    1u
@@ -371,6 +382,18 @@ static const char *g_owner_path;               /* PMCP_AA_OWNER, "off" = no file
 static unsigned long g_prio_target;            /* PMCP_AA_PRIO, 0 = off */
 static int g_prio_before = -1, g_prio_after = -1, g_prio_rc = -1, g_prio_writer = -1, g_prio_cap = -1, g_prio_policy = -1;
 static char g_owner_state[96] = "-";
+/* v23: the settings page switch "Navigation map on AID" (the file exists = Off) */
+static const char *g_mapoff_path;               /* PMCP_AA_MAPOFF_FILE, "" = never looked at */
+static int g_mapoff;                            /* the file was there at the last look */
+static int g_mapoff_gave;                       /* MOST given back (or not taken) for the switch: On takes it again */
+static int g_mapon_wait;                        /* On again, MOST not taken yet */
+static unsigned long g_mapon_fails;             /* failed takes since the last On */
+static uint64_t g_mapoff_check_us;
+static unsigned g_mapon_gop_cap;                /* PMCP_AA_MAPON_GOP_KB */
+static pid_t g_old_guard = -1;                  /* the guardian of a map-off release, reaped later */
+static uint64_t g_replay_from;                  /* v23: the replay starts only now (settle after a map-on take) */
+static int g_replay_params;                     /* v23: SPS/PPS go out when the replay starts */
+static char g_mapoff_state[64] = "on";
 static void owner_to_guardian(long feeder_pid);
 static void owner_release(long pid);
 static unsigned long g_output_ignored;    /* v14: PMCP_AA_OUTPUT lines with a value other than direct/ring */
@@ -438,6 +461,7 @@ typedef struct {
     unsigned long hold_n, hold_ms_max, hold_ms_sum, acks_held, ack_forced, put_waits, put_wait_ms_max, put_err;
     unsigned long reclaims, reclaim_fail, reclaim_idr, reclaim_last_s;   /* v15 */
     unsigned long gop_replays, gop_frames, gop_overflow, gop_cut, gop_fallback, gop_flushed;   /* v19 */
+    unsigned long mapoff_n, mapon_n, mapon_takes, mapon_fail;                                   /* v23 */
     uint64_t wr_max_logged;
     int poll_off_logged, first_block_logged;
     /* v11 capture: 0 off, 1 recording (from the first frame), 2 being written, 3 written (cap_rc 0 or errno) */
@@ -626,6 +650,9 @@ static void write_status(void)
     fprintf(f, "priority: main before=%d after=%d target=%lu status=%d writer=%d capture=%d\n", g_prio_before, g_prio_after,
             g_prio_target, g_prio_rc, g_prio_writer, g_prio_cap);
     fprintf(f, "isoTX2 owner: %s\n", g_owner_state);
+    if (strcmp(g_mode, "most") == 0)              /* v23 */
+        fprintf(f, "AID map switch: %s file=%s off=%lu on=%lu taken_again=%lu take_failed=%lu\n", g_mapoff_state,
+                g_mapoff_path[0] ? g_mapoff_path : "(not looked at)", S.mapoff_n, S.mapon_n, S.mapon_takes, S.mapon_fail);
     if (S.ring_file[0]) fprintf(f, "ring file: %s\n", S.ring_file);
     if (S.take_wait_ms) fprintf(f, "wait before MOST takeover: %lums (%s)\n", S.take_wait_ms,
                                 S.take_wait_reason[0] ? S.take_wait_reason : "-");
@@ -1656,7 +1683,7 @@ static void gop_note(const uint8_t *au, unsigned len)
 static void gop_expire(uint64_t t)
 {
     unsigned long up_s = (unsigned long)(t / 1000000u);
-    if (g_gop == NULL || g_replay) return;
+    if (g_gop == NULL || g_replay || g_mapon_wait) return;     /* v23: nor while a map-on waits for its chain */
     if (up_s < g_reclaim_s && S.reclaims < g_reclaim_max) return;
     free(g_gop); free(g_gop_e);
     g_gop = NULL; g_gop_e = NULL;
@@ -1701,6 +1728,12 @@ static void replay_poll(uint64_t t)
     uint64_t period = g_replay_fps ? 1000000u / g_replay_fps : 0u;
     if (!g_replay) return;
     if (!g_direct_on) { g_replay = 0; return; }
+    if (g_replay_from != 0u) {                    /* v23: after a map-on take, the AID locks on first */
+        if (t < g_replay_from) return;
+        g_replay_from = 0u;
+        g_replay_next = t;
+    }
+    if (g_replay_params) { g_replay_params = 0; g_avcc_dirty = 1; send_avcc(); }
     while (g_gop_cur < g_gop_n) {
         if (period && t < g_replay_next) break;
         ts_mux_depth(&g_mux, &pk, NULL);
@@ -1733,10 +1766,19 @@ static void out_frame(const uint8_t *au, unsigned len, uint32_t frame_no)
 static int direct_start(void)
 {
     if (g_au == g_au_ring) { set_error("no memory for frames"); most_restore(); return -1; }
-    if (ts_mux_init(&g_mux, (uint32_t)(g_queue_kb * 1024u), MUX_ENTRIES, &g_mux_cfg) != 0) {
+    if (g_mux.pool != NULL) {
+        /* v23: taken again in this session (AID map on): the same queue, emptied, and the same device again */
+        ts_mux_flush(&g_mux);
+        ts_mux_discontinuity(&g_mux);
+        if (most_reopen(&g_mw) != 0) {
+            ev_log("reopen %s failed: errno=%d start=%d", g_mw_cfg.dev, g_mw.dev.open_errno, g_mw.dev.start_rc);
+            set_error("isoTX2 reopen errno=%d start=%d", g_mw.dev.open_errno, g_mw.dev.start_rc);
+            most_restore();
+            return -1;
+        }
+    } else if (ts_mux_init(&g_mux, (uint32_t)(g_queue_kb * 1024u), MUX_ENTRIES, &g_mux_cfg) != 0) {
         set_error("no memory for the queue %luKB", g_queue_kb); most_restore(); return -1;
-    }
-    if (most_open(&g_mw, &g_mw_cfg) != 0) {
+    } else if (most_open(&g_mw, &g_mw_cfg) != 0) {
         if (g_mw.dev.open_errno) ev_log("open %s error errno=%d", g_mw_cfg.dev, g_mw.dev.open_errno);
         else ev_log("start status=%d: MOST did not start", g_mw.dev.start_rc);
         set_error("isoTX2 open errno=%d start=%d", g_mw.dev.open_errno, g_mw.dev.start_rc);
@@ -2262,6 +2304,121 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
     return 1;
 }
 
+/* ---------------------------------------------------------------- v23: "Navigation map on AID" switch */
+
+static int mapoff_file(void)
+{
+    return g_mapoff_path[0] != '\0' && access(g_mapoff_path, F_OK) == 0;
+}
+
+/* A record for the map-on chain (the reclaim record if it is still there). 0 = no memory. */
+static int gop_alloc(void)
+{
+    if (g_gop != NULL) return 1;
+    g_gop = (uint8_t *)malloc(g_mapon_gop_cap);
+    g_gop_e = (gop_e_t *)malloc(GOP_MAX_ENTRIES * sizeof *g_gop_e);
+    if (g_gop == NULL || g_gop_e == NULL) { free(g_gop); free(g_gop_e); g_gop = NULL; g_gop_e = NULL; return 0; }
+    g_gop_cap = g_mapon_gop_cap;
+    g_gop_len = 0u; g_gop_n = 0u; g_gop_ok = 0; g_gop_cur = 0u;
+    g_gop_life = 0;
+    return 1;
+}
+
+/* Off while MOST is ours: given back exactly as at a session end; the stream goes on as analysis. */
+static void mapoff_release(void)
+{
+    if (g_guard_pid > 0) g_old_guard = g_guard_pid;   /* most_restore forgets it; reaped by mapoff_poll */
+    g_replay = 0; g_replay_from = 0u; g_replay_params = 0;
+    direct_finish();                              /* direct: queue drained <= 200 ms, writer stopped, isoTX2 closed */
+    most_restore();                               /* pipe EOF: the guardian restores dmdt and removes the isotx2 file */
+    g_kf_take_due = 0u;
+    g_mapoff_gave = 1;
+    snprintf(S.most_state, sizeof S.most_state, "given back (AID map off)");
+}
+
+/* On again: MOST by the normal path once the record holds a chain from an IDR, then that chain after the settle. */
+static void mapon_try(uint64_t t)
+{
+    const char *busy;
+    if (g_gop == NULL && !gop_alloc()) {
+        g_mapon_wait = 0;
+        S.mapon_fail++;
+        ev_log("aid-map-on: no memory for the record (%uKB): map off until the next session", g_mapon_gop_cap / 1024u);
+        snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, not taken (no memory)");
+        return;
+    }
+    if (!g_gop_ok || g_gop_n == 0u) { snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, waiting for an IDR"); return; }
+    if ((busy = busy_reason()) != NULL) {
+        snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, waiting (%s)", busy);
+        return;
+    }
+    if (most_take() != 0) {
+        S.mapon_fail++;
+        ev_log("aid-map-on: take failed (%s)", S.last_error[0] ? S.last_error : S.most_state);
+        if (++g_mapon_fails >= 3u) {
+            g_mapon_wait = 0;
+            ev_log("aid-map-on: 3 failed takes, map off until the next session");
+            snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, not taken (failed)");
+        }
+        return;
+    }
+    g_mapon_wait = 0;
+    g_mapoff_gave = 0;
+    S.mapon_takes++;
+    S.gop_replays++;
+    g_replay = 1;
+    g_gop_cur = 0u;
+    g_replay_params = 1;
+    g_replay_from = now_us() + (uint64_t)g_settle_ms * 1000u;
+    if (g_replay_from == 0u) g_replay_from = 1u;
+    g_replay_next = g_replay_from;
+    snprintf(S.most_state, sizeof S.most_state, "taken again (AID map on)");
+    snprintf(g_mapoff_state, sizeof g_mapoff_state, "on");
+    ev_log("aid-map-on: MOST taken again after %lums, gop replay %u frames %uKB after %lums",
+           (unsigned long)((now_us() - t) / 1000u), g_gop_n, g_gop_len / 1024u, g_settle_ms);
+}
+
+/* Main loop: the switch file at most every 500 ms. */
+static void mapoff_poll(uint64_t t)
+{
+    int off, st;
+    if (g_mapoff_path[0] == '\0' || strcmp(g_mode, "most") != 0) return;
+    if (g_mapoff_check_us != 0u && t - g_mapoff_check_us < 500000u) return;
+    g_mapoff_check_us = t;
+    if (g_old_guard > 0 && waitpid(g_old_guard, &st, WNOHANG) != 0) g_old_guard = -1;
+    off = mapoff_file();
+    if (off && !g_mapoff) {
+        g_mapoff = 1;
+        S.mapoff_n++;
+        snprintf(g_mapoff_state, sizeof g_mapoff_state, "off");
+        if (g_mapon_wait) {
+            g_mapon_wait = 0;
+            ev_log("aid-map-off (MOST was not taken again yet)");
+        } else if (out_on()) {
+            ev_log("aid-map-off: giving MOST back");
+            mapoff_release();
+        } else {
+            ev_log("aid-map-off (MOST not ours)");
+        }
+    } else if (!off && g_mapoff) {
+        g_mapoff = 0;
+        S.mapon_n++;
+        if (!g_mapoff_gave) {
+            ev_log("aid-map-on (MOST was not given back for the switch: nothing to take)");
+            snprintf(g_mapoff_state, sizeof g_mapoff_state, "on");
+        } else if (!g_direct) {
+            ev_log("aid-map-on: ring output, MOST taken again at the next session");
+            snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, not taken (ring output)");
+        } else {
+            g_mapon_wait = 1;
+            g_mapon_fails = 0u;
+            ev_log("aid-map-on: taking MOST again (record %s)", g_gop != NULL && g_gop_ok && g_gop_n ? "ready" :
+                   "waits for the next IDR");
+        }
+    }
+    if (g_mapon_wait && !g_mapoff) mapon_try(t);
+}
+
 /* Milliseconds until the next sync event, or -1. */
 static int sync_timeout_ms(uint64_t t)
 {
@@ -2433,6 +2590,7 @@ static void handle_au(const uint8_t *p, unsigned n)
         pace_out(g_au, out, n);                   /* v9: maybe after the frames already waiting */
         return;
     }
+    if (g_direct && (g_mapoff || g_mapon_wait)) gop_note(g_au, out);   /* v23: the chain for the map-on take */
     ack_schedule(n);
 }
 
@@ -2652,6 +2810,9 @@ int main(int argc, char **argv)
     if (g_ka_ms != 0u && g_ka_ms < 200u) g_ka_ms = 200u;
     h264ka_reset(&g_ka);
     g_owner_path = env_or("PMCP_AA_OWNER", "/ramdisk/most-src/isotx2");          /* v16, environment only */
+    g_mapoff_path = env_or("PMCP_AA_MAPOFF_FILE", "/mnt/persist/pmcp/AID_MAP_OFF");   /* v23, environment only */
+    if (strcmp(g_mapoff_path, "off") == 0) g_mapoff_path = "";
+    g_mapon_gop_cap = (unsigned)env_ul("PMCP_AA_MAPON_GOP_KB", 8192ul, 1024ul, 16384ul) * 1024u;   /* v23 */
     if (strcmp(g_owner_path, "off") == 0) g_owner_path = "";                      /* host tests */
 
     signal(SIGTERM, on_signal); signal(SIGINT, on_signal); signal(SIGHUP, on_signal);
@@ -2686,7 +2847,14 @@ int main(int argc, char **argv)
 
     /* v3: take MOST first; the hook grants the phone only once we are connected, so nothing waits for an ACK meanwhile.
      * One attempt per start; on failure the session runs as analysis (the cluster keeps the VW map). */
-    if (strcmp(g_mode, "most") == 0) {
+    if (strcmp(g_mode, "most") == 0 && mapoff_file()) {   /* v23: the settings page switch is Off */
+        g_mapoff = 1; g_mapoff_gave = 1; S.mapoff_n++;
+        g_mapoff_check_us = now_us();
+        snprintf(g_mapoff_state, sizeof g_mapoff_state, "off");
+        snprintf(S.most_state, sizeof S.most_state, "not taken (AID map off)");
+        ev_log("aid-map-off at start: MOST not taken");
+    } else if (strcmp(g_mode, "most") == 0) {
+        g_mapoff_check_us = now_us();
         if (most_take() != 0) g_most_failed = 1;
         else if (g_settle_ms) { write_status(); sleep_ms((unsigned)g_settle_ms); }   /* let the AID lock on first */
     }
@@ -2723,6 +2891,7 @@ int main(int argc, char **argv)
         sync_poll(now_us());
         pace_poll(now_us());
         if (g_direct) { direct_check(now_us()); replay_poll(now_us()); gop_expire(now_us()); direct_hold_update(now_us()); ka_poll(now_us()); }   /* v11, v19, v20, v17 */
+        mapoff_poll(now_us());                    /* v23 */
         ack_send_due(now_us());
         kf_poll(now_us());
         if (S.cap_state == 1 && g_cap_t0 != 0u && now_us() - g_cap_t0 > (uint64_t)g_cap_s * 1000000u) cap_finish(0);

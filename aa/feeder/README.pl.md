@@ -122,6 +122,13 @@ uruchamia `altscreen-most-bridge` i nie tworzy ringu:
   gdy istnieje `/mnt/ota/pmcp`): `feeder-1..3.txt` (status trzech ostatnich sesji, po ≤ 8 KB), `sessions.txt` (≤ 4 KB),
   log hooka `gal-hook.log` + `.1` (po 12 KB, zapisywany co sekundę z osobnego wątku), surowy zrzut rg `rg-raw.txt` +
   `.1` (po 6 KB). Przy wolnym < 1 MB nic nie jest pisane. Nagranie najwyżej 1 MB, tylko w całości i przy 1 MB zapasu.
+- 202612091900 (v23, A255-AA, użytkownik 2026-12-09 przez CP, docs/32): przełącznik „Navigation map on AID” na stronie
+  ustawień. Plik `/mnt/persist/pmcp/AID_MAP_OFF` istnieje = Off (`PMCP_AA_MAPOFF_FILE`, tylko ze środowiska). Sprawdzany
+  na starcie i potem najwyżej co 500 ms z pętli głównej. Off na starcie: MOST nie jest brany. Off w trakcie: MOST oddany
+  dokładnie jak na końcu sesji. On (wyjście direct): bez prośby o IDR; MOST brany zwykłą drogą, gdy zapis ma łańcuch od
+  IDR (zapis reclaim albo nowy `PMCP_AA_MAPON_GOP_KB`, domyślnie 8192, tylko do końca powtórki; czekanie do najbliższego
+  IDR telefonu, 64 s do 5 min), potem powtórka po `PMCP_AA_SETTLE_MS`. Wyjście ring: mapa wyłączona do następnej sesji.
+  Zdarzenia `aid-map-off` / `aid-map-on`, linia statusu `AID map switch:`. Test na hoście: sekcja 21.
 
 Diagnostyka w obu wyjściach: strażnik trzyma pierwsze 30 linii bridge'a (odczyty devctl) obok ostatnich;
 `PMCP_AA_CAPTURE_S=N` (domyślnie 0) nagrywa jednostki dostępu z telefonu przez N s do `PMCP_AA_CAPTURE_PATH` (tylko ze

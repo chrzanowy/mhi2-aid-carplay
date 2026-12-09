@@ -130,6 +130,18 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   it from its own thread once a second, so no GAL thread waits for the flash), and the rg raw dump is
   `rg-raw.txt` + `.1` (6 KB each). AA uses at most ~64 KB of the 512 KB log budget. The capture is at most 1 MB (was
   6 MB) and is written only whole, with 1 MB left free on `/mnt/persist`.
+- 202612091900 (v23, A255-AA, user 2026-12-09 through CP, docs/32): the settings page switch "Navigation map on AID".
+  `/mnt/persist/pmcp/AID_MAP_OFF` exists = Off (`PMCP_AA_MAPOFF_FILE`, environment only, `off` = never looked at). It is
+  checked at the start and then at most every 500 ms from the main loop. Off at the start: MOST is not taken, the session
+  runs as analysis (every frame ACKed). Off later: MOST goes back exactly as at a session end (queue drained up to 200 ms,
+  writer stopped, isoTX2 closed, the guardian restores dmdt and removes the isotx2 file). On again (direct output): no
+  IDR request (a focus cycle breaks the phone's session, A-AA11), so MOST is taken again by the normal path once a record
+  holds a chain from an IDR (the reclaim record if it still exists, else one of `PMCP_AA_MAPON_GOP_KB`, default 8192, kept
+  only until its replay is done; the wait can be up to the phone's IDR interval, 64 s to 5 min), and the chain is replayed
+  after `PMCP_AA_SETTLE_MS`. Ring output: the map stays off until the next session. Events `aid-map-off` /
+  `aid-map-on`, status line `AID map switch:`. Host test section 21: Off at the start, Off mid-session, Off then On
+  with and without a reclaim record, Off at the start then On; the video after the take starts with SPS/PPS + IDR and
+  decodes to exactly the phone's pictures.
 
 Diagnostics in both outputs: the guardian keeps the bridge's first 30 lines (devctl read-backs) besides the last ones;
 `PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,

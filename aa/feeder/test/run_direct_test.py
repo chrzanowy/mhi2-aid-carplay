@@ -91,7 +91,7 @@ class Run:
     pass
 
 
-def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='', ack_idle=1.0, sync_reps=False, extra=None, pause=None, status=None, pre=None):
+def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='', ack_idle=1.0, sync_reps=False, extra=None, pause=None, status=None, pre=None, at=None):
     d = os.path.join(OUT, case)
     shutil.rmtree(d, ignore_errors=True); os.makedirs(os.path.join(d, 'input'))
     P = lambda n: os.path.join(d, n)
@@ -106,7 +106,7 @@ def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='
                FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d,
                PMCP_AA_MODE='most', PMCP_AA_OUTPUT='direct', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
                PMCP_AA_CP_READY=P('cp.ready'), PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'),
-               PMCP_AA_LOGDIR=P('logs'))
+               PMCP_AA_LOGDIR=P('logs'), PMCP_AA_MAPOFF_FILE=P('AID_MAP_OFF'))
     if pre is not None: pre(P)                    # v16: e.g. an owner file left by CarPlay
     if extra is not None:
         with open(P('extra.conf'), 'w') as f: f.write(extra)
@@ -137,6 +137,7 @@ def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='
     mid = {}
     for i, item in enumerate(plan):
         au, idr = item[0], item[1]
+        if at and i in at: at[i](P)               # v23: e.g. the settings page switch
         if pause and i in pause:                  # v13: the phone sends nothing for a while
             p_end = time.time() + pause[i]
             while time.time() < p_end: take(0.05)
@@ -766,6 +767,68 @@ lf = [open(r.P('logs/feeder-%d.txt' % k)).read() if os.path.exists(r.P('logs/fee
 check(lf[1].startswith('PMCP AA FEEDER killed-session') and lf[0].startswith('PMCP AA FEEDER %s' % FEEDER_VERSION)
       and os.path.exists(r.P('status.txt.saved')) and os.path.exists(r.P('logs/sessions.txt')),
       'log-killed: the killed session saved at the start (feeder-2), this one at its end (feeder-1)')
+
+# 21. v23 (A255-AA, docs/32): the settings page switch "Navigation map on AID" (file AID_MAP_OFF, exists = Off).
+# Off at the start: MOST never taken. Off mid-session: given back exactly as at a session end, the stream goes on.
+# On again: MOST taken again by the normal path once there is a chain from an IDR (no IDR request), the chain replayed;
+# the stream after the reopen decodes on its own to the phone's pictures.
+def mk_off(P): open(P('AID_MAP_OFF'), 'w').close()
+def rm_off(P): os.unlink(P('AID_MAP_OFF'))
+RESTORE2 = RESTORE + RESTORE
+if 'gplan' in dir():
+    snap = {}
+    def snap_at(P):
+        snap['dmdt'] = dmdt_lines(P); snap['owner'] = os.path.exists(P('most-src/isotx2'))
+        snap['guard'] = os.path.exists(P('pmcp-aa-guard.pid'))
+    for case, pre, at, env, exp_dmdt, exp_start in (
+            ('mapoff-start', mk_off, {}, {}, [], None),
+            ('mapoff-mid', None, {60: mk_off, 120: snap_at}, {}, RESTORE, None),
+            ('mapoff-back', None, {30: mk_off, 60: rm_off}, {'PMCP_AA_RECLAIM_S': '0'}, RESTORE2, 90),
+            ('mapoff-back-record', None, {30: mk_off, 60: rm_off}, {'PMCP_AA_RECLAIM_S': '4000000000'}, RESTORE2, 0),
+            ('mapoff-start-on', mk_off, {30: rm_off}, {'PMCP_AA_RECLAIM_S': '0'}, RESTORE, 90)):
+        snap.clear()
+        r = run(case, gplan, env_add=env, ack_idle=4.0, pre=pre, at=at)
+        ml = line(r.status, 'AID map switch:')
+        check(r.dmdt == exp_dmdt, '%s: dmdt %r' % (case, r.dmdt))
+        check(r.acks == len(gplan) and r.other == 0 and r.rc == 0,
+              '%s: one ACK per phone frame, no IDR request, exit 0 (%d/%d %d %s)' % (case, r.acks, len(gplan), r.other, r.rc))
+        check(not os.path.exists(r.P('most-src/isotx2')) and not os.path.exists(r.P('pmcp-aa-guard.pid')),
+              '%s: owner file and guardian marker removed at the end' % case)
+        if case == 'mapoff-start':
+            check(r.dmdt_at_connect == [] and not os.path.exists(r.P('mlb.ts')) and 'aid-map-off at start: MOST not taken' in r.status
+                  and ml.startswith('AID map switch: off') and 'not taken (AID map off)' in r.status,
+                  '%s: MOST never taken, no device opened (%r)' % (case, ml))
+            continue
+        if case == 'mapoff-mid':
+            aus = ts_video_aus(r.P('mlb.ts'))
+            check(snap.get('dmdt') == RESTORE and not snap.get('owner') and not snap.get('guard'),
+                  '%s: MOST given back mid-session, owner file and guardian marker gone (%r)' % (case, snap))
+            check('aid-map-off: giving MOST back' in r.status and 'given back (AID map off)' in r.status
+                  and num(ml, 'off') == 1 and 30 <= len(aus) <= 80,
+                  '%s: event logged, %d AUs went out before Off (%r)' % (case, len(aus), ml))
+            continue
+        aus = ts_video_aus(r.P('mlb.ts'))
+        disc = [k for k, a in enumerate(aus) if a[0]]
+        check('aid-map-on: MOST taken again' in r.status and num(ml, 'taken_again') == 1 and num(ml, 'take_failed') == 0
+              and ml.startswith('AID map switch: on '),
+              '%s: MOST taken again once (%r)' % (case, ml))
+        ndisc = 1 if case == 'mapoff-start-on' else 2
+        check(len(disc) == ndisc, '%s: %d discontinuities in the TS %r' % (case, ndisc, disc))
+        if len(disc) != ndisc: continue
+        seg = aus[disc[-1]:]
+        check(seg[0][1] and b'\x00\x00\x00\x01\x67' in seg[0][2] and b'\x00\x00\x00\x01\x65' in seg[0][2],
+              '%s: after the take the first AU is SPS/PPS + IDR (flagged)' % case)
+        es = r.P('after-take.h264')
+        open(es, 'wb').write(b''.join(a[2] for a in seg))
+        rc, err, got = framemd5(es, 'h264')
+        start = gorig.index(got[0]) if got and got[0] in gorig else -1
+        tail = len(got) - (len(gorig) - start)
+        check(rc == 0 and err == '' and start == exp_start and 0 <= tail <= num(line(r.status, 'keepalive:'), 'sent')
+              and got == gorig[start:] + [gorig[-1]] * tail,
+              '%s: the stream after the take decodes without an error to the phone pictures from the IDR at %s '
+              '(start %d, %d pictures, %d keep-alive) %s' % (case, exp_start, start, len(got), tail, err[:150]))
+else:
+    check(False, 'mapoff: ffmpeg with libx264 needed for section 21')
 
 # 18. v18 (A235-AA, CP's car simulator): the feeder SIGKILLed right after the dmdt release (gal dying in the first second
 # of an AA session), before the device opens or the stream connects: the guardian still gives MOST back, exactly once,
