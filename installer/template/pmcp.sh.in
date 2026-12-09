@@ -342,7 +342,7 @@ do_wl() {
     wl_card || fail "NO_WL_ON_THIS_CARD"
     selftest
     firmware_identity
-    wl_run "$ARG" </dev/null || fail "WL_${WL_RESULT#WLCP_FAIL=}"
+    wl_run "$ARG" </dev/null || fail "WL_ACTION_FAILED_${WL_RESULT#WLCP_FAIL=}"
     say "PMCP_WL_OK $ARG"
 }
 

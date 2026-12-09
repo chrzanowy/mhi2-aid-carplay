@@ -230,7 +230,7 @@ wl_join_tests() {
     [ ! -e "$U/carplaymaps" ] && [ ! -e "$WLC" ] && ok "changed wlcp.sh: nothing installed, wlcp.sh never run" || bad "changed wlcp.sh: something ran"
     # experimental screen: WL diagnostics through pmcp.sh wl (only the allowed actions)
     if [ $EXPC = yes ]; then
-        rm -f "$WLC"; run wl wl-logs-save; rc_is 0; expect_out "PMCP_WL_OK wl-logs-save" "wl wl-logs-save through wlcp.sh"
+        start_unit; run wl wl-logs-save; rc_is 0; expect_out "PMCP_WL_OK wl-logs-save" "wl wl-logs-save through wlcp.sh"
         run wl wl-reset; rc_is 1; expect_out "WL_ACTION_NOT_ALLOWED_wl-reset" "wl: other actions refused"
         [ "$(calls)" = "wl-logs-save " ] && ok "wl: only the allowed action reached wlcp.sh" || bad "calls: $(calls)"
         [ -f "$W/sd/menu/wl-logs-save.sh" ] && [ -f "$W/sd/menu/wl-telnet-on.sh" ] && [ ! -e "$W/sd/menu/wl-reset.sh" ] \
