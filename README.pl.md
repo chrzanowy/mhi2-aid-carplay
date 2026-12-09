@@ -15,6 +15,14 @@ W repo jest tylko to, co dotyczy tego radia. Całość opiera się na pracy proj
 > ryzyko. Nigdy nie wgrywaj firmware'u z innej gałęzi (cross-flash), żeby coś pasowało. Projekt niezwiązany z Volkswagenem,
 > Harmanem ani Apple.
 
+## Bezprzewodowy CarPlay (MU1161)
+
+Natywny bezprzewodowy CarPlay na tym samym radiu, bez dongla: własny odbiornik działa w radiu (start przez Bluetooth,
+hotspot Wi-Fi radia, odbiornik AirPlay dla ekranu, dźwięku i mapy na AID). Osobny projekt, GPL-3.0:
+**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Stan: eksperymentalny,
+uruchomiony w jednym aucie (MU1161, AID 791). Trafi do wspólnego instalatora tego projektu (jedno „Install all” dla mapy
+na AID, Android Auto i bezprzewodowego CarPlay).
+
 ## Co działa (sprawdzone w aucie, październik i listopad 2026)
 
 | Funkcja | Stan |
