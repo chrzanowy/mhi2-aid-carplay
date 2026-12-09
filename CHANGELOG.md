@@ -5,6 +5,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Android Auto follows "Navigation map on AID":** with the switch Off the AA map is not put on the AID (or is
+  given back at once, exactly as at the end of a session); On again brings it back from the phone's next full picture
+  (at once in the first 3 minutes after the radio starts, later within the phone's IDR interval, 1 to 5 minutes). New AA set:
+  one trial start, then "5. Confirm". Feeder `2b28911f…` (202612091900).
 - **"1. Install all" checks once:** one installer run checks the card (every payload file) and the unit's self test
   once, then removes the earlier install and installs every step in the same run, instead of starting the installer
   again for each step. Files copied to the unit are still checked before and after each write.
