@@ -5,13 +5,13 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 /**
- * "CarPlay map on AID": the switch the MOST supervisor v1 (bridge/src/pmcp_most_sup.c) reads every 0.5 s.
+ * "Navigation map on AID": the switch the MOST supervisor v1 (bridge/src/pmcp_most_sup.c) reads every 0.5 s.
  *  - Off = the file /mnt/persist/pmcp/AID_MAP_OFF exists: the supervisor never takes the AID channel, and gives it back
  *    at once when it holds it (the AID shows the factory picture). On = the file is missing (the default).
  *  - Applies at once (no restart, no card); the restore card and "5. Remove everything" remove /mnt/persist/pmcp, so a
  *    factory unit has no switch left.
  *  - Only our supervisor reads the file: with mathsls's supervisor (no /ramdisk/pmcp-most/sup.pid) the row is blocked.
- *  - Android Auto's map is not affected (its own writer).
+ *  - Android Auto: its own writer (aa-most-feeder) must read the same file (AA session; until then only CarPlay).
  */
 final class AidMapSetting extends Setting {
     static final String[] LABELS = {"On", "Off (factory picture)"};
@@ -27,7 +27,7 @@ final class AidMapSetting extends Setting {
     }
 
     String label() {
-        return "CarPlay map on AID";
+        return "Navigation map on AID";
     }
 
     int count() {
@@ -100,6 +100,6 @@ final class AidMapSetting extends Setting {
             throw new IllegalStateException("Could not save.");
         }
         UiLog.log("AID_MAP_ON");
-        return "Saved. The CarPlay map returns to the AID within a few seconds.";
+        return "Saved. The phone map returns to the AID within a few seconds.";
     }
 }

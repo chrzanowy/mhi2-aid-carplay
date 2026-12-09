@@ -15,7 +15,7 @@
  *   - the encoder link: removed before the OEM release, made again BEFORE the OEM restore (the encoder checks its
  *     path when the HMI asks it to encode; build/displaymanager-20261120/REPORT.md);
  *   - at most 3 bridge exits in 60 s, then a 30 s pause;
- *   - the settings page switch "CarPlay map on AID": while /mnt/persist/pmcp/AID_MAP_OFF exists (checked every 0.5 s)
+ *   - the settings page switch "Navigation map on AID": while /mnt/persist/pmcp/AID_MAP_OFF exists (checked every 0.5 s)
  *     the supervisor never takes the channel, and gives it back at once when it holds it (the AID shows the factory
  *     picture); removing the file lets the next ready stream take it again, no restart;
  *   - one instance (pid file /ramdisk/pmcp-most/sup.pid), a log of at most 2 x 32 KB in the log root
