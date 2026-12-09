@@ -20,6 +20,12 @@ import sys
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
+
+
+def sha256_of(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 REPO = HERE.parent.parent  # workspace: upstream/, backup/, archives/ next to this project
 PROJ = HERE.parent         # this project (any folder name)
 
@@ -85,7 +91,31 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # icon -> factory oemAppSelected + airplayd "modes screen take user" (the phone gives the screen back); BT delete-all zero
 # address. pmcp-ui Pages.request (SMI setup switch) stays unused by wl for now.
 WL_JAR_PIN = ("build/wl-c1dfcb48/pmcp-wl.jar", "c1dfcb48c1c5547e1f0db754cc4152ae4fd19390850b37c0cd352aeaf38b1bf4", 78581)
-if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
+# The WL bundle (docs 33 §2.1; user 2026-12-09: one installer for CP + AA + WL, WL in "1. Install all"): one tar from the
+# WL project with its sub-installer wlcp/ (wlcp.sh + payload), the wl JAR and NOTICE texts, format and checks in
+# installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
+# the bundle, wlcp/ goes to pmcp/payload/wlcp/ as it is (pmcp.sh runs wlcp.sh only after checking it against this card's
+# manifest, key WL_SH; wlcp.sh checks its own payload), NOTICE/ to pmcp/notice/wl/. None = no WL bundle handed over yet.
+WL_BUNDLE_PIN = None   # ("build/wl-bundle-YYYYMMDDHHMM.tar", sha256, size), path relative to this project
+if os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
+    _wp = os.environ["PMCP_WL_BUNDLE_PIN"].split()
+    if len(_wp) != 3 or not _wp[2].isdigit():
+        sys.exit("PMCP_WL_BUNDLE_PIN must be 'PATH SHA256 SIZE'")
+    WL_BUNDLE_PIN = (_wp[0], _wp[1], int(_wp[2]))
+WL_BUNDLE = None
+WL_BUNDLE_SHA = ""
+if WL_BUNDLE_PIN:
+    _spec = importlib.util.spec_from_file_location("pmcp_wl_bundle", HERE / "wl_bundle.py")
+    wl_bundle = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(wl_bundle)
+    try:
+        WL_BUNDLE = wl_bundle.load((PROJ / WL_BUNDLE_PIN[0]).read_bytes(), WL_BUNDLE_PIN[1], WL_BUNDLE_PIN[2])
+    except (OSError, wl_bundle.BundleError) as e:
+        sys.exit("WL bundle %s: %s" % (WL_BUNDLE_PIN[0], e))
+    WL_BUNDLE_SHA = WL_BUNDLE_PIN[1]
+    JAR_DATES["wl"] = WL_BUNDLE["version"]
+    JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (WL settings page, phones, OEM icon)"))
+elif os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1" and WL_JAR_PIN:
     JAVA_PACKAGES_ALL.append(("wl", "wl: wireless CarPlay HMI hook (experimental; inactive without a WL session)"))
 # only what the profile supports reaches the card, the GEM menu and the settings page
 JAVA_PACKAGES = [x for x in JAVA_PACKAGES_ALL if x[0] in FW["packages"]]
@@ -227,7 +257,21 @@ if PROFILE_ID == "MU1161":
                               "dd6d53fdc4d63a14cca50914894607106608fe013d98d2b1017e998f27ed9049", 5237,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
-if IS_EXP and PROFILE_ID == "MU1161":
+if WL_BUNDLE and PROFILE_ID == "MU1161":
+    # the WL bundle's files reach the card from a private extraction (every file was checked against the pinned bundle)
+    import atexit
+    import tempfile
+    WL_DIR = pathlib.Path(tempfile.mkdtemp(prefix="pmcp-wl-bundle-"))
+    atexit.register(shutil.rmtree, WL_DIR, True)
+    for _p, _d in WL_BUNDLE["files"].items():
+        (WL_DIR / _p).parent.mkdir(parents=True, exist_ok=True)
+        (WL_DIR / _p).write_bytes(_d)
+    _f = WL_BUNDLE["files"]
+    PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (WL_DIR / "jar/pmcp-wl.jar", sha256_of(_f["jar/pmcp-wl.jar"]),
+                                             len(_f["jar/pmcp-wl.jar"]), "jars/pmcp-wl-%s.jar" % JAR_DATES["wl"])
+    PAYLOAD_BY_PROFILE["MU1161"]["WL_SH"] = (WL_DIR / "wlcp/wlcp.sh", sha256_of(_f["wlcp/wlcp.sh"]),
+                                            len(_f["wlcp/wlcp.sh"]), "wlcp/wlcp.sh")
+elif IS_EXP and PROFILE_ID == "MU1161":
     # the WL HMI hook (Java package wl, experimental only; see WL_JAR_PIN)
     PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (PROJ / WL_JAR_PIN[0], WL_JAR_PIN[1], WL_JAR_PIN[2],
                                              "jars/pmcp-wl-%s.jar" % JAR_DATES["wl"])
@@ -642,7 +686,8 @@ def menu_entries():
            # A188 (user 2026-11-15): one button for "start again" instead of updating an install this card does not know
            ("reinstall", REINSTALL, "10. Reinstall: remove everything, then this card's versions of what was on")]
     if True:   # every card since 2026-11-29 (user): one installer; experimental extras on the experimental screen
-        top = [("install-all", INSTALL_ALL, "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"),
+        top = [("install-all", INSTALL_ALL, ("1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
+                                             if WL_BUNDLE else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
                ("confirm", "confirm", "2. Confirm: everything works (in the first start after 1)"),
                ("retry", "retry", "3. Try again: the next start is a new trial"),
                ("status", "status", "4. Status (read-only)"),
@@ -804,6 +849,20 @@ def main():
         dst.write_bytes(data)
         rows.append((key, h, size, rel))
 
+    if WL_BUNDLE and "WL_SH" in PAYLOAD:
+        # the rest of WL's sub-installer tree next to wlcp.sh (wlcp.sh checks these itself), and WL's NOTICE texts
+        for p, data in sorted(WL_BUNDLE["files"].items()):
+            if p.startswith("wlcp/") and p != "wlcp/wlcp.sh":
+                dst = pm / "payload" / p
+            elif p.startswith("NOTICE/"):
+                dst = pm / "notice/wl" / p[len("NOTICE/"):]
+            else:
+                continue
+            if dst.exists():
+                sys.exit("WL bundle file %s collides with a card file" % p)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+
     # Java packages are loaded together (one -Xbootclasspath/p list): no two may replace the same class.
     owner = {}
     for key, (src, h, size, rel) in PAYLOAD.items():
@@ -869,6 +928,7 @@ def main():
     menu_text = esd_block("@@VERSION@@", *menus) + "".join(n + "\n" + menu_script(a, l) for scr in menus for n, a, l in scr)
     global PMCP_VERSION, PMCP_CONTENT_ID
     PMCP_CONTENT_ID = sha((manifest + "\n" + jar_dates + "\n"
+                           + (("wl-bundle %s\n" % WL_BUNDLE_SHA) if WL_BUNDLE_SHA else "")
                            + template_for_id((HERE / "template/pmcp.sh.in").read_text())
                            + menu_text).encode())[:8]
     # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it

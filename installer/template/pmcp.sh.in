@@ -303,6 +303,39 @@ manifest_get() {
     done
 }
 
+# ---------------------------------------------------------------- wireless CarPlay (WL, docs 33)
+# A card with the WL bundle (manifest key WL_SH) carries WL's own sub-installer in payload/wlcp. pmcp never writes WL's
+# places itself (/mnt/app/wlcp, /mnt/persist/wlcp, the btstack wrapper; user rule 2026-12-09): it only runs WL's wlcp.sh,
+# after checking it against this card's manifest; wlcp.sh checks its own payload and the factory btstack. A WL failure
+# leaves CarPlay and Android Auto as they are.
+wl_card() { [ -n "`manifest_get WL_SH`" ]; }
+
+# wl_run ACTION: run wlcp.sh ACTION; its lines are shown indented ("  wl: ..."). Returns its exit status (1 when this
+# card's wlcp.sh does not verify). WL_RESULT = its last WLCP_FAIL=... or ..._OK line.
+wl_run() {
+    WL_RESULT=""
+    set -- "$1" `manifest_get WL_SH`
+    if ! matches "$PAYLOAD/$4" "$2" "$3"; then
+        WL_RESULT="WLCP_FAIL=WL_SH_DOES_NOT_VERIFY_ON_THIS_CARD"
+        say "  wl: $WL_RESULT"
+        return 1
+    fi
+    if [ -n "${PMCP_TEST_ROOT:-}" ]; then
+        _w_out=`WLCP_TEST_ROOT="$PMCP_TEST_ROOT" ${PMCP_TEST_KSH:-/bin/ksh} "$PAYLOAD/$4" "$1" 2>&1`; _w_rc=$?
+    else
+        _w_out=`/bin/ksh "$PAYLOAD/$4" "$1" 2>&1`; _w_rc=$?
+    fi
+    while read _w_l; do
+        [ -n "$_w_l" ] || continue
+        say "  wl: $_w_l"
+        case "$_w_l" in WLCP_FAIL=*|*_OK|*_OK" "*) WL_RESULT=$_w_l ;; esac
+    done <<WLEOF
+$_w_out
+WLEOF
+    [ -n "$WL_RESULT" ] || WL_RESULT="WLCP_FAIL=NO_RESULT_LINE_rc_$_w_rc"
+    return $_w_rc
+}
+
 # Java packages known to this build, in manifest order: "name jarfile" per line
 java_catalog() {
     echo "$MANIFEST" | while read _k_k _k_h _k_s _k_p; do
@@ -1197,6 +1230,10 @@ do_aa_log_save() {
 do_log_clear() {
     selftest
     firmware_identity
+    # wireless CarPlay's logs first, by its own installer (docs 33: the one log-clear button covers CP, AA and WL)
+    if wl_card; then
+        wl_run logs-clear </dev/null || fail "LOG_CLEAR_WL_FAILED_${WL_RESULT#WLCP_FAIL=}"
+    fi
     detect_state
     # carplaymaps/logs only when carplaymaps is ours (review A153: never another mod's directory)
     if [ -e "$ROOT/logs" ] && ! pmcp_root; then
@@ -2145,7 +2182,7 @@ do_install_all() {
         STOCK) say "- remove everything first: factory unit, nothing to remove" ;;
         VIDEO|JAVA|PARTIAL)
             say "- remove everything first"
-            ( ACTION=restore; ARG=""; do_restore ) || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_restore"; exit 1; } ;;
+            ( ACTION=restore; ARG=""; PMCP_IN_INSTALL_ALL=yes; do_restore ) || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_restore"; exit 1; } ;;
         *) fail "INSTALL_ALL_NEEDS_PMCP_OR_FACTORY_STATE_$STATE" ;;
     esac
     _ia_n=0
@@ -2165,10 +2202,25 @@ $INSTALL_ALL_STEPS
 EOF
     [ "$_ia_n" -gt 0 ] || fail "INSTALL_ALL_NO_STEPS"
     flush
-    say "PMCP_INSTALL_ALL_OK steps=$_ia_n"
+    # wireless CarPlay last (docs 33): its own installer, updated in place (switches, pairing and logs stay); a failure
+    # leaves the parts above installed
+    _ia_wl=""
+    if wl_card; then
+        say "- wl-install"
+        if wl_run wl-install </dev/null; then _ia_wl=ok; say "PMCP_WL_INSTALL_OK"
+        else _ia_wl=failed; say "PMCP_WL_FAIL=${WL_RESULT#WLCP_FAIL=}"; fi
+        flush
+    fi
+    if [ "$_ia_wl" = failed ]; then
+        say "PMCP_INSTALL_ALL_OK steps=$_ia_n (CarPlay map, Android Auto, extras) BUT wireless CarPlay NOT installed: see PMCP_WL_FAIL"
+    else
+        say "PMCP_INSTALL_ALL_OK steps=$_ia_n${_ia_wl:+ wl=ok}"
+    fi
     say "Restart the unit (hold the volume knob ~10 s). That first start is a TRIAL."
     say "If CarPlay and the map work: open this menu again and press $B_CONFIRM, in that same start."
     say "Android Auto: its first connection is its trial; press $B_CONFIRM in that start too."
+    [ "$_ia_wl" = failed ] && exit 1
+    return 0
 }
 
 do_rg_system_on() {
@@ -2328,6 +2380,20 @@ dm_path_state() {
 do_restore() {
     selftest
     firmware_identity
+    # wireless CarPlay first (docs 33): only for "Remove everything" itself, never inside Install all (which updates WL in
+    # place); a WL failure stops here, nothing of CarPlay or Android Auto changed. WL keeps its switches, pairing and logs
+    # (wlcp.sh wl-uninstall); its factory btstack is verified back.
+    if [ -z "${PMCP_IN_INSTALL_ALL:-}" ] && wl_card; then
+        say "Wireless CarPlay: taking it off first"
+        wl_run wl-uninstall </dev/null || fail "WL_UNINSTALL_FAILED_${WL_RESULT#WLCP_FAIL=}_NOTHING_OF_CARPLAY_OR_ANDROID_AUTO_CHANGED"
+        detect_state
+        if [ "$STATE" = STOCK ]; then
+            flush
+            say "PMCP_RESTORE_OK (wireless CarPlay removed; the CarPlay map and Android Auto were not installed)"
+            say "A full unit reboot is required."
+            return 0
+        fi
+    fi
     # Android Auto goes first (its factory gal copy lives in carplaymaps, removed below)
     if [ -d "$ROOT" ] && aa_present && pmcp_root; then
         say "Android Auto: taking it off first"
@@ -2450,6 +2516,10 @@ do_status() {
             say "Boot log (/mnt/persist/pmcp/boot.log):"
             while read l; do say "  $l"; done < "$PERSIST/boot.log"
         fi
+    fi
+    if wl_card; then
+        say "Wireless CarPlay (this card's WL installer, read-only):"
+        wl_run wl-status </dev/null || say "  wl: status not available ($WL_RESULT)"
     fi
     say "PMCP_STATUS_OK"
 }

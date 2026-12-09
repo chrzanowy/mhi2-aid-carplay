@@ -170,11 +170,75 @@ jar_replaced() {
         || bad "$4: $(ls "$U/eso/hmi/lsd/jars" | grep pmcp | tr '\n' ' ')"
 }
 
+# [70] the joint installer (docs 33): a card with a WL bundle (manifest key WL_SH). The card for these tests carries a fake
+# wlcp.sh (installer/test/wl_card.sh) that records each call in <unit>/wl-calls.log, fails the action named in
+# WL_FAKE_FAIL, and on wl-install / wl-uninstall makes / removes one file in /mnt/app/wlcp/bt.
+wl_join_tests() {
+    echo "[70] joint installer: WL's own wlcp.sh from the card's WL bundle (Install all, Status, Remove everything, log-clear)"
+    WLC="$W/unit/wl-calls.log"
+    export PMCP_TEST_KSH=$SH; unset WL_FAKE_FAIL
+    fails() { if [ -n "$1" ]; then export WL_FAKE_FAIL=$1; else unset WL_FAKE_FAIL; fi; }
+    wl_iall() {
+        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
+        PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh, wl)"
+    }
+    calls() { tr '\n' ' ' < "$WLC" 2>/dev/null; }
+    [ -n "$(msha WL_SH)" ] && [ -f "$SDB/pmcp/payload/wlcp/wlcp.sh" ] && [ -f "$SDB/pmcp/payload/wlcp/payload/bt/wlcpd" ] \
+        && ok "card: WL_SH in the manifest, WL's tree in payload/wlcp" || bad "card: WL tree"
+    [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "card: WL NOTICE in pmcp/notice/wl" || bad "card: WL NOTICE missing"
+    grep -q 'wireless CarPlay' "$SDB/esd/Launcher-sda0.esd" && ok "button 1 names wireless CarPlay" || bad "button 1 label without WL"
+    [ -n "$(jsha wl)" ] && [ "$(jdate wl)" = 202612091200 ] && ok "wl JAR from the bundle, date = bundle version" || bad "wl JAR date $(jdate wl)"
+
+    start_unit
+    wl_iall; rc_is 0
+    expect_out "^- wl-install" "Install all: WL step shown"
+    expect_out "PMCP_WL_INSTALL_OK" "Install all: WL installed"
+    expect_out "PMCP_INSTALL_ALL_OK steps=.* wl=ok" "Install all: OK with wl=ok"
+    [ "$(calls)" = "wl-install " ] && ok "factory unit: wlcp.sh called once, wl-install" || bad "calls: $(calls)"
+    [ -f "$W/unit/mnt/app/wlcp/bt/wlcpd" ] && ok "WL files there (by wlcp.sh)" || bad "WL not installed"
+    rm -f "$WLC"
+    wl_iall; rc_is 0
+    [ "$(calls)" = "wl-install " ] && ok "Install all over an install: the inner restore leaves WL alone, then wl-install" || bad "calls: $(calls)"
+    rm -f "$WLC"
+    fails wl-install; wl_iall; rc_is 0; fails ""
+    expect_out "PMCP_WL_FAIL=FAKE_wl-install" "WL failure shown"
+    expect_out "BUT wireless CarPlay NOT installed" "Install all: CarPlay done, WL not"
+    expect_out "^Restart the unit" "trial instructions still shown"
+    [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "WL failure: CarPlay set stays installed" || bad "WL failure undid CarPlay"
+    run status; rc_is 0
+    expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
+    mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo x > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
+    rm -f "$WLC"; fails logs-clear; run log-clear; rc_is 1; fails ""
+    expect_out "LOG_CLEAR_WL_FAILED_FAKE_logs-clear" "log-clear: WL failure stops"
+    [ -f "$W/unit/mnt/ota/pmcp/logs/bridge.log" ] && ok "log-clear: WL failure, CP logs untouched" || bad "CP logs gone after WL failure"
+    rm -f "$WLC"; run log-clear; rc_is 0
+    [ "$(calls)" = "logs-clear " ] && [ ! -e "$W/unit/mnt/ota/pmcp/logs/bridge.log" ] && ok "log-clear: WL's logs-clear, then CP logs" || bad "log-clear: $(calls)"
+    rm -f "$WLC"; fails wl-uninstall; run restore; rc_is 1; fails ""
+    expect_out "WL_UNINSTALL_FAILED_FAKE_wl-uninstall" "Remove everything: WL failure stops"
+    [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "Remove everything: WL failure, CarPlay untouched" || bad "CarPlay changed after WL failure"
+    rm -f "$WLC"
+    restore_exact "Remove everything: WL off first, then the exact factory tree"
+    [ "$(calls)" = "wl-uninstall " ] && [ ! -e "$W/unit/mnt/app/wlcp/bt/wlcpd" ] && ok "Remove everything: wlcp.sh wl-uninstall" || bad "calls: $(calls)"
+    # a unit with WL only (CarPlay map not installed): Remove everything takes WL off and stops there
+    start_unit; run restore; rc_is 0
+    expect_out "PMCP_RESTORE_OK (wireless CarPlay removed" "WL only: Remove everything OK"
+    # a changed wlcp.sh on the card: Install all stops at its payload check, nothing changed
+    start_unit; echo "# changed" >> "$W/sd/payload/wlcp/wlcp.sh"
+    wl_iall; rc_is 0
+    expect_out "PMCP_FAIL=" "changed wlcp.sh: Install all refused"
+    [ ! -e "$U/carplaymaps" ] && [ ! -e "$WLC" ] && ok "changed wlcp.sh: nothing installed, wlcp.sh never run" || bad "changed wlcp.sh: something ran"
+    unset PMCP_TEST_KSH
+}
+
 for SH in "$@"; do
     echo "=== shell: $SH"
     rm -f "$W/noexec"
     U="$W/unit/mnt/app"
 
+    if [ "${PMCP_TEST_SCOPE:-all}" = wl ]; then
+        wl_join_tests
+        continue
+    fi
     if [ "${PMCP_TEST_SCOPE:-all}" != speedlimit ]; then
     echo "[0] firmware profiles (scripts/profile.py)"
     PP="$PROJ/scripts/profile.py"
@@ -2048,6 +2112,8 @@ PEOF
         expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
     fi
+
+    [ -n "$(msha WL_SH)" ] && wl_join_tests
 
     [ -s "$W/noexec" ] && { bad "pmcp.sh called a command the unit does not have ($(wc -l < "$W/noexec" | tr -d ' ') runs)"; sort -u "$W/noexec" | head -5 | sed 's/^/       | /'; } \
         || ok "no run of this card's pmcp.sh called a command missing on the unit (printf, tr, cut)"
