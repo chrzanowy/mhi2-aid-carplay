@@ -15,6 +15,14 @@ This repository holds only what is specific to this head unit. It builds on the 
 > P4512. Every installer step checks file hashes and stops on any mismatch, but you use this at your own risk. Never
 > cross-flash firmware to make it fit. Not affiliated with Volkswagen, Harman or Apple.
 
+## Wireless CarPlay (MU1161)
+
+Native wireless CarPlay on the same head unit, without a dongle: our own receiver runs on the unit (Bluetooth start, the
+unit's Wi-Fi hotspot, an AirPlay receiver for the screen, audio and the AID map). Separate project, GPL-3.0:
+**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Status: experimental, run in
+one car (MU1161, AID 791). It will ship in the joint installer of this project (one "Install all" for the AID map,
+Android Auto and wireless CarPlay).
+
 ## What works (tested in the car, October and November 2026)
 
 | Feature | Status |
