@@ -171,18 +171,18 @@ jar_replaced() {
 }
 
 # [70] the joint installer (docs 33): a card with a WL bundle (manifest key WL_SH). The card for these tests carries a fake
-# wlcp.sh (installer/test/wl_card.sh) that records each call in <unit>/wl-calls.log, fails the action named in
+# wlcp.sh (installer/test/wl_card.sh) that records each call in <unit>/ramdisk/wl-calls.log, fails the action named in
 # WL_FAKE_FAIL, and on wl-install / wl-uninstall makes / removes one file in /mnt/app/wlcp/bt.
 wl_join_tests() {
     echo "[70] joint installer: WL's own wlcp.sh from the card's WL bundle (Install all, Status, Remove everything, log-clear)"
-    WLC="$W/unit/wl-calls.log"
-    export PMCP_TEST_KSH=$SH; unset WL_FAKE_FAIL
+    WLC="$W/unit/ramdisk/wl-calls.log"
+    export PMCP_TEST_KSH=$(command -v "$SH"); unset WL_FAKE_FAIL   # full path: pmcp.sh sets the unit's PATH
     fails() { if [ -n "$1" ]; then export WL_FAKE_FAIL=$1; else unset WL_FAKE_FAIL; fi; }
     wl_iall() {
         sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
         PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh, wl)"
     }
-    calls() { tr '\n' ' ' < "$WLC" 2>/dev/null; }
+    calls() { [ -f "$WLC" ] && tr '\n' ' ' < "$WLC"; }
     [ -n "$(msha WL_SH)" ] && [ -f "$SDB/pmcp/payload/wlcp/wlcp.sh" ] && [ -f "$SDB/pmcp/payload/wlcp/payload/bt/wlcpd" ] \
         && ok "card: WL_SH in the manifest, WL's tree in payload/wlcp" || bad "card: WL tree"
     [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "card: WL NOTICE in pmcp/notice/wl" || bad "card: WL NOTICE missing"

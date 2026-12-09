@@ -19,7 +19,7 @@ spec.loader.exec_module(W)
 sh = b'''#!/bin/ksh
 # fake wlcp.sh (installer/test/wl_card.sh): records the call, fails the action named in WL_FAKE_FAIL
 R="${WLCP_TEST_ROOT:?test only}"
-echo "$1" >> "$R/wl-calls.log"
+mkdir -p "$R/ramdisk"; echo "$1" >> "$R/ramdisk/wl-calls.log"
 if [ "${WL_FAKE_FAIL:-}" = "$1" ]; then echo "WLCP_FAIL=FAKE_$1"; exit 1; fi
 case "$1" in
     wl-install) mkdir -p "$R/mnt/app/wlcp/bt" "$R/mnt/persist/wlcp"; echo fake > "$R/mnt/app/wlcp/bt/wlcpd"; echo "WL_INSTALL_OK version=test" ;;
