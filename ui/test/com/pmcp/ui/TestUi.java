@@ -43,6 +43,7 @@ public final class TestUi {
         offSwitchAndFailure();
         trialSave();
         aaOutput();
+        aidMap();
         uiLogRules();
         extensionPoint();
         System.out.println("UI_HOST_PASS " + checks);
@@ -164,9 +165,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its three rows
+            // our own page still has its four rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(2) && !page.rowVisible(3) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(3) && !page.rowVisible(4) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -719,6 +720,29 @@ public final class TestUi {
         // a set id that is not a plain name is never used as a file name
         Files.write(root.resolve("mnt/app/carplaymaps/HMI_BOOT"), "../x x.jar\n".getBytes(StandardCharsets.US_ASCII));
         check(t.javaPending() == null, "path-like set id ignored");
+    }
+
+    // ---------------------------------------------------------------- CarPlay map on AID (AID_MAP_OFF)
+
+    static void aidMap() throws Exception {
+        Path root = unit("aidmap");
+        Path flag = root.resolve("mnt/persist/pmcp/AID_MAP_OFF");
+        AidMapSetting a = new AidMapSetting(root.toString());
+        check(a.current() == 0 && "On".equals(a.valueText()), "no flag: On");
+        check(a.blocked(1) != null && error(a) != null, "no pmcp supervisor: blocked");
+        Files.createDirectories(root.resolve("ramdisk/pmcp-most"));
+        Files.write(root.resolve("ramdisk/pmcp-most/sup.pid"), "123\n".getBytes(StandardCharsets.US_ASCII));
+        check(a.blocked(1) == null, "supervisor running: free");
+        check(a.select(1).startsWith("Saved") && Files.isRegularFile(flag) && a.current() == 1, "Off saved: flag file");
+        check(a.select(1).startsWith("Saved") && Files.isRegularFile(flag), "Off twice: still one flag");
+        check(a.select(0).startsWith("Saved") && !Files.exists(flag) && a.current() == 0, "On saved: flag removed");
+        check(a.select(0).startsWith("Saved"), "On twice: fine");
+        Path bare = tmp.resolve("aidmap-bare");
+        Files.createDirectories(bare.resolve("ramdisk/pmcp-most"));
+        Files.write(bare.resolve("ramdisk/pmcp-most/sup.pid"), "1\n".getBytes(StandardCharsets.US_ASCII));
+        AidMapSetting b = new AidMapSetting(bare.toString());
+        check(b.blocked(1) != null && !Files.exists(bare.resolve("mnt/persist/pmcp")), "no pmcp persist dir: blocked, nothing made");
+        check(readLog().contains("AID_MAP_OFF") && readLog().contains("AID_MAP_ON"), "switch logged");
     }
 
     // ---------------------------------------------------------------- Android Auto output (aa-extra.conf)

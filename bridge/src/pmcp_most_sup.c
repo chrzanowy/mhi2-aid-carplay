@@ -15,6 +15,9 @@
  *   - the encoder link: removed before the OEM release, made again BEFORE the OEM restore (the encoder checks its
  *     path when the HMI asks it to encode; build/displaymanager-20261120/REPORT.md);
  *   - at most 3 bridge exits in 60 s, then a 30 s pause;
+ *   - the settings page switch "CarPlay map on AID": while /mnt/persist/pmcp/AID_MAP_OFF exists (checked every 0.5 s)
+ *     the supervisor never takes the channel, and gives it back at once when it holds it (the AID shows the factory
+ *     picture); removing the file lets the next ready stream take it again, no restart;
  *   - one instance (pid file /ramdisk/pmcp-most/sup.pid), a log of at most 2 x 32 KB in the log root
  *     (PMCP_LOG_ROOT, default /mnt/ota/pmcp/logs; sup.log, sup.log.1; the shared log guard of pmcp_log_guard.h:
  *     the logs dir is made only if its parent exists, no write below 1 MB free on its file system);
@@ -59,7 +62,7 @@ static const char *env_or(const char *k, const char *d) { const char *v = getenv
 static char P_RAM[256], P_APP[256], P_SRC[256], P_DMDT[256], P_LN[256], P_LINK[256], P_DEV[256], P_FLUSH[256];
 static char P_BRIDGE[300], P_DISABLED[300], P_READY[300], P_DIOPID[300], P_AAGUARD[300];
 static char P_LOGDIR[300], P_LOG[320], P_LOG1[330], P_RUNDIR[300], P_SUPPID[320];
-static char P_DIAG[320], P_DIAG1[330], P_PROC[256], P_MEM[256], P_PERSIST[256];
+static char P_DIAG[320], P_DIAG1[330], P_PROC[256], P_MEM[256], P_PERSIST[256], P_AIDOFF[320];
 static unsigned g_div = 1;   /* time divisor (tests) */
 static uint64_t g_diag_period = 30000;   /* ms; PMCP_DIAG_PERIOD_MS (tests) */
 
@@ -89,6 +92,7 @@ static void config(void)
     snprintf(P_PROC, sizeof(P_PROC), "%s", env_or("PMCP_DIAG_PROC", "/proc"));
     snprintf(P_MEM, sizeof(P_MEM), "%s", env_or("PMCP_DIAG_MEM", "/proc"));
     snprintf(P_PERSIST, sizeof(P_PERSIST), "%s", env_or("PMCP_DIAG_PERSIST", "/mnt/persist"));
+    snprintf(P_AIDOFF, sizeof(P_AIDOFF), "%s/pmcp/AID_MAP_OFF", env_or("PMCP_SUP_PERSIST", "/mnt/persist"));
     d = getenv("PMCP_SUP_TIME_DIV");
     g_div = d && atoi(d) > 0 ? (unsigned)atoi(d) : 1U;
     d = getenv("PMCP_DIAG_PERIOD_MS");
@@ -106,6 +110,7 @@ static void config(void)
 #define EXITS_WINDOW_MS  60000
 #define EXITS_MAX        3
 #define BACKOFF_MS       30000
+#define AIDOFF_CHECK_MS  500     /* the settings page switch AID_MAP_OFF: read at most this often */
 #ifndef LOG_LIMIT
 #define LOG_LIMIT        32768   /* per file, one .1 copy: sup.log and diag.log 2 x 32 KB each */
 #endif
@@ -637,6 +642,8 @@ int main(int argc, char **argv)
     uint64_t exits[EXITS_MAX];
     unsigned nexit = 0;
     int aa_logged = 0;
+    int aid_off;
+    uint64_t aid_check = 0;
 
     config();
     if (argc == 2 && strcmp(argv[1], "--boot") == 0) return boot_start(argv[0]);
@@ -648,13 +655,27 @@ int main(int argc, char **argv)
     sup_log("supervisor-started pid=%ld", (long)getpid());
     ring_ensure();
     memset(exits, 0, sizeof(exits));
+    aid_off = access(P_AIDOFF, F_OK) == 0;
+    if (aid_off) sup_log("aid-map-off");
 
     while (!g_stop) {
         uint64_t now = pmcp_now_ms();
-        int wired = wired_ready(), wifi = wireless_ready(), want = wired || wifi;
+        int wired = wired_ready(), wifi = wireless_ready(), want;
         long aa = aa_holder();
 
         if (access(P_DISABLED, F_OK) == 0) { sup_log("disabled"); break; }
+        if (now >= aid_check) {
+            int off = access(P_AIDOFF, F_OK) == 0;
+            aid_check = now + MS(AIDOFF_CHECK_MS);
+            if (off != aid_off) { aid_off = off; sup_log(off ? "aid-map-off" : "aid-map-on"); }
+        }
+        want = (wired || wifi) && !aid_off;
+        if (active && aid_off) {
+            giveback("aid-map-off");
+            active = 0; ready_since = 0; missing_since = 0;
+            sup_log("state-oem-active");
+            continue;
+        }
         if (!active) {
             if (want && !aa) {
                 if (!ready_since) ready_since = now;

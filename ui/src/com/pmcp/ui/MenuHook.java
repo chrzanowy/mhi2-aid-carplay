@@ -48,7 +48,8 @@ public final class MenuHook {
     }
 
     static Setting[] settings() {
-        return new Setting[] {new TrialSetting(root), new SpeedLimitSetting(root), new AaOutputSetting(root)};
+        return new Setting[] {new TrialSetting(root), new SpeedLimitSetting(root), new AidMapSetting(root),
+                new AaOutputSetting(root)};
     }
 
     public static void attach(AbstractViewHandler handler) {

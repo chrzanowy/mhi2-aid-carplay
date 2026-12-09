@@ -78,7 +78,9 @@ class Rig:
                         PMCP_SUP_FLUSH=os.path.join(self.d, "flush"), PMCP_SUP_TIME_DIV="10",
                         PMCP_MOST_RING=os.path.join(self.ram, "carplay-alt-ring.bin"),
                         PMCP_SUP_LOGDIR=self.logs, PMCP_DIAG_PROC=self.proc, PMCP_DIAG_MEM=self.mem,
-                        PMCP_DIAG_PERSIST=self.persist)
+                        PMCP_DIAG_PERSIST=self.persist,
+                        PMCP_SUP_PERSIST=os.path.join(self.d, "persist"))
+        self.aidoff = os.path.join(self.d, "persist", "pmcp", "AID_MAP_OFF")
         for k in ("PMCP_AA_RUNDIR", "PMCP_LOG_FREE_KB", "PMCP_DIAG_RAMDISK_FREE_KB", "PMCP_DIAG_PERIOD_MS"):
             self.env.pop(k, None)
         self.sleeper = subprocess.Popen(["sleep", "300"])
@@ -281,6 +283,26 @@ ok(r.wait(lambda: has_bridge(r)), "bridge started")
 r.wired_off()
 ok(r.wait(lambda: "bridge-killed" in r.log(), 3.0), "SIGKILL after the wait")
 ok(open(os.path.join(r.d, "flush")).read() == "flush(0)\n", "flush(0) written to the debug device")
+r.stop()
+
+print("== settings page switch AID_MAP_OFF")
+r = Rig()
+write(r.aidoff, "")
+r.start()
+r.wired_on()
+time.sleep(0.4)
+ok(not has_bridge(r) and r.holder() is None and "aid-map-off" in r.log(), "AID off at start: no takeover")
+os.unlink(r.aidoff)
+ok(r.wait(lambda: has_bridge(r)), "AID on: bridge started without restart")
+ok("aid-map-on" in r.log(), "AID on: logged")
+write(r.aidoff, "")
+ok(r.wait(lambda: "giveback reason=aid-map-off" in r.log()), "AID off while active: giveback")
+ok(r.wait(lambda: r.events()[-1] == "dmdt sc 4 70") and r.holder() is None, "AID off: OEM restore, holder released")
+time.sleep(0.4)
+ok(sum(1 for e in r.events() if e.startswith("bridge start")) == 1 and r.p.poll() is None,
+   "AID off: no new takeover, supervisor keeps running")
+os.unlink(r.aidoff)
+ok(r.wait(lambda: sum(1 for e in r.events() if e.startswith("bridge start")) == 2), "AID on again: takes over again")
 r.stop()
 
 print("== rescue card DISABLED and SIGTERM while active")
