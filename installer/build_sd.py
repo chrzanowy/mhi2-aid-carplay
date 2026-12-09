@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612041950", "wl": "202612042043"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612042043"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -205,8 +205,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # Optional settings page (ui/build.sh): the factory AbstractViewHandler with five guarded hooks + com.pmcp.ui. Its
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
     # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
+    # 202612091156: row "Navigation map on AID" (AID_MAP_OFF; reader = our supervisor or AA feeder v23); was 48f178ac.
     "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "48f178ac2d3d3c197bd42a278034850b9a797f40bd5186ecbd7bd37115b92b20", 41618, "jars/pmcp-ui-202612041950.jar"),
+               "37947f43b84830d2af7f9799f59694cbce5fd741582422680cf3e12d6e3bcd03", 43484, "jars/pmcp-ui-202612091156.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
@@ -246,7 +247,8 @@ PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "9459148f171e56e6b1940
 # MOST supervisor v1 (stage 5, bridge/src/pmcp_most_sup.c; PMCP_MOST_SUP=1 bridge/build.sh OUTDIR, then bridge/prebuilt):
 # every MU1161 card, it goes with pmcp-most (bridge pmcp-most|mathsls sets the matching supervisor); experimental cards
 # also have pmcp.sh most-sup pmcp|mathsls on its own
-PMCP_MOST_SUP_PIN = ("bridge/prebuilt/pmcp-most-sup", "e02d6078aac486e407906e3c248459f3c2ccf6c546a06dccf3a11250538b323a", 28472)
+# 2026-12-09: AID_MAP_OFF (settings page "Navigation map on AID"): no takeover / immediate giveback while the file exists
+PMCP_MOST_SUP_PIN = ("bridge/prebuilt/pmcp-most-sup", "687711e3ff012bd85287b4badb03846e303aadbb54c46b7822587ffe7476d021", 28856)
 if PROFILE_ID == "MU1161":
     PAYLOAD_BY_PROFILE["MU1161"].update({
         "PMCP_MOST": (PROJ / PMCP_MOST_PIN[0], PMCP_MOST_PIN[1], PMCP_MOST_PIN[2], "pmcp-most/altscreen-most-bridge"),

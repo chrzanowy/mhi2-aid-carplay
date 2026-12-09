@@ -5,6 +5,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **"Navigation map on AID" switch on the settings page** (App-Connect > Settings): On / Off (factory picture). Off
+  takes the phone's map off the AID at once, with no restart and no card: our MOST supervisor gives the channel back and
+  takes nothing while the switch is Off (`/mnt/persist/pmcp/AID_MAP_OFF`, read every 0.5 s); On brings the map back with
+  the next stream. The row works when our supervisor runs or the Android Auto feeder reads the switch (v23). Supervisor
+  `687711e3…`, ui `202612091156` (`37947f43…`).
 - **Android Auto follows "Navigation map on AID":** with the switch Off the AA map is not put on the AID (or is
   given back at once, exactly as at the end of a session); On again brings it back from the phone's next full picture
   (at once in the first 3 minutes after the radio starts, later within the phone's IDR interval, 1 to 5 minutes). New AA set:
