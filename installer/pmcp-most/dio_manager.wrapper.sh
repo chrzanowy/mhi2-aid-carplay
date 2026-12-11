@@ -112,6 +112,51 @@ fi
     mv -f $MS/wired.session.tmp.$$ $MS/wired.session
 ) >/dev/null 2>&1
 
+# pmcp: dio exit watcher (user 2026-12-12; the black screen after unplugging the cable: dio_manager does not end by
+# itself within the factory stopTimeout 3000 ms, so SI kills it, TIMEOUT_SHUTDOWN). One background shell per run,
+# without LD_PRELOAD and without inherited fds; it never signals dio_manager. Every 2 s (1 s after carplay0 went
+# away): is carplay0 there (ifconfig) and is this pid ($$ = dio_manager after the exec) alive. After carplay0 goes
+# away it writes the thread states of this pid (pidin -p, one line "tid:STATE:blocked ...", at most 600 characters)
+# once a second for at most 20 s, only when they change, then the exit. At most 60 lines per run.
+# Log: dio-exit.log in the log root, 16 KB + .1 (moved at the start of this run), only when the launcher log is on.
+if test "$LOG" != /dev/null; then
+    (
+        unset LD_PRELOAD
+        P=$$
+        DL="$LOGROOT/dio-exit.log"
+        S=$(awk '{ n += length($0) + 1 } END { print n + 0 }' "$DL" 2>/dev/null)
+        case $S in ""|*[!0-9]*) S=0 ;; esac
+        if test "$S" -gt 15360; then mv -f "$DL" "$DL.1"; fi
+        T=$(date +%T 2>/dev/null)
+        echo "$T start pid=$P" >> "$DL"
+        SEEN=0; GONE=0; N=0; LAST=; TOT=0; I=2
+        while kill -0 $P 2>/dev/null; do
+            if ifconfig carplay0 >/dev/null 2>&1; then
+                if test $TOT -lt 60 && { test $SEEN = 0 || test $GONE = 1; }; then
+                    echo "$(date +%T 2>/dev/null) carplay0 up" >> "$DL"; TOT=$((TOT + 1))
+                fi
+                SEEN=1; GONE=0; I=2
+            elif test $SEEN = 1; then
+                if test $GONE = 0; then
+                    test $TOT -lt 60 && echo "$(date +%T 2>/dev/null) carplay0 gone" >> "$DL"
+                    TOT=$((TOT + 1)); GONE=1; N=0; LAST=; I=1
+                fi
+                if test $N -lt 20 && test $TOT -lt 60; then
+                    L=$(pidin -p $P 2>/dev/null | awk -v p=$P '$1 == p {
+                        b = ""; if ($5 ~ /^(REPLY|SEND|RECEIVE|CONDVAR|MUTEX|JOIN|SEM)$/) b = $6
+                        o = o " " $2 ":" $5 (b == "" ? "" : ":" b) } END { print substr(o, 2, 600) }')
+                    if test -n "$L" && test "$L" != "$LAST"; then
+                        echo "$(date +%T 2>/dev/null) +$N $L" >> "$DL"; LAST=$L; TOT=$((TOT + 1))
+                    fi
+                    N=$((N + 1))
+                fi
+            fi
+            sleep $I
+        done
+        echo "$(date +%T 2>/dev/null) exit pid=$P" >> "$DL"
+    ) </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
+fi
+
 export LD_PRELOAD="$PRELOAD"
 log_line "launch=carplay-maps-video-only"
 exec "$REAL" "$@"

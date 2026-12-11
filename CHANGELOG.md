@@ -5,8 +5,13 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
-- **Experimental cards: wl `202612112341`** (`f502c6a5…`): the wireless CarPlay hook adds the phone to the factory
-  list of known CarPlay devices once, so the "new device" question does not come back after every restart.
+- **Experimental cards: wl `202612120021`** (`97286b26…`): the wireless CarPlay hook adds the phone to the factory
+  list of known CarPlay devices once, so the "new device" question does not come back after every restart; the WL
+  settings show that list (read-only, "CarPlay consent list").
+- **Experimental cards: "2. Confirm" needs no trial start and no phone connection first** (user decision): press it
+  right after "1. Install all" or later; the sets then load on every start.
+- **dio_manager exit log** (`dio-exit.log` in the log root, 16 KB + .1): after `carplay0` goes away, the thread states
+  of `dio_manager` once a second until it ends (the black screen after unplugging the cable).
 - **No trial start and no Confirm on release cards** (user decision): "1. Install all" stays at once, and so does a
   single package switched on or off in `pmcp_advanced`. The installer marks the new Java set and Android Auto set as
   confirmed before `PMCP_INSTALL_ALL_OK`. If something does not work, "3. Remove everything" brings the factory files

@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612112341"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612120021"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -90,9 +90,10 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # wl 202612042043 (WL 3c9aea0: paired phones list incl. Bluetooth-only): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
 # icon -> factory oemAppSelected + airplayd "modes screen take user" (the phone gives the screen back); BT delete-all zero
 # address. pmcp-ui Pages.request (SMI setup switch) stays unused by wl for now.
-# wl 202612112341 (WL 5ad1450): seeds the factory SI consent list (last-connected devices, method 4) once per phone and
+# wl 202612120021 (WL e02a127): seeds the factory SI consent list (last-connected devices, method 4) once per phone and
 # HMI run, so the "new device" popup does not return after every restart; off with /mnt/persist/wlcp/SI_SEED_OFF.
-WL_JAR_PIN = ("build/wl-f502c6a5/pmcp-wl.jar", "f502c6a503641e19a732e98b9ea07623af23a7d51d7a6ff431a8c195dfc1726b", 79802)
+# WL settings: read-only page "CarPlay consent list" (last row of "Paired phones").
+WL_JAR_PIN = ("build/wl-97286b26/pmcp-wl.jar", "97286b262b169858349d56d8d80975fb617df20282060f4ba9bde8eaed2531d3", 82130)
 # The WL bundle (docs 33 §2.1; user 2026-12-09: one installer for CP + AA + WL, WL in "1. Install all"): one tar from the
 # WL project with its sub-installer wlcp/ (wlcp.sh + payload), the wl JAR and NOTICE texts, format and checks in
 # installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
@@ -257,8 +258,9 @@ if PROFILE_ID == "MU1161":
         "PMCP_MOST_SUP": (PROJ / PMCP_MOST_SUP_PIN[0], PMCP_MOST_SUP_PIN[1], PMCP_MOST_SUP_PIN[2], "pmcp-most/pmcp-most-sup"),
         # mathsls's WRAPPER + the contract owner block (src=wired kind=proxy, wired.session): live with pmcp-most only;
         # 2026-11-28: launcher.log in the log root /mnt/ota/pmcp/logs (16 KB + .1), no longer in /ramdisk
+        # 2026-12-12: dio exit watcher, dio-exit.log in the log root (16 KB + .1): thread states after carplay0 goes
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "dd6d53fdc4d63a14cca50914894607106608fe013d98d2b1017e998f27ed9049", 5237,
+                              "2d8ab92d3f10a3fc2cf3342716b3cd52656d94721d774b0bb3e99d3050cd6dee", 7777,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
 if WL_BUNDLE and PROFILE_ID == "MU1161":

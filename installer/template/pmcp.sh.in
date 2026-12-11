@@ -1904,7 +1904,7 @@ do_cp_log_save() {
            # of this start), its own log (64 KB + one older .1, written by the bridge) and the contract files
            # (owner, wired.session, the bridge's consumer status), all in /ramdisk of this start
            echo "--- MOST bridge: ${_l_br:-not a file of this card} (wanted: $_l_bw, $_l_bc); supervisor: `sup_active`"
-           for _l_x in events.log.1 events.log bridge.log.1 bridge.log sup.log.1 sup.log diag.log.1 diag.log launcher.log.1 launcher.log; do
+           for _l_x in events.log.1 events.log bridge.log.1 bridge.log sup.log.1 sup.log diag.log.1 diag.log launcher.log.1 launcher.log dio-exit.log.1 dio-exit.log; do
                [ -s "$PLOGS/$_l_x" ] || continue
                echo "--- logs/$_l_x (first 2000 lines)"; sed -n '1,2000p' "$PLOGS/$_l_x" 2>/dev/null
            done
