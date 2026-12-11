@@ -5,6 +5,8 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Experimental cards: wl `202612112341`** (`f502c6a5…`): the wireless CarPlay hook adds the phone to the factory
+  list of known CarPlay devices once, so the "new device" question does not come back after every restart.
 - **No trial start and no Confirm on release cards** (user decision): "1. Install all" stays at once, and so does a
   single package switched on or off in `pmcp_advanced`. The installer marks the new Java set and Android Auto set as
   confirmed before `PMCP_INSTALL_ALL_OK`. If something does not work, "3. Remove everything" brings the factory files

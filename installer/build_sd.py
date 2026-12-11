@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612042043"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612112341"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -90,7 +90,9 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # wl 202612042043 (WL 3c9aea0: paired phones list incl. Bluetooth-only): WL settings page through pmcp-ui extension point API 1 (needs ui 202612041948), OEM
 # icon -> factory oemAppSelected + airplayd "modes screen take user" (the phone gives the screen back); BT delete-all zero
 # address. pmcp-ui Pages.request (SMI setup switch) stays unused by wl for now.
-WL_JAR_PIN = ("build/wl-c1dfcb48/pmcp-wl.jar", "c1dfcb48c1c5547e1f0db754cc4152ae4fd19390850b37c0cd352aeaf38b1bf4", 78581)
+# wl 202612112341 (WL 5ad1450): seeds the factory SI consent list (last-connected devices, method 4) once per phone and
+# HMI run, so the "new device" popup does not return after every restart; off with /mnt/persist/wlcp/SI_SEED_OFF.
+WL_JAR_PIN = ("build/wl-f502c6a5/pmcp-wl.jar", "f502c6a503641e19a732e98b9ea07623af23a7d51d7a6ff431a8c195dfc1726b", 79802)
 # The WL bundle (docs 33 §2.1; user 2026-12-09: one installer for CP + AA + WL, WL in "1. Install all"): one tar from the
 # WL project with its sub-installer wlcp/ (wlcp.sh + payload), the wl JAR and NOTICE texts, format and checks in
 # installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
