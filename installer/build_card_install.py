@@ -29,6 +29,23 @@ def _load_profile():
 
 FW = _load_profile()
 
+# main screen steps (build_sd.py menu_entries): release cards have no Confirm (user 2026-12-11), experimental cards keep it
+STEPS_RELEASE = """  1. Install all                            -> PMCP_INSTALL_ALL_OK; restart (volume knob ~10 s); done
+     everything stays installed, nothing to confirm
+  2. Status (read-only)
+  3. Remove everything (back to factory files) -> if something does not work; then restart
+     black screen or restart loop: the rescue card (card 2)
+  4. Delete saved logs (after the log card copied them)
+"""
+STEPS_EXP = """  1. Install all                            -> PMCP_INSTALL_ALL_OK; restart (volume knob ~10 s): a TRIAL start
+  2. Confirm: everything works              -> press it in that same start; restart; done
+     (no Confirm, or black screen: restart again -> factory start, nothing to fix)
+  3. Try again                              -> the next start is a new trial
+  4. Status (read-only)
+  5. Remove everything (back to factory files) -> undo it all
+  6. Delete saved logs (after the log card copied them)
+"""
+
 README = """CARD 1 - INSTALL: CarPlay map on the AID (VW MHI2 %(id)s, AID %(cluster)s) - build %(ver)s
 ====================================================================================
 
@@ -38,16 +55,7 @@ Everything runs from the green menu (GEM):
   Card in slot SD1. Hold MENU ~10 s -> =>M.I.B.<= (our buttons are right there)
   The header must show: %(ver)s
 
-  1. Check card and unit (read-only)        -> PMCP_VERIFY_OK state=STOCK
-  2. Install CarPlay                        -> restart (volume knob ~10 s), check the map
-  3. Install Android Auto (optional)        -> Google Maps from an Android phone on the AID
-  4. Install additional features            -> restart: this first start is a TRIAL
-  5. Confirm: everything works              -> press it in that same start; restart; done
-     (no Confirm, or black screen: restart again -> factory start, nothing to fix)
-  2, 3 and 4 also update an earlier install and replace versions this card does not support.
-  8. Remove everything (back to factory files) -> undo it all
-  10. Reinstall                             -> remove everything, then this card's versions of what was on
-  More (diagnostics, logs, single features on/off, Android Auto details): pmcp_advanced
+%(steps)s  More (diagnostics, logs, single features on/off, Android Auto details): pmcp_advanced
 
 Photograph each result (the card is read-only in GEM, there is no log file).
 Do not copy the rescue card (pmcp-rescue/, Swdlautorun.txt) onto this card.
@@ -90,7 +98,8 @@ def main():
     esd = (out / "esd/Launcher-sda0.esd").read_bytes()
     if not esd.startswith(b"#") or b"\r\nscreen   =>M.I.B.<= main\r\n" not in esd or b"patch_unit_aio" in esd:
         sys.exit("our menu file is not our own =>M.I.B.<= menu")
-    (out / "PMCP_INSTRUKCJA.txt").write_text(README % {"ver": ver, "id": FW["id"], "cluster": FW["cluster"]})
+    (out / "PMCP_INSTRUKCJA.txt").write_text(README % {"ver": ver, "id": FW["id"], "cluster": FW["cluster"],
+                                                              "steps": STEPS_EXP if "-exp-" in ver else STEPS_RELEASE})
     shutil.copyfile(sdb / "BUILD-MANIFEST.txt", out / "BUILD-MANIFEST.txt")   # run_tests.sh reads it from the card root
     # 3. final guards and the card manifest
     for bad in ("Swdlautorun.txt", "pmcp-rescue", "PMCP_RESCUE_README.txt", "pmcp-ratunek", "PMCP_RATUNEK_README.txt",

@@ -83,7 +83,7 @@ More photos and an interactive model of the AID frame (where the video lands on 
 ### Settings page on the unit (`ui`)
 
 App-Connect > Settings > **AID navigation configuration** (installed by "1. Install all"). Two rows:
-- **Changes**: "Save: everything works" confirms a trial start like GEM "2. Confirm", without the SD card.
+- **Changes**: "Save: everything works" confirms a trial start like GEM "2. Confirm" (experimental cards; a release card has no trial), without the SD card.
 - **Speed limit**: Off / Before street name / Street name (trial), applies within a second (needs `sl`; "Before street
   name" also `rg`).
 
@@ -118,21 +118,21 @@ All variants declare a physical size of 240×144 mm. Switching a variant swaps o
    Make card 1 (install) and card 2 (rescue, for emergencies).
 3. In the car, one visit, card 1 only (part 2 of `README-FIRST.txt`, details: [in-car guide](docs/en/09-in-car-guide.md)):
    GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**
-   → restart (hold the volume knob about 10 s; that first start is a trial) → test → **"2. Confirm: everything works (in the first start after 1)"**
-   (press 2 in that start; Android Auto's own trial is its first Android Auto connection) → restart.
-   Card 2 is only for an emergency after Confirm. After use it disarms itself; the copy helper's option 3 re-arms it.
+   → restart (hold the volume knob about 10 s) → done. There is no trial start and nothing to confirm. If something does
+   not work: "3. Remove everything (back to factory files)", then restart.
+   Card 2 is only for an emergency (black screen or a restart loop). After use it disarms itself; the copy helper's option 3 re-arms it.
 
 Button 1 first removes any earlier install (back to the verified factory files; on a factory unit there is nothing to remove),
 then installs fresh: the map (`map-square-kf10`, 30 fps, an IDR every 10 frames, our own bridge pmcp-most), the route guidance
 system, the Java packages nai, np, rg, zoom, dn, ui, and Android Auto. It ends with `PMCP_INSTALL_ALL_OK`.
 
-**Updating from any earlier release (tested from v1.9.0):** the same three steps: card 1 of this release, "1. Install all", restart,
-"2. Confirm". Nothing else is needed. The package `sl` and its speed-limit mode are not kept by "Install all" (`sl` is optional):
+**Updating from any earlier release (tested from v1.9.0):** the same two steps: card 1 of this release, "1. Install all", restart.
+Nothing else is needed. The package `sl` and its speed-limit mode are not kept by "Install all" (`sl` is optional):
 to use it again, turn it on in `pmcp_advanced` → features. Make a new card 2 as well when coming from v1.0-v1.3: rescue cards made
 before v1.4 do not restore the v1.4 iAP2 driver.
 
-The other main buttons of the release card: "3. Try again: the next start is a new trial", "4. Status (read-only)",
-"5. Remove everything (back to factory files)", "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
+The other main buttons of the release card: "2. Status (read-only)", "3. Remove everything (back to factory files)",
+"4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 Below them is `pmcp_advanced`: diagnostics (including "Check card and unit (read-only)"), saving logs, single features on/off
 (including the optional `sl` package), the bridge fallback mathsls and Android Auto details.
 
@@ -168,10 +168,11 @@ on an SD card. Design rules:
 
 - **Fail-closed.** Every file on the unit and on the card is checked by exact hash and size before anything is
   written. Unknown state means no change.
-- Files are staged, verified and swapped in, and the stock files are backed up first. "5. Remove everything (back to factory files)" is
+- Files are staged, verified and swapped in, and the stock files are backed up first. "3. Remove everything (back to factory files)" is
   always available.
-- **Java packages use a trial boot.** After "1. Install all" (or "On ..." for one package in `pmcp_advanced`) and a
-  restart, the change must be confirmed ("2. Confirm") in the same boot. Otherwise the next boot is stock again.
+- **No trial boot on release cards** (since this release): "1. Install all" (or "On ..." for one package in
+  `pmcp_advanced`) stays at once. If something does not work, "3. Remove everything" brings the factory files back;
+  on a black screen, the rescue card. Experimental cards keep the trial boot and "2. Confirm".
 - A separate **rescue card** (`installer/build_rescue.py`) autostarts in update mode and restores the stock HMI
   without needing GEM.
 - Host tests (`installer/test/run_tests.sh`, `fault_inject.sh`) run the installer against a copy of the unit's file
@@ -273,11 +274,9 @@ Limits:
 Install: Android Auto is part of "1. Install all".
 1. GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**.
    It replaces Android Auto of earlier releases and of earlier experimental cards.
-2. Restart (hold the volume knob about 10 s), connect the Android phone (cable), start a route in Google Maps. This first session is a trial.
-3. If the picture is on the AID: **"2. Confirm: everything works (in the first start after 1)"** in that same start,
-   with the phone connected (Android Auto's own trial is its first connection; the same press confirms the CarPlay features' trial).
+2. Restart (hold the volume knob about 10 s), connect the Android phone (cable), start a route in Google Maps. Nothing to confirm.
 
-Remove: `pmcp_advanced` → `aa_advanced` → "AA remove (factory Android Auto back)", or "5. Remove everything (back to
+Remove: `pmcp_advanced` → `aa_advanced` → "AA remove (factory Android Auto back)", or "3. Remove everything (back to
 factory files)" on the main screen. Both put the factory Android Auto receiver (`gal`) back, only from a copy with the
 factory hash.
 

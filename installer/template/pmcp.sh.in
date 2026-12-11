@@ -95,6 +95,11 @@ SELFTEST_SHA="@@SELFTEST_SHA@@"
 # GEM main-menu names for the messages (filled by build_sd.py: a release card has one installer, 1. Install all)
 B_MAP="@@B_MAP@@"; B_AA="@@B_AA@@"; B_FEAT="@@B_FEAT@@"; B_CONFIRM="@@B_CONFIRM@@"; B_RETRY="@@B_RETRY@@"
 B_REMOVE="@@B_REMOVE@@"; B_LOGS="@@B_LOGS@@"
+# 1 on release cards (user 2026-12-11): no trial start and no Confirm; a change this card makes stays at once (mark_sets_ok).
+# 0 on experimental cards: the trial start and Confirm as before.
+NO_TRIAL="@@NO_TRIAL@@"
+# host tests only (fake unit, PMCP_TEST_ROOT): the trial machinery is tested on a release build too (run_tests.sh)
+[ -n "${PMCP_TEST_ROOT:-}" ] && [ "${PMCP_TEST_TRIAL:-}" = 1 ] && NO_TRIAL=0
 SELFTEST_SIZE="@@SELFTEST_SIZE@@"
 STOCK_JXE_SIZE=@@STOCK_JXE_SIZE@@
 STOCK_LSD_SHA="@@STOCK_LSD_SHA@@"
@@ -916,6 +921,8 @@ do_aa_on() {
     [ "$ARG" = gammax ] && say "EXPERIMENTAL Android Auto set (aa_advanced). Main menu 3 goes back to the stable set."
     if [ $_o_kept = yes ]; then
         say "This set was confirmed before: it starts with every AA connection, no trial needed."
+    elif [ "$NO_TRIAL" = 1 ]; then
+        :
     else
         say "Connect the Android phone (cable). That first Android Auto session in this start is a TRIAL."
         say "If AA works: open the main menu again and press $B_CONFIRM, in that same start. Otherwise restart: factory AA."
@@ -973,6 +980,34 @@ do_aa_install() {    # [gammax]: aa-on-exp, the experimental set of an experimen
     fi
     ARG=$_n_t
     do_aa_on
+}
+
+# ---- release cards: no trial (user 2026-12-11) ----------------------------------------------------------------------
+# NO_TRIAL=1: after a change this card made (Install all, a Java package on/off or update, Android Auto on), the current
+# Java set and Android Auto set are marked confirmed at once, so the next start loads them and every later one too. If
+# something does not work, Remove everything brings the factory files back; on a black screen, the rescue card. After the
+# rescue card (DISABLED) nothing is marked: 3. Try again is not on a release card, Remove everything or Install all is.
+mark_sets_ok() {
+    [ "$NO_TRIAL" = 1 ] || return 0
+    [ ! -e "$PERSIST/DISABLED" ] || { say "  rescue card switch-off present: nothing marked (use $B_REMOVE or $B_MAP)"; return 0; }
+    detect_state
+    if [ "$CORE_STATE" = JAVA ]; then
+        _o_set=`boot_set_id`
+        [ -n "$_o_set" ] || fail "NO_TRIAL_SET_ID_EMPTY"
+        mkdir -p "$PERSIST" 2>/dev/null
+        touch "$PERSIST/ok.$_o_set" && [ -e "$PERSIST/ok.$_o_set" ] || fail "NO_TRIAL_MARKER_FAILED"
+        echo "install-ok set=$_o_set" >> "$PERSIST/boot.log" 2>/dev/null
+        say "PMCP_JAVA_SET_OK set=$_o_set (loads on every start, nothing to confirm)"
+    fi
+    if [ "$AASYS" = on ]; then
+        _o_aa=`aa_set_id $AAMODE`
+        [ -n "$_o_aa" ] || fail "NO_TRIAL_AA_SET_ID_EMPTY"
+        mkdir -p "$PERSIST" 2>/dev/null
+        rm -f "$PERSIST"/aa-ok.* 2>/dev/null
+        touch "$PERSIST/aa-ok.$_o_aa" && [ -e "$PERSIST/aa-ok.$_o_aa" ] || fail "NO_TRIAL_AA_MARKER_FAILED"
+        say "PMCP_AA_SET_OK set=$_o_aa (starts with every AA connection, nothing to confirm)"
+    fi
+    flush
 }
 
 # ---- main menu 5 and 6: one Confirm / Try again for both trials -----------------------------------------------------
@@ -1957,8 +1992,10 @@ do_java_on() {
     [ "$STATE" = JAVA ] || fail "POST_JAVA_ON_STATE_${STATE}_RUN_RESTORE"
     flush
     say "PMCP_JAVA_ON_OK package=$ARG set=`boot_set_id`"
-    say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
-    say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
+    if [ "$NO_TRIAL" != 1 ]; then
+        say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
+        say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
+    fi
 }
 
 do_java_off() {
@@ -2118,8 +2155,10 @@ EOF
     say "  was:$want (from: $cur)"
     [ -n "$_u_lsd" ] && say "  lsd.sh: replaced by this card's (it was neither factory nor this card's)"
     say "PMCP_JAVA_UPDATE_OK set=`boot_set_id`"
-    say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
-    say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
+    if [ "$NO_TRIAL" != 1 ]; then
+        say "Reboot the unit. The first boot is a trial: if everything works, press $B_CONFIRM in GEM during that boot."
+        say "Without it, or if the screen does not come back (hold the volume knob ~10 s), the next boot is factory."
+    fi
 }
 
 do_speedlimit_mode() {
@@ -2221,14 +2260,21 @@ EOF
         else _ia_wl=failed; say "PMCP_WL_FAIL=${WL_RESULT#WLCP_FAIL=}"; fi
         flush
     fi
+    # release cards: the sets are permanent before the OK line (a marker failure is a PMCP_FAIL, never a hidden trial)
+    mark_sets_ok
     if [ "$_ia_wl" = failed ]; then
         say "PMCP_INSTALL_ALL_OK steps=$_ia_n (CarPlay map, Android Auto, extras) BUT wireless CarPlay NOT installed: see PMCP_WL_FAIL"
     else
         say "PMCP_INSTALL_ALL_OK steps=$_ia_n${_ia_wl:+ wl=ok}"
     fi
-    say "Restart the unit (hold the volume knob ~10 s). That first start is a TRIAL."
-    say "If CarPlay and the map work: open this menu again and press $B_CONFIRM, in that same start."
-    say "Android Auto: its first connection is its trial; press $B_CONFIRM in that start too."
+    if [ "$NO_TRIAL" = 1 ]; then
+        say "Restart the unit (hold the volume knob ~10 s). Everything stays installed, there is nothing to confirm."
+        say "If something does not work: $B_REMOVE (factory files back). Black screen: the rescue card."
+    else
+        say "Restart the unit (hold the volume knob ~10 s). That first start is a TRIAL."
+        say "If CarPlay and the map work: open this menu again and press $B_CONFIRM, in that same start."
+        say "Android Auto: its first connection is its trial; press $B_CONFIRM in that start too."
+    fi
     [ "$_ia_wl" = failed ] && exit 1
     return 0
 }
@@ -2499,7 +2545,8 @@ EOF
         case "$_o" in direct|ring) say "PMCP_PLAN aa-output $_o" ;; esac
     fi
     _m=`cat "$SL_MODE" 2>/dev/null`
-    case "$_m" in street|turnto) say "PMCP_NOTE speed-limit mode now: $_m (set it again after $B_CONFIRM, on the settings page)" ;; esac
+    if [ "$NO_TRIAL" = 1 ]; then _w="after the restart"; else _w="after $B_CONFIRM"; fi
+    case "$_m" in street|turnto) say "PMCP_NOTE speed-limit mode now: $_m (set it again $_w, on the settings page)" ;; esac
     say "PMCP_REINSTALL_PLAN_OK"
 }
 
@@ -3042,5 +3089,9 @@ case "$ACTION" in
     reinstall-plan) do_reinstall_plan ;;
     status)     do_status ;;
     *) fail "UNKNOWN_ACTION_$ACTION" ;;
+esac
+# release cards: a single change from pmcp_advanced stays at once too (Install all marks inside do_install_all)
+case "$ACTION" in
+    java-on|java-off|java-update|aa-install|aa-on) mark_sets_ok ;;
 esac
 exit 0

@@ -82,7 +82,7 @@ Więcej zdjęć i interaktywny model ramki AID (gdzie obraz trafia na panel w ka
 ### Strona ustawień w radiu (`ui`)
 
 App-Connect → Settings → **AID navigation configuration** (instaluje ją „1. Install all”). Dwa wiersze:
-- **Changes**: „Save: everything works” zatwierdza start próbny tak jak GEM „2. Confirm”, bez karty SD.
+- **Changes**: „Save: everything works” zatwierdza start próbny tak jak GEM „2. Confirm” (karty eksperymentalne; karta wydania nie ma startu próbnego), bez karty SD.
 - **Speed limit**: Off / Before street name / Street name (trial), działa w ciągu sekundy (wymaga `sl`; „Before street
   name” także `rg`).
 
@@ -117,22 +117,22 @@ Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podm
    (instalacyjną) i kartę 2 (ratunkową, na awarię).
 3. W aucie, jedna wizyta, tylko karta 1 (część 2 w `README-FIRST.txt`, szczegóły: [tutorial w aucie](docs/pl/09-tutorial-w-aucie.md)):
    GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**
-   → restart (przytrzymaj gałkę głośności ok. 10 s; ten pierwszy start jest próbny) → test → **„2. Confirm: everything works (in the first start after 1)”**
-   (naciśnij 2 w tym starcie; własną próbą Android Auto jest jego pierwsze połączenie) → restart.
-   Karta 2 jest tylko na awarię po potwierdzeniu. Po użyciu sama się rozbraja; opcja 3 pomocnika kopiowania ją uzbraja.
+   → restart (przytrzymaj gałkę głośności ok. 10 s) → gotowe. Nie ma startu próbnego i niczego nie trzeba potwierdzać. Jeśli
+   coś nie działa: „3. Remove everything (back to factory files)”, potem restart.
+   Karta 2 jest tylko na awarię (czarny ekran albo ciągłe restarty). Po użyciu sama się rozbraja; opcja 3 pomocnika kopiowania ją uzbraja.
 
 Przycisk 1 najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych; na fabrycznym radiu
 nie ma czego usuwać), potem instaluje wszystko od nowa: mapę (`map-square-kf10`, 30 fps, IDR co 10 klatek, nasz własny most
 pmcp-most), system prowadzenia po trasie, paczki Java nai, np, rg, zoom, dn, ui oraz Android Auto. Kończy się komunikatem
 `PMCP_INSTALL_ALL_OK`.
 
-**Aktualizacja z dowolnego wcześniejszego wydania (testowana z v1.9.0):** te same trzy kroki: karta 1 z tego wydania,
-„1. Install all”, restart, „2. Confirm”. Nic więcej nie jest potrzebne. Paczka `sl` i jej tryb ograniczeń prędkości nie są
+**Aktualizacja z dowolnego wcześniejszego wydania (testowana z v1.9.0):** te same dwa kroki: karta 1 z tego wydania,
+„1. Install all”, restart. Nic więcej nie jest potrzebne. Paczka `sl` i jej tryb ograniczeń prędkości nie są
 zachowywane przez „Install all” (`sl` jest opcjonalna): żeby jej znów używać, włącz ją w `pmcp_advanced` → features. Przy
 przejściu z v1.0–v1.3 zrób też nową kartę 2: karty ratunkowe sprzed v1.4 nie przywracają sterownika iAP2 z v1.4.
 
-Pozostałe główne przyciski karty wydania: „3. Try again: the next start is a new trial”, „4. Status (read-only)”,
-„5. Remove everything (back to factory files)”, „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”.
+Pozostałe główne przyciski karty wydania: „2. Status (read-only)”, „3. Remove everything (back to factory files)”,
+„4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”.
 Niżej jest `pmcp_advanced`: diagnostyka (także „Check card and unit (read-only)”), zapis logów, pojedyncze funkcje
 włącz/wyłącz (także opcjonalna paczka `sl`), zapasowy most mathsls i szczegóły Android Auto.
 
@@ -150,10 +150,10 @@ z karty SD. Zasady:
 - **Fail-closed.** Każdy plik w radiu i na karcie jest sprawdzany dokładnym hashem i rozmiarem, zanim cokolwiek zostanie
   zapisane. Nieznany stan oznacza brak zmian.
 - Pliki są kopiowane do katalogu przejściowego, sprawdzane i dopiero wtedy podmieniane. Wcześniej powstaje kopia plików
-  fabrycznych. „5. Remove everything (back to factory files)” działa zawsze.
-- **Paczki Java mają start próbny.** Po „1. Install all” (albo „On ...” dla jednej paczki w `pmcp_advanced`) i restarcie
-  zmianę trzeba potwierdzić („2. Confirm”) w tym samym starcie.
-  Inaczej następny start jest znowu fabryczny.
+  fabrycznych. „3. Remove everything (back to factory files)” działa zawsze.
+- **Karta wydania nie ma startu próbnego** (od tego wydania): „1. Install all” (albo „On ...” dla jednej paczki
+  w `pmcp_advanced`) zostaje od razu. Jeśli coś nie działa, „3. Remove everything” przywraca pliki fabryczne; przy czarnym
+  ekranie karta ratunkowa. Karty eksperymentalne zachowują start próbny i „2. Confirm”.
 - Osobna **karta ratunkowa** (`installer/build_rescue.py`) startuje sama w trybie aktualizacji i przywraca fabryczne HMI
   bez potrzeby wchodzenia do GEM.
 - Testy na Macu (`installer/test/run_tests.sh`, `fault_inject.sh`) uruchamiają instalator na kopii drzewa plików radia,
@@ -252,11 +252,9 @@ Ograniczenia:
 Instalacja: Android Auto jest częścią „1. Install all”.
 1. GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**.
    Zastępuje Android Auto z wcześniejszych wydań i z wcześniejszych kart eksperymentalnych.
-2. Restart (przytrzymaj gałkę głośności ok. 10 s), telefon z Androidem na kablu, trasa w Google Maps. Ta pierwsza sesja to próba.
-3. Jeśli obraz jest na AID: **„2. Confirm: everything works (in the first start after 1)”** w tym samym starcie,
-   z podłączonym telefonem (własną próbą Android Auto jest jego pierwsze połączenie; to samo naciśnięcie potwierdza próbę funkcji CarPlay).
+2. Restart (przytrzymaj gałkę głośności ok. 10 s), telefon z Androidem na kablu, trasa w Google Maps. Niczego nie trzeba potwierdzać.
 
-Usuwanie: `pmcp_advanced` → `aa_advanced` → „AA remove (factory Android Auto back)” albo „5. Remove everything (back to
+Usuwanie: `pmcp_advanced` → `aa_advanced` → „AA remove (factory Android Auto back)” albo „3. Remove everything (back to
 factory files)” na ekranie głównym. Oba przywracają fabryczny odbiornik Android Auto (`gal`), tylko z kopii o fabrycznym
 hashu.
 

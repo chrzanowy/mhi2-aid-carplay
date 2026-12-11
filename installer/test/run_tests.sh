@@ -53,6 +53,14 @@ STOCK_LSD=$(pf stock.LSD | sed -n 2p)
 MAINV=map-square-kf10   # every card since 2026-11-29 (user)
 # button names in pmcp.sh's messages (build_sd.py BUTTON_NAMES): one installer on every card since 2026-11-29
 B_MAP="1. Install all"; B_AA="1. Install all"; B_FEAT="1. Install all"; B_CONFIRM="2. Confirm"; B_RETRY="3. Try again"
+# release cards (user 2026-12-11): no trial, no Confirm (pmcp.sh NO_TRIAL=1). The trial machinery stays for experimental
+# cards and is tested on every build: PMCP_TEST_TRIAL=1 (host tests only) runs pmcp.sh as on an experimental card; [71]
+# runs the release card's own behaviour without it.
+NO_TRIAL=$(sed -n 's/^NO_TRIAL="\([01]\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
+[ -n "$NO_TRIAL" ] || { echo "no NO_TRIAL in pmcp.sh"; exit 99; }
+B_CONFIRM=$(sed -n 's/^B_MAP=.* B_CONFIRM="\([^"]*\)".*/\1/p' "$SDB/pmcp/pmcp.sh")
+B_RETRY=$(sed -n 's/^B_MAP=.* B_RETRY="\([^"]*\)".*/\1/p' "$SDB/pmcp/pmcp.sh")
+export PMCP_TEST_TRIAL=1
 LSD_JAVA=$(sed -n 's/^LSD_JAVA \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")
 jsha() { sed -n "s/^JAR_$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
 # A251: this card's JAR content dates (pmcp.sh JAR_DATES "package YYYYMMDDHHMM"); a set id part is <package>-<date>
@@ -629,9 +637,19 @@ PY
     case x in
     *)
     # every card since 2026-11-29 (user): one installer
-    [ "$main" = "menu/install-all.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh " ] \
-        && ok "release main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "release main screen: $main"
-    [ "$labels" = 123456 ] && ok "release main screen buttons numbered 1-6" || bad "release main numbering: $labels"
+    if [ "$NO_TRIAL" = 1 ]; then   # release card (user 2026-12-11): no Confirm, no Try again
+        [ "$main" = "menu/install-all.sh menu/status.sh menu/restore.sh menu/log-clear.sh " ] \
+            && ok "release main screen: 1 install all, 2 status, 3 remove, 4 delete saved logs (no confirm, no try again)" || bad "release main screen: $main"
+        [ "$labels" = 1234 ] && ok "release main screen buttons numbered 1-4" || bad "release main numbering: $labels"
+        [ ! -e "$SDB/pmcp/menu/confirm.sh" ] && [ ! -e "$SDB/pmcp/menu/retry.sh" ] && [ ! -e "$SDB/pmcp/menu/aa-confirm.sh" ] && [ ! -e "$SDB/pmcp/menu/aa-retry.sh" ] \
+            && ok "release card: no confirm/retry scripts" || bad "release card still has confirm/retry scripts"
+        ! grep -qi 'trial\|Confirm' <(sed -n '/^screen   =>M.I.B.<= main/,/^screen diagnostics/p' "$SDB/esd/Launcher-sda0.esd") \
+            && ok "release main screen: no trial or Confirm text" || bad "release main screen mentions trial/Confirm"
+    else
+        [ "$main" = "menu/install-all.sh menu/confirm.sh menu/retry.sh menu/status.sh menu/restore.sh menu/log-clear.sh " ] \
+            && ok "main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "main screen: $main"
+        [ "$labels" = 123456 ] && ok "main screen buttons numbered 1-6" || bad "main numbering: $labels"
+    fi
     grep -q '"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"' "$SDB/esd/Launcher-sda0.esd" \
         && ok "release button 1 label" || bad "release button 1 label"
     for _m in map-install aa-install features-on reinstall; do [ ! -e "$SDB/pmcp/menu/$_m.sh" ] || bad "release card still has $_m.sh"; done
@@ -694,8 +712,8 @@ PY
         sed '/^screen experimental/,$d' "$SDB/esd/Launcher-sda0.esd" | grep -q 'menu/most-sup-\|menu/dm-\|menu/aa-capture-\|menu/aa-regrant-\|menu/aa-keepalive-\|rg-aa' && bad "experimental buttons outside the experimental screen" || ok "experimental buttons only on the experimental screen"
         grep -qi 'rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says rg-aa" || ok "menu: no rg-aa" ;;
     *)
-        [ "$aa" = "menu/aa-confirm.sh menu/aa-output-direct.sh menu/aa-output-ring.sh menu/aa-retry.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
-            && ok "aa_advanced (release card): confirm, output direct/bridge, retry, status, log save, remove (delete logs: main menu 9); no AA install there" || bad "aa_advanced: $aa"
+        [ "$aa" = "menu/aa-output-direct.sh menu/aa-output-ring.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
+            && ok "aa_advanced (release card): output direct/bridge, status, log save, remove (no confirm, no retry, no AA install)" || bad "aa_advanced: $aa"
         grep -qi 'experimental\|rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says experimental or rg-aa" || ok "menu: no 'experimental', no rg-aa"
         grep -q '^AAX_' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && bad "release card carries AAX_ keys" || ok "release card: no experimental AA set" ;;
     esac
@@ -2120,6 +2138,46 @@ PEOF
         expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
         expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
+    fi
+
+    if [ "$NO_TRIAL" = 1 ]; then
+    echo "[71] release card: no trial and no Confirm (user 2026-12-11): Install all and single packages stay at once"
+    # the release card's own behaviour: pmcp.sh without the host-test trial switch
+    nt_run() { PMCP_TEST_TRIAL=0 run "$@"; }
+    nt_iall() {
+        sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
+        PMCP_TEST_TRIAL=0 PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh, no trial)"
+    }
+    P="$W/unit/mnt/persist/pmcp"
+    start_unit
+    nt_iall; rc_is 0; expect_out "PMCP_INSTALL_ALL_OK" "1. Install all done"
+    read _s _rest < "$U/carplaymaps/HMI_BOOT"
+    expect_out "PMCP_JAVA_SET_OK set=$_s" "Java set marked at install"
+    [ -e "$P/ok.$_s" ] && ok "ok marker of the installed set" || bad "no ok.$_s"
+    [ ! -e "$P/trial.$_s" ] && ok "no trial marker written by the installer" || bad "trial marker at install"
+    _l1=$(grep -n 'PMCP_JAVA_SET_OK' "$W/out" | head -1 | cut -d: -f1); _l2=$(grep -n '^PMCP_INSTALL_ALL_OK' "$W/out" | head -1 | cut -d: -f1)
+    [ -n "$_l1" ] && [ -n "$_l2" ] && [ "$_l1" -lt "$_l2" ] && ok "sets marked before the OK line" || bad "marker line after the OK line ($_l1/$_l2)"
+    expect_out "nothing to confirm" "says there is nothing to confirm"
+    grep -q 'TRIAL\|press .*Confirm' "$W/out" && bad "Install all still talks about a trial or Confirm" || ok "no trial or Confirm text"
+    if [ -s "$U/carplaymaps/aa/AA_BOOT" ]; then
+        _a=$(cat "$U/carplaymaps/aa/AA_BOOT")
+        expect_out "PMCP_AA_SET_OK set=$_a" "AA set marked at install"
+        [ -e "$P/aa-ok.$_a" ] && ok "aa-ok marker of the installed AA set" || bad "no aa-ok.$_a"
+        new_start; o=$(gal_start); case "$o" in *"preload="*libgal_hook.so*) ok "first AA connection: our hook, no trial" ;; *) bad "gal: $o" ;; esac
+        [ ! -e "$P/aa-trial.$_a" ] && ok "first AA connection writes no AA trial marker" || bad "AA trial marker written"
+    fi
+    o=$(unit_boot); case "$o" in "boot=yes set=$_s "*) ok "first start loads the set (no trial)" ;; *) bad "first boot: $o" ;; esac
+    o=$(unit_boot); case "$o" in "boot=yes set=$_s "*) ok "second start loads it too" ;; *) bad "second boot: $o" ;; esac
+    nt_run status; rc_is 0
+    nt_run java-on sl; rc_is 0; read _s2 _rest < "$U/carplaymaps/HMI_BOOT"
+    [ "$_s2" != "$_s" ] && [ -e "$P/ok.$_s2" ] && ok "On sl: the new set is marked at once" || bad "On sl: set $_s2 not marked"
+    grep -q 'trial' "$W/out" && bad "On sl talks about a trial" || ok "On sl: no trial text"
+    o=$(unit_boot); case "$o" in "boot=yes set=$_s2 "*) ok "next start loads the new set" ;; *) bad "boot after On sl: $o" ;; esac
+    nt_run java-off sl; rc_is 0; read _s3 _rest < "$U/carplaymaps/HMI_BOOT"
+    [ -e "$P/ok.$_s3" ] && ok "Off sl: the set is marked at once" || bad "Off sl: set $_s3 not marked"
+    nt_iall; rc_is 0; expect_out "PMCP_INSTALL_ALL_OK" "1. Install all again (remove first, then fresh)"
+    read _s4 _rest < "$U/carplaymaps/HMI_BOOT"; [ -e "$P/ok.$_s4" ] && ok "second Install all: set marked" || bad "second Install all: no ok.$_s4"
+    restore_exact "release card without trial: remove everything gives the exact factory tree"
     fi
 
     [ -n "$(msha WL_SH)" ] && wl_join_tests

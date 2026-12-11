@@ -7,18 +7,19 @@ All green menu labels are in English (since v1.4), quoted below exactly as on th
 Everything is done in **one visit to the car**:
 
 ```
-card 1:  1. Install all  →  restart (trial start)  →  test  →  2. Confirm (same start)  →  restart  →  works from now on
+card 1:  1. Install all  →  restart  →  test  →  works from now on
          (Android Auto is part of 1; see 13-android-auto-guide.md)
 ```
 
 Main screen of the release card (GEM → `=>M.I.B.<=`):
 
 1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"
-2. "2. Confirm: everything works (in the first start after 1)"
-3. "3. Try again: the next start is a new trial"
-4. "4. Status (read-only)"
-5. "5. Remove everything (back to factory files)"
-6. "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)"
+2. "2. Status (read-only)"
+3. "3. Remove everything (back to factory files)"
+4. "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)"
+
+There is no trial start and nothing to confirm. What you install stays installed at once. Then restart.
+(Experimental cards, whose version contains "-exp-", still use the old trial start with Confirm. This guide is for release cards.)
 
 Below them is `pmcp_advanced` (diagnostics including "Check card and unit (read-only)", saving logs, single features on/off
 including the optional `sl` package, the bridge fallback mathsls, Android Auto details).
@@ -56,7 +57,7 @@ always slot **SD1**.
    then installs fresh: the map (`map-square-kf10`, 30 frames per second with an IDR (keyframe) every 10 frames, with our own
    MOST bridge pmcp-most), the route guidance system, the Java packages nai, np, rg, zoom, dn, ui, and Android Auto.
    It ends with **`PMCP_INSTALL_ALL_OK`**. On any other firmware the installer stops and changes nothing.
-3. Restart (knob ~10 s). This first start is a trial.
+3. Restart (knob ~10 s).
 
 (`map-square-kf10` is the default layout: the mathsls fork's layout, map only, closer to square; as chosen in the car tests of
 2026-11-29. After the install VW shows the manoeuvre, ETA and distance natively.)
@@ -68,21 +69,11 @@ photograph the screen)"** (the unit's state), "Start timeline" (seconds from uni
 the guidance package may still show a fallback arrow, e.g. at the start of a route or at a roundabout) and "Navigation
 diagnostics" (why the VW navigation does not start).
 
-## Step 2. Trial start, test, confirm
+## Step 2. Restart and test
 
-The Java packages change how the head unit screen starts, so the new set goes through a **trial start**:
+The Java packages change how the head unit screen starts. Nothing needs to be confirmed: the set loads at every start.
 
-```
-1. Install all  →  restart  →  TRIAL START (the set loads once)
-                                │
-          everything works? ────┤
-              YES                │ NO / black screen
-  in the SAME start, green menu: │ knob ~10 s → next start is factory
-  "2. Confirm: everything works" │ (nothing confirmed, nothing to fix)
-  → the set loads at every start │
-```
-
-1. Restart (knob ~10 s). This start is the trial.
+1. Restart (knob ~10 s).
 2. Connect the iPhone (CarPlay), open Apple Maps or Google Maps and **start guidance to a destination**. Switch the AID view to
    navigation/map. AID controls in this car (right side of the steering wheel): **view buttons** (cluster layout), **OK**
    between them, **up/down** next to them (cluster tabs/menu). The left side of the wheel is for driver assistance.
@@ -103,15 +94,10 @@ The Java packages change how the head unit screen starts, so the new set goes th
    - day/night: after a start in daylight with the lights off (not AUTO) the AID map is light; with the lights on, dark;
    - Android Auto, if you use it: connect the Android phone (cable) in this start as well, start a route in Google Maps
      ([13-android-auto-guide.md](13-android-auto-guide.md)).
-4. Everything works → **"2. Confirm: everything works (in the first start after 1)"** → `PMCP_CONFIRM_OK`.
-   Only in the trial start (the installer checks this): do not switch the car off between the restart and Confirm.
-   Android Auto's own trial is its first Android Auto connection, so press 2 in that start too, with the phone connected.
-   The same button confirms both; if only one of the two is in its trial, it confirms that one and says why the other is not.
-   Without the card the unit does the same: App-Connect > Settings > **AID navigation configuration** > row **Changes** > "Save:
-   everything works" (package `ui`, installed by "1. Install all").
-5. Something is wrong or the screen stays black → restart (knob ~10 s): the next start is factory. To try again:
-   **"3. Try again: the next start is a new trial"**, restart. To find out which feature is the problem, enable them one at a
-   time ([advanced](#advanced-one-feature-at-a-time)).
+4. Everything works → nothing to confirm, you are done. **"2. Status (read-only)"** shows `state=JAVA` and the set.
+5. Something is wrong or the screen stays black → restart (knob ~10 s). If it still does not work:
+   **"3. Remove everything (back to factory files)"**, then restart. To find out which feature is the problem, enable them one at a
+   time ([advanced](#advanced-one-feature-at-a-time)). Black screen or a restart loop: the rescue card (card 2, see below).
 
 **If the AID shows no picture:**
 1. On the iPhone: Settings → General → CarPlay → this car → **"Forget This Car"**, reconnect.
@@ -119,13 +105,8 @@ The Java packages change how the head unit screen starts, so the new set goes th
    `map-square-kf10` is installed). Report the problem with "Diagnostics" and the logs (layouts:
    [AID frame map](../aid-frame-map.html)).
 
-The worst outcome of a failed trial is no CarPlay picture: the green menu with "5. Remove everything (back to factory files)"
+The worst outcome of a failed install is no CarPlay picture: the green menu with "3. Remove everything (back to factory files)"
 always works.
-
-## Step 3. Restart
-
-Restart once more. From now on the set loads at every start. **"4. Status (read-only)"** shows `state=JAVA`, the set and
-`This boot: set=... use=yes`.
 
 ## Updating from an earlier version
 
@@ -135,10 +116,9 @@ From any earlier release (tested from v1.9.0) it is the same as a new install:
 2. **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**
    → `PMCP_INSTALL_ALL_OK`. It removes the earlier install first (back to the verified factory files) and installs this
    release's versions of everything, so nothing else needs to be pressed.
-3. Restart (knob ~10 s), this start is the **trial**. Check that CarPlay connects, then the arrows (also right at the start of a route),
+3. Restart (knob ~10 s). Check that CarPlay connects, then the arrows (also right at the start of a route),
    lanes, the distance bar and the street name. With Android Auto: connect the phone in this start as well.
-4. **"2. Confirm: everything works (in the first start after 1)"** in the same start, or on the unit App-Connect >
-   Settings > AID navigation configuration > Changes > "Save: everything works"; then restart.
+4. Nothing to confirm.
 5. Make a **new card 2** (copy helper option 2) when coming from v1.0-v1.3: rescue cards made before v1.4 do not restore the v1.4 iAP2 driver.
 
 The package `sl` and its speed-limit mode are not kept by "Install all" (`sl` is optional): to use it again, turn it on in
@@ -150,13 +130,13 @@ Android Auto in the car, and how to remove it: [13-android-auto-guide.md](13-and
 
 # Emergency: card 2 (rescue)
 
-Only if, after Confirm, the screen stays black or keeps restarting and the knob does not help:
+Only if the screen stays black or keeps restarting and the knob does not help:
 
 1. Insert **card 2** into SD1 and wait (up to ~60 s). The unit enters update mode by itself and may restart several times.
    On the question in the update menu → **Continue**. Do not pull the card while it updates.
 2. When the unit is back on its normal screen → remove card 2. The Java part and the route guidance system are undone
    (factory `lsd.sh`, our JARs removed, `/mnt/persist/pmcp/DISABLED`, factory iAP2 driver and `iap2.cfg`); the map stays.
-3. Card 1 → "5. Remove everything (back to factory files)" if you want the map gone as well.
+3. Card 1 → "3. Remove everything (back to factory files)" if you want the map gone as well.
 4. M.I.B. disarms card 2 after use (`Swdlautorun.txt` → `_Swdlautorun.txt`), so it cannot loop. Re-arm it on a computer:
    copy helper, option **3** (it also shows the result: `PMCP_RESCUE_LOG.txt`, `RESULT=OK`, ending with
    `=== PMCP RESCUE end ===`; a card made before v1.4 writes `PMCP_RATUNEK_LOG.txt` with `WYNIK=OK`).
@@ -169,12 +149,12 @@ ours (M.I.B. 3.6.0 is installed again on the way). Re-arm it afterwards with opt
 | Situation | What to do |
 |---|---|
 | No picture on the AID | iPhone: "Forget This Car", reconnect; then report it with "Diagnostics" and logs (step 2) |
-| Black screen / boot logo looping in the trial start | knob ~10 s; the next start is factory |
-| A feature misbehaves | restart without Confirm (factory), then enable features one at a time ([advanced](#advanced-one-feature-at-a-time)) |
+| Black screen / boot logo looping after the install | knob ~10 s; if it stays, **card 2** (emergency above) |
+| A feature misbehaves | "3. Remove everything (back to factory files)", restart, then enable features one at a time ([advanced](#advanced-one-feature-at-a-time)) |
 | CarPlay does not connect after the install | `pmcp_advanced` → `features` → "Route guidance system off (factory iAP2 driver and iap2.cfg)", restart |
-| Black screen after Confirm | **card 2** (emergency above), then card 1 → "5. Remove everything (back to factory files)" |
-| Roll back everything | "5. Remove everything (back to factory files)" → `PMCP_RESTORE_OK` → restart (factory unit) |
-| Start again with this card (an older or unknown install, or something mixed) | "1. Install all: ..." removes everything first and installs fresh → `PMCP_INSTALL_ALL_OK` → restart, then "2. Confirm" in that start; turn `sl` and its speed-limit mode on again afterwards if you use them |
+| Black screen that the knob does not fix | **card 2** (emergency above), then card 1 → "3. Remove everything (back to factory files)" |
+| Roll back everything | "3. Remove everything (back to factory files)" → `PMCP_RESTORE_OK` → restart (factory unit) |
+| Start again with this card (an older or unknown install, or something mixed) | "1. Install all: ..." removes everything first and installs fresh → `PMCP_INSTALL_ALL_OK` → restart; turn `sl` and its speed-limit mode on again afterwards if you use them |
 | Any `PMCP_FAIL` or anything unclear | do not press anything else, photograph the screen, "Diagnostics" (read-only) |
 
 The only allowed firmware update is the official K4525. Never cross-flash firmware from another model.
@@ -184,19 +164,19 @@ The only allowed firmware update is the official K4525. Never cross-flash firmwa
 # Advanced: one feature at a time
 
 Instead of the features in "1. Install all", they can be enabled one by one in **`pmcp_advanced` → `features`**. Every "On ..."
-makes a new set → restart → trial start → test → "2. Confirm". "Off ..." goes back to the set without that package: if that set was confirmed before, it loads straight away; if not, it is a trial too. After a restart "Status" shows
-`This boot: set=... use=trial` (trial, Confirm needed) or `use=yes` (confirmed).
+makes a new set that stays installed at once → restart → test. "Off ..." goes back to the set without that package. After a restart
+"Status" shows which set is in use.
 
 1. **"On nai: AID map stays while the iPhone navigates (NavActiveIgnore)"**.
    Check: guidance in Apple Maps, the CarPlay map stays on the AID.
 2. **"On np: CarPlay song title and artist on the AID"**.
 3. Route guidance, two parts:
-   - **"Route guidance system on (iAP2 driver, iap2.cfg, reader)"** (not Java, no Confirm) → restart → check **only that
+   - **"Route guidance system on (iAP2 driver, iap2.cfg, reader)"** (not Java) → restart → check **only that
      CarPlay connects**. If not: **"Route guidance system off (factory iAP2 driver and iap2.cfg)"**, restart, and skip
      the next item.
    - **"On rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"**.
    - From an earlier card: there are no separate buttons; main **"1. Install all: ..."** removes the earlier card's driver, reader and
-     Java packages and installs this card's (one trial start, then "2. Confirm").
+     Java packages and installs this card's (then restart).
 4. **"On zoom: CarPlay map zoom with the steering wheel arrows"**. Watch whether it gets in the way of the cluster menu
    (same arrows).
 5. **"On dn: CarPlay map day/night on the AID (sent again after start)"**.
@@ -206,7 +186,7 @@ makes a new set → restart → trial start → test → "2. Confirm". "Off ..."
    output off until enabled)"**, see [16-native-speed-limits.md](16-native-speed-limits.md).
 
 `diagnostics` has the log button for support: **"CP save log: copy this start's CarPlay log to the unit (for
-the log card)"**. After the log card (card 3) copied the logs, delete them on the main screen with **"6. Delete saved logs:
+the log card)"**. After the log card (card 3) copied the logs, delete them on the main screen with **"4. Delete saved logs:
 CarPlay and Android Auto (after the log card copied them)"**.
 
 If the AID map drops back to the VW map for a few seconds about 46 s after a start, press "CP save log" shortly after
@@ -217,9 +197,9 @@ it came back: the log then holds the supervisor's copy of the bridge that ended 
 ## Cheat sheet
 
 ```
-INSTALL:    card 1 → 1. Install all (PMCP_INSTALL_ALL_OK) → restart (trial) → test → 2. Confirm → restart → done
-UPDATE:     new card 1 → 1. Install all → restart (trial) → test → 2. Confirm → restart
+INSTALL:    card 1 → 1. Install all (PMCP_INSTALL_ALL_OK) → restart → test → done
+UPDATE:     new card 1 → 1. Install all → restart
             → make a new card 2 (from v1.0-v1.3)
-FAILURE:    trial start broken → knob 10 s → factory start;   after Confirm broken → card 2 → 5. Remove everything
+FAILURE:    something does not work → 3. Remove everything → restart;   black screen or restart loop → card 2
 RESCUE:     after using card 2: copy helper option 3 on a computer re-arms it
 ```

@@ -77,45 +77,35 @@ PART 2 - IN THE CAR
     (Optional read-only check: pmcp_advanced -> diagnostics ->
     "Check card and unit (read-only)". It changes nothing.)
 
-  Step 2. Restart (trial start)
-    Restart (volume knob 10 s). This first start is a TRIAL.
+  Step 2. Restart and check
+    Restart (volume knob 10 s). Everything stays installed: there is no trial start and
+    nothing to confirm.
     Connect the iPhone, start navigation in Apple Maps or Google Maps, and switch the
     dashboard to the navigation/map view (buttons on the right side of the steering wheel).
     No picture on the dashboard? On the iPhone: Settings -> General -> CarPlay -> your car ->
     "Forget This Car", then connect again.
-
-  Step 3. Test, then confirm
     Check: CarPlay connects, the map is on the dashboard, and during navigation the VW turn
     arrow, distance and arrival time appear (the arrow shows once the car moves), plus lanes,
     the distance bar before a turn and the street name.
-      - With Android Auto: connect the Android phone too (cable), start a route in Google
-        Maps and check the map on the dashboard. Android Auto's own trial is its first
-        Android Auto connection, so press 2 in this same start as well.
-      - Everything works: open the green menu and press
-        "2. Confirm: everything works (in the first start after 1)"
-        IN THIS SAME START (do not switch the car off before it). Expected: PMCP_CONFIRM_OK
-      - Something is wrong, or the screen stays black: just restart (volume knob 10 s).
-        Without Confirm the next start is the original factory one. Nothing to fix.
-        To try once more: "3. Try again: the next start is a new trial", then restart.
-
-  Step 4. Restart once more (volume knob 10 s). Done: it works like this from now on.
+      - With Android Auto: connect the Android phone (cable), start a route in Google Maps and
+        check the map on the dashboard.
+      - Something is wrong: "3. Remove everything (back to factory files)", then restart.
+        The unit is back to its factory files. Take photos and ask for help.
+      - The screen stays black or keeps restarting: CARD 2 (rescue), see below.
 
   Other buttons on the main screen:
-    "4. Status (read-only)" shows what is installed.
-    "5. Remove everything (back to factory files)", then restart, undoes everything.
-    "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
+    "2. Status (read-only)" shows what is installed.
+    "3. Remove everything (back to factory files)", then restart, undoes everything.
+    "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 
   UPDATING from an earlier version (tested from v1.9.0):
-    Just the same three steps. Make CARD 1 from this package, then in the car:
+    Just the same two steps. Make CARD 1 from this package, then in the car:
     1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
        then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
        (it removes the earlier install first and installs this package's versions of
        everything)
-    2. Restart (volume knob 10 s), this start is a TRIAL. Check the arrows, lanes, street name
-       (and Android Auto: connect the phone).
-    3. "2. Confirm: everything works ..." in this same start, then restart. Or, without the
-       card: App-Connect > Settings > AID navigation configuration > Changes >
-       "Save: everything works".
+    2. Restart (volume knob 10 s) and check the arrows, lanes, street name (and Android Auto:
+       connect the phone). Nothing to confirm.
     The optional sl package (speed limit) and its mode are not kept by "1. Install all": to use
     it again, turn it on in pmcp_advanced -> features.
     Coming from v1.0 - v1.3: make a NEW CARD 2 with the copy helper (option 2): rescue
@@ -124,13 +114,13 @@ PART 2 - IN THE CAR
 ------------------------------------------------------------------------------------------
 EMERGENCY - CARD 2 (RESCUE)
 ------------------------------------------------------------------------------------------
-  Only if, after you pressed Confirm, the screen stays black or keeps restarting, and holding
-  the volume knob ~10 s does not help:
+  Only if, after step 1, the screen stays black or keeps restarting, and holding the volume
+  knob ~10 s does not help:
     1. Insert CARD 2 in slot SD1 and wait up to 60 seconds. The unit goes into update mode by
        itself and may restart a few times. If it asks a question, choose Continue.
        Do NOT pull the card while it updates.
     2. When the normal screen is back, remove the card. The features are off again; the map
-       picture stays. In the green menu: "5. Remove everything (back to factory files)" if you
+       picture stays. In the green menu: "3. Remove everything (back to factory files)" if you
        want to undo the map too.
     3. The card disarms itself after use, so it cannot run again by accident. To make it ready
        for the next time: on your computer start the copy helper and choose 3 (it also shows

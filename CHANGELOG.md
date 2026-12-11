@@ -5,6 +5,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **No trial start and no Confirm on release cards** (user decision): "1. Install all" stays at once, and so does a
+  single package switched on or off in `pmcp_advanced`. The installer marks the new Java set and Android Auto set as
+  confirmed before `PMCP_INSTALL_ALL_OK`. If something does not work, "3. Remove everything" brings the factory files
+  back; on a black screen, the rescue card. Main menu of a release card: 1. Install all, 2. Status, 3. Remove
+  everything, 4. Delete saved logs. Experimental cards keep the trial start, "2. Confirm" and "3. Try again".
 - **"Navigation map on AID" switch on the settings page** (App-Connect > Settings): On / Off (factory picture). Off
   takes the phone's map off the AID at once, with no restart and no card: our MOST supervisor gives the channel back and
   takes nothing while the switch is Off (`/mnt/persist/pmcp/AID_MAP_OFF`, read every 0.5 s); On brings the map back with
@@ -12,8 +17,8 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   `687711e3…`, ui `202612091156` (`37947f43…`).
 - **Android Auto follows "Navigation map on AID":** with the switch Off the AA map is not put on the AID (or is
   given back at once, exactly as at the end of a session); On again brings it back from the phone's next full picture
-  (at once in the first 3 minutes after the radio starts, later within the phone's IDR interval, 1 to 5 minutes). New AA set:
-  one trial start, then "5. Confirm". Feeder `2b28911f…` (202612091900).
+  (at once in the first 3 minutes after the radio starts, later within the phone's IDR interval, 1 to 5 minutes). New AA set
+  (experimental cards: one trial start, then "2. Confirm"). Feeder `2b28911f…` (202612091900).
 - **"1. Install all" checks once:** one installer run checks the card (every payload file) and the unit's self test
   once, then removes the earlier install and installs every step in the same run, instead of starting the installer
   again for each step. Files copied to the unit are still checked before and after each write.

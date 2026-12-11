@@ -5,9 +5,9 @@
 Android Auto 1.1 (since v1.7.0; 1.0 in v1.6.0, 0.1 open alpha in v1.5.x): the Google Maps picture from an Android phone
 on the AID, the VW arrows from Google Maps and, since 1.1, the road name, lanes, distance and time to the destination
 (only while the AID does not show the Android Auto map) and the song title. The picture goes through pmcp's own MOST writer; "AA output: CarPlay bridge (fallback,
-from the next connection)" in `aa_advanced` switches to the CarPlay bridge (no restart, no 2). Since v2.0.0 it is installed together with everything else by the main screen button (GEM: `=>M.I.B.<=`),
+from the next connection)" in `aa_advanced` switches to the CarPlay bridge (no restart). Since v2.0.0 it is installed together with everything else by the main screen button (GEM: `=>M.I.B.<=`),
 **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**;
-there is no separate Android Auto install button on the release card. The details (AA confirm, logs, removal) are on the screen
+there is no separate Android Auto install button on the release card. The details (logs, removal) are on the screen
 `pmcp_advanced` → `aa_advanced`. Experimental cards (not releases) have "AA record" (diagnostics) on `pmcp_advanced` → `experimental`; the main
 screen installs the stable version. Since v1.9.0 (feeder v17) the AID keeps the Android Auto map while the phone sends
 no picture; should it still show its loading screen, plug the phone in again.
@@ -25,19 +25,15 @@ no picture; should it still show its loading screen, plug the phone in again.
    `gal`, only from its copy with the factory hash; otherwise it stops and changes nothing), then installs this card's set of
    everything, Android Auto included. Android Auto of earlier releases and of earlier experimental cards is replaced.
 2. Restart the unit (hold the volume knob ~10 s).
-3. Android phone on the cable, Android Auto, a route in Google Maps. The first Android Auto session of this start is a
-   **trial**.
-4. The picture comes about 5 s after the phone connects (the AID has to be ready first). If the Google Maps picture is
-   on the AID: in the same start, with the phone connected first, main screen **"2. Confirm: everything works (in the
-   first start after 1)"** → `PMCP_AA_CONFIRM_OK` and `PMCP_CONFIRM_OK`. From then on Android Auto starts with it
-   every time. Android Auto's own trial is its first Android Auto connection, so press 2 in that start too. If it says "connect the phone first, then 2 again", the Android Auto session has not started yet.
-   (`aa_advanced` → "AA Confirm: AA works (only in the start of the AA trial; 2 does the same)" does the same for
-   Android Auto only.)
-5. Without Confirm the next start has the factory Android Auto again (no picture on the AID, nothing else changes).
-   **"3. Try again: the next start is a new trial"** (or `aa_advanced` → "AA Try again: the next AA connection is a new
-   trial") allows one more trial; then restart.
+3. Android phone on the cable, Android Auto, a route in Google Maps. Nothing to confirm: it stays installed at once.
+4. The picture comes about 5 s after the phone connects (the AID has to be ready first).
+5. If something does not work: **"3. Remove everything (back to factory files)"** (or `aa_advanced` → "AA remove (factory Android
+   Auto back)"), then restart. Black screen or a restart loop: the rescue card (card 2).
 
-Updating from any earlier release (tested from v1.9.0) is the same: "1. Install all", restart, "2. Confirm".
+Updating from any earlier release (tested from v1.9.0) is the same: "1. Install all", restart.
+
+(Experimental cards, whose version contains "-exp-", still have the old trial start with "AA Confirm" and "AA Try again" on
+`aa_advanced`. On a release card those two buttons are gone.)
 
 ## Known limits
 
@@ -70,14 +66,14 @@ Updating from any earlier release (tested from v1.9.0) is the same: "1. Install 
    last 5 minutes), `duze klatki` (large frames), `sync startu:`, `pierwsze IDR`, and the "Manoeuvres for rg" lines.
 2. **"AA save log: copy this start's AA log to the unit (for the log card)"** → `PMCP_AA_LOG_SAVED file=logs/aa-log-N.txt`.
    Up to 5 logs are kept. If it says `AA_LOG_COPY_SHORT`: unplug the phone and press it again (same start).
-3. **"4. Status (read-only)"** on the main screen: photograph it too (Java set, route guidance, Android Auto).
+3. **"2. Status (read-only)"** on the main screen: photograph it too (Java set, route guidance, Android Auto).
 4. Then unplug and plug in the phone.
 
 For a CarPlay problem: `diagnostics` → **"CP save log: copy this start's CarPlay log to the unit (for the log
 card)"** → `PMCP_CP_LOG_SAVED file=logs/cp-log-N.txt`.
 
 At home: card 3 (logs) in update mode copies the Android Auto and CarPlay logs to `PMCP_LOGS/` on that card (it only
-reads the unit). Afterwards, on the main screen, **"6. Delete saved logs: CarPlay and Android Auto (after the log card copied
+reads the unit). Afterwards, on the main screen, **"4. Delete saved logs: CarPlay and Android Auto (after the log card copied
 them)"**.
 
 ### Card 3 (logs)
@@ -106,16 +102,15 @@ public issue, and remove or replace the addresses.
 - `aa_advanced` → **"AA remove (factory Android Auto back)"**: the factory `gal` (the unit's Android Auto receiver) comes back from its
   hash-checked copy, and the Android Auto files and markers are removed. CarPlay and the Java packages stay. Restart
   before connecting the Android phone again.
-- **"5. Remove everything (back to factory files)"** on the main screen takes Android Auto off first, then the rest.
-- Card 2 (rescue) switches the Android Auto hook off together with our Java packages; "AA remove" or "5. Remove
+- **"3. Remove everything (back to factory files)"** on the main screen takes Android Auto off first, then the rest.
+- Card 2 (rescue) switches the Android Auto hook off together with our Java packages; "AA remove" or "3. Remove
   everything" then takes the files away.
 
 ## What the status says
 
 `Android Auto: off | on mode=gamma | old mode=… | unknown`
 
-- **on**: this card's Android Auto set (also the one installed by v1.5.0, which is the same set). "AA status" also
-  says whether it is confirmed or in its trial.
+- **on**: this card's Android Auto set (also the one installed by v1.5.0, which is the same set).
 - **old**: the Android Auto files of an earlier card, whatever their version; main screen "1. Install all"
   replaces them.
 - **unknown** makes the unit state PARTIAL (files from different sets, an interrupted action, an experimental card's

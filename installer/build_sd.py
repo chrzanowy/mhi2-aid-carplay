@@ -640,12 +640,18 @@ exit 0
 # v2.0.0 release cards (user 2026-11-29): one installer. "1. Install all" = remove everything (back to the verified
 # factory files; on a factory unit there is nothing to remove), then a fresh install of all parts: the map with our
 # bridge, route guidance, the Java packages of main 4 (sl stays optional, pmcp_advanced) and Android Auto. The factory
-# copies are made by the fresh install. One trial start, then 2. Confirm. Experimental cards keep the part buttons.
+# copies are made by the fresh install. Experimental cards: one trial start, then 2. Confirm. Release cards (user
+# 2026-12-11): no trial and no Confirm, the sets are marked confirmed by the installer (pmcp.sh NO_TRIAL=1, mark_sets_ok);
+# if something does not work, Remove everything (or the rescue card on a black screen).
 INSTALL_ALL = "install-all"
+NO_TRIAL = not IS_EXP
 # button names in pmcp.sh's messages (@@B_*@@), matching menu_entries()
 BUTTON_NAMES = {"@@B_MAP@@": "1. Install all", "@@B_AA@@": "1. Install all", "@@B_FEAT@@": "1. Install all",
                 "@@B_CONFIRM@@": "2. Confirm", "@@B_RETRY@@": "3. Try again", "@@B_REMOVE@@": "5. Remove everything",
                 "@@B_LOGS@@": "main menu 6"}
+if NO_TRIAL:   # release cards: 1 Install all, 2 Status, 3 Remove everything, 4 Delete saved logs (no Confirm, no Try again)
+    BUTTON_NAMES.update({"@@B_CONFIRM@@": "Confirm (experimental cards only)", "@@B_RETRY@@": "Try again (experimental cards only)",
+                         "@@B_REMOVE@@": "3. Remove everything", "@@B_LOGS@@": "main menu 4"})
 INSTALL_ALL_STEPS = ["map-install " + START_VARIANT] + (["rg-system-on"] if "rg" in FW["packages"] else []) \
     + ["java-on " + n for n, _ in JAVA_PACKAGES if n != "sl"] + (["aa-install"] if HAS_AA else [])
 INSTALL_ALL_SCRIPT = """#!/bin/ksh
@@ -695,6 +701,11 @@ def menu_entries():
                ("status", "status", "4. Status (read-only)"),
                ("restore", "restore", "5. Remove everything (back to factory files)"),
                ("log-clear", "log-clear", "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)")]
+    if NO_TRIAL:   # release cards (user 2026-12-11): no Confirm, no Try again
+        top = [top[0],
+               ("status", "status", "2. Status (read-only)"),
+               ("restore", "restore", "3. Remove everything (back to factory files)"),
+               ("log-clear", "log-clear", "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)")]
     feat = [("diag", None, "Diagnostics (read-only, photograph the screen)"),
             ("timeline", TIMELINE, "Start timeline: seconds from unit start to CarPlay, MOST, navigation (read-only)"),
             ("rglast", RGLAST, "RG last maneuver: what the iPhone sent and which VW arrow it gives (read-only)"),
@@ -717,7 +728,8 @@ def menu_entries():
              if "rg" in FW["packages"] else []) + \
             [("java-on-" + n, "java-on " + n, "On " + label) for n, label in JAVA_PACKAGES_ALL] + \
             [("java-off-" + n, "java-off " + n, "Off " + label) for n, label in JAVA_PACKAGES_ALL]
-    return top, feat, onoff, AA_MENU, EXP_MENU
+    aa = [e for e in AA_MENU if not (NO_TRIAL and e[0] in ("aa-confirm", "aa-retry"))]
+    return top, feat, onoff, aa, EXP_MENU
 
 
 # Android Auto details, screen aa_advanced. The stable set is installed by main menu 3 (aa-install); the main menu's
@@ -804,7 +816,7 @@ def esd_block(version, top, feat, onoff, aa, exp):
            '#', '#' * 91, 'screen   %s main' % MIB_SCREEN, '']
     out += kv(version) + kv("Every button checks all files first and changes nothing on a mismatch. Photograph each result.")
     out += kv("1 removes any earlier install first (factory files back), then installs everything fresh. Then restart.")
-    out += kv("Advanced: pmcp_advanced (below 6): diagnostics, saving logs, single features on/off, Android Auto details.")
+    out += kv("Advanced: pmcp_advanced (below %d): diagnostics, saving logs, single features on/off, Android Auto details." % len(top))
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
@@ -817,13 +829,20 @@ def esd_block(version, top, feat, onoff, aa, exp):
     for n, _, l in feat:
         out += sc(n, l)
     out += ['screen features pmcp_advanced', '']
-    out += kv("The first start after a change is a trial: if everything works, press %s in that start." % BUTTON_NAMES["@@B_CONFIRM@@"])
-    out += kv("Without Confirm the next start is the factory one (then: %s)." % BUTTON_NAMES["@@B_RETRY@@"])
-    out += kv("Black screen: hold the volume knob ~10 s, the next start loads none of our JARs.")
+    if NO_TRIAL:
+        out += kv("A change stays at once (no trial, nothing to confirm). Then restart the unit.")
+        out += kv("If something does not work: %s. Black screen: the rescue card." % BUTTON_NAMES["@@B_REMOVE@@"])
+    else:
+        out += kv("The first start after a change is a trial: if everything works, press %s in that start." % BUTTON_NAMES["@@B_CONFIRM@@"])
+        out += kv("Without Confirm the next start is the factory one (then: %s)." % BUTTON_NAMES["@@B_RETRY@@"])
+        out += kv("Black screen: hold the volume knob ~10 s, the next start loads none of our JARs.")
     for n, _, l in onoff:
         out += sc(n, l)
     out += ['screen aa_advanced pmcp_advanced', '']
-    out += kv("Android Auto: %s, connect the phone, then %s in that start." % (BUTTON_NAMES["@@B_AA@@"], BUTTON_NAMES["@@B_CONFIRM@@"]))
+    if NO_TRIAL:
+        out += kv("Android Auto: %s, then connect the phone (nothing to confirm)." % BUTTON_NAMES["@@B_AA@@"])
+    else:
+        out += kv("Android Auto: %s, connect the phone, then %s in that start." % (BUTTON_NAMES["@@B_AA@@"], BUTTON_NAMES["@@B_CONFIRM@@"]))
     out += kv("VW arrows from Google Maps: rg (%s). Lost picture: AA status, then AA save log." % BUTTON_NAMES["@@B_FEAT@@"])
     for n, _, l in aa:
         out += sc(n, l)
@@ -950,7 +969,7 @@ def main():
     unsup_values = {"@@UNSUP_PKGS@@": " ".join(UNSUPPORTED)} if UNSUPPORTED else {}
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest, **BUTTON_NAMES,
-        "@@INSTALL_ALL_STEPS@@": "\n".join(INSTALL_ALL_STEPS),
+        "@@INSTALL_ALL_STEPS@@": "\n".join(INSTALL_ALL_STEPS), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
         "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,
         "@@STOCK_JXE_SIZE@@": str(FW["lsd_jxe"]["size"]), "@@PROFILE_ID@@": FW["id"], "@@PROFILE_CLUSTER@@": FW["cluster"],

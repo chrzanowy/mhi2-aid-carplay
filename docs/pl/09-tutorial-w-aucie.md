@@ -7,18 +7,19 @@ Wszystkie napisy zielonego menu są po angielsku (od v1.4); niżej cytowane dok�
 Wszystko robisz **podczas jednej wizyty w aucie**:
 
 ```
-karta 1:  1. Install all  →  restart (start próbny)  →  test  →  2. Confirm (ten sam start)  →  restart  →  działa od teraz
+karta 1:  1. Install all  →  restart  →  test  →  działa od teraz
           (Android Auto jest częścią 1; zob. 13-instrukcja-android-auto.md)
 ```
 
 Główny ekran karty wydania (GEM → `=>M.I.B.<=`):
 
 1. „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”
-2. „2. Confirm: everything works (in the first start after 1)”
-3. „3. Try again: the next start is a new trial”
-4. „4. Status (read-only)”
-5. „5. Remove everything (back to factory files)”
-6. „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”
+2. „2. Status (read-only)”
+3. „3. Remove everything (back to factory files)”
+4. „4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”
+
+Nie ma startu próbnego i nie ma nic do potwierdzania. Co zainstalujesz, zostaje zainstalowane od razu. Potem restart.
+(Karty eksperymentalne, których wersja zawiera „-exp-”, nadal mają stary start próbny z Confirm. Ten poradnik dotyczy kart wydania.)
 
 Niżej jest `pmcp_advanced` (diagnostyka z „Check card and unit (read-only)”, zapis logów, pojedyncze funkcje włącz/wyłącz
 z opcjonalną paczką `sl`, zapasowy most mathsls, szczegóły Android Auto).
@@ -56,7 +57,7 @@ zawsze slot **SD1**.
    czego usuwać), potem instaluje od nowa: mapę (`map-square-kf10`, 30 klatek na sekundę z IDR (klatką kluczową) co 10
    klatek, z własnym mostem MOST pmcp-most), system prowadzenia po trasie, paczki Java nai, np, rg, zoom, dn, ui oraz
    Android Auto. Kończy się linią **`PMCP_INSTALL_ALL_OK`**. Przy innym firmware instalator się zatrzyma i niczego nie zmieni.
-3. Restart (pokrętło ~10 s). Ten pierwszy start jest próbny.
+3. Restart (pokrętło ~10 s).
 
 (`map-square-kf10` to układ domyślny: układ forka mathsls, sama mapa, bliżej kwadratu; tak jak wybrano w testach w aucie
 2026-11-29. Po instalacji manewr, ETA i dystans pokazuje natywnie VW.)
@@ -68,21 +69,11 @@ photograph the screen)”** (stan radia), „Start timeline” (sekundy od start
 może jeszcze pokazać strzałkę zastępczą, np. na starcie trasy albo na rondzie) i „Navigation diagnostics” (dlaczego nawigacja
 VW nie startuje).
 
-## Krok 2. Start próbny, test, potwierdzenie
+## Krok 2. Restart i test
 
-Paczki Java zmieniają start ekranu radia, więc nowy zestaw przechodzi **start próbny**:
+Paczki Java zmieniają start ekranu radia. Nic nie trzeba potwierdzać: zestaw ładuje się przy każdym starcie.
 
-```
-1. Install all  →  restart  →  START PRÓBNY (zestaw ładuje się raz)
-                                │
-          wszystko działa? ─────┤
-              TAK                │ NIE / czarny ekran
-  w TYM SAMYM starcie, menu GEM: │ pokrętło ~10 s → następny start fabryczny
-  „2. Confirm: everything works” │ (nic nie potwierdzone, nic do naprawy)
-  → zestaw ładuje się przy każdym starcie
-```
-
-1. Restart (pokrętło ~10 s). Ten start jest próbny.
+1. Restart (pokrętło ~10 s).
 2. Podłącz iPhone'a (CarPlay), włącz Apple Maps albo Google Maps i **uruchom prowadzenie do celu**. Na AID przełącz widok na
    nawigację/mapę. Sterowanie AID w tym aucie (prawa strona kierownicy): **przyciski widoku** (układ licznika), między nimi
    **OK**, obok **góra/dół** (zakładki/menu licznika). Lewa strona kierownicy to asystenci.
@@ -103,28 +94,18 @@ Paczki Java zmieniają start ekranu radia, więc nowy zestaw przechodzi **start 
    - dzień/noc: po starcie w dzień ze zgaszonymi światłami (nie AUTO) mapa na AID jest jasna; przy włączonych światłach ciemna;
    - Android Auto, jeśli używasz: w tym starcie podłącz też telefon z Androidem (kabel), uruchom trasę w Google Maps
      ([13-instrukcja-android-auto.md](13-instrukcja-android-auto.md)).
-4. Wszystko działa → **„2. Confirm: everything works (in the first start after 1)”** → `PMCP_CONFIRM_OK`.
-   Tylko w starcie próbnym (instalator to sprawdza): nie wyłączaj auta między restartem a potwierdzeniem.
-   Własną próbą Android Auto jest jego pierwsze połączenie, więc naciśnij 2 także w tym starcie, z podłączonym telefonem.
-   Ten sam przycisk potwierdza oba; gdy w próbie jest tylko jedno z dwóch, potwierdza to jedno i pisze, dlaczego nie drugie.
-   Bez karty to samo robi radio: App-Connect → Settings → **AID navigation configuration** → wiersz **Changes** → „Save: everything
-   works” (paczka `ui`, instaluje ją „1. Install all”).
-5. Coś nie działa albo ekran zostaje czarny → restart (pokrętło ~10 s): następny start jest fabryczny. Żeby spróbować
-   ponownie: **„3. Try again: the next start is a new trial”**, restart. Żeby znaleźć funkcję, która sprawia kłopot, włączaj je
-   po jednej ([zaawansowane](#zaawansowane-funkcje-po-jednej)).
+4. Wszystko działa → nic nie trzeba potwierdzać, gotowe. **„2. Status (read-only)”** pokazuje `state=JAVA` i zestaw.
+5. Coś nie działa albo ekran zostaje czarny → restart (pokrętło ~10 s). Jeśli nadal nie działa:
+   **„3. Remove everything (back to factory files)”**, potem restart. Żeby znaleźć funkcję, która sprawia kłopot, włączaj je
+   po jednej ([zaawansowane](#zaawansowane-funkcje-po-jednej)). Czarny ekran albo pętla restartów: karta ratunkowa (karta 2, zob. niżej).
 
 **Jeśli na AID nie ma obrazu:**
 1. W iPhonie: Ustawienia → Ogólne → CarPlay → to auto → **„Zapomnij to auto”**, podłącz ponownie.
 2. Dalej nic: przyciski układu mapy usunięto z menu jako niepotrzebne (instaluje się tylko domyślny
    `map-square-kf10`). Zgłoś problem z „Diagnostics” i logami (układy: [mapa ramki AID](../aid-frame-map.pl.html)).
 
-Najgorszy skutek nieudanej próby to brak obrazu CarPlay: zielone menu z „5. Remove everything (back to factory files)”
+Najgorszy skutek nieudanej instalacji to brak obrazu CarPlay: zielone menu z „3. Remove everything (back to factory files)”
 działa zawsze.
-
-## Krok 3. Restart
-
-Jeszcze jeden restart. Od teraz zestaw ładuje się przy każdym starcie. **„4. Status (read-only)”** pokazuje `state=JAVA`,
-zestaw i `This boot: set=... use=yes`.
 
 ## Aktualizacja z wcześniejszej wersji
 
@@ -134,10 +115,9 @@ Z dowolnego wcześniejszego wydania (testowane z v1.9.0) wygląda to tak samo ja
 2. **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**
    → `PMCP_INSTALL_ALL_OK`. Najpierw usuwa wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych) i instaluje
    wersje z tego wydania, więc nic więcej nie trzeba naciskać.
-3. Restart (pokrętło ~10 s), ten start jest **próbny**. Sprawdź, czy CarPlay się łączy, potem strzałki (także od razu na starcie trasy),
+3. Restart (pokrętło ~10 s). Sprawdź, czy CarPlay się łączy, potem strzałki (także od razu na starcie trasy),
    pasy, pasek odległości i nazwę ulicy. Z Android Auto: w tym starcie podłącz też telefon.
-4. **„2. Confirm: everything works (in the first start after 1)”** w tym samym starcie albo w radiu App-Connect >
-   Settings > AID navigation configuration > Changes > „Save: everything works”; potem restart.
+4. Nic nie trzeba potwierdzać.
 5. Zrób **nową kartę 2** (pomocnik kopiowania, opcja 2) przy przejściu z v1.0-v1.3: karty ratunkowe sprzed v1.4 nie przywracają sterownika iAP2 z v1.4.
 
 Paczka `sl` i jej tryb ograniczeń prędkości nie są zachowywane przez „Install all” (`sl` jest opcjonalna): żeby jej znów
@@ -149,13 +129,13 @@ Android Auto w aucie i jego usuwanie: [13-instrukcja-android-auto.md](13-instruk
 
 # Awaria: karta 2 (ratunkowa)
 
-Tylko gdy po potwierdzeniu ekran zostaje czarny albo radio się ciągle restartuje, a pokrętło nie pomaga:
+Tylko gdy ekran zostaje czarny albo radio się ciągle restartuje, a pokrętło nie pomaga:
 
 1. Włóż **kartę 2** do SD1 i czekaj (do ~60 s). Radio samo wchodzi w tryb aktualizacji, może się kilka razy zrestartować.
    Na pytanie w menu aktualizacji → **Continue** (Dalej). Nie wyjmuj karty podczas aktualizacji.
 2. Gdy radio wróci do normalnego ekranu → wyjmij kartę 2. Część Java i system prowadzenia są cofnięte (fabryczny `lsd.sh`,
    nasze JAR-y usunięte, `/mnt/persist/pmcp/DISABLED`, fabryczny sterownik iAP2 i `iap2.cfg`); mapa zostaje.
-3. Karta 1 → „5. Remove everything (back to factory files)”, jeśli ma zniknąć także mapa.
+3. Karta 1 → „3. Remove everything (back to factory files)”, jeśli ma zniknąć także mapa.
 4. M.I.B. po użyciu rozbraja kartę 2 (`Swdlautorun.txt` → `_Swdlautorun.txt`), więc nie zapętli się. Ponowne uzbrojenie na
    komputerze: pomocnik kopiowania, opcja **3** (pokazuje też wynik: `PMCP_RESCUE_LOG.txt`, `RESULT=OK`, na końcu
    `=== PMCP RESCUE end ===`; karta sprzed v1.4 zapisuje `PMCP_RATUNEK_LOG.txt` z `WYNIK=OK`).
@@ -168,12 +148,12 @@ naszego (po drodze ponownie instaluje się M.I.B. 3.6.0). Potem uzbrój ją opcj
 | Sytuacja | Co robić |
 |---|---|
 | Brak obrazu na AID | iPhone: „Zapomnij to auto”, podłącz ponownie; potem inny układ (krok 2) |
-| Czarny ekran / logo w kółko w starcie próbnym | pokrętło ~10 s; następny start jest fabryczny |
-| Któraś funkcja źle działa | restart bez potwierdzenia (fabryczny), potem funkcje po jednej ([zaawansowane](#zaawansowane-funkcje-po-jednej)) |
+| Czarny ekran / logo w kółko po instalacji | pokrętło ~10 s; jeśli zostaje, **karta 2** (awaria wyżej) |
+| Któraś funkcja źle działa | „3. Remove everything (back to factory files)”, restart, potem funkcje po jednej ([zaawansowane](#zaawansowane-funkcje-po-jednej)) |
 | CarPlay nie łączy się po instalacji | `pmcp_advanced` → `features` → „Route guidance system off (factory iAP2 driver and iap2.cfg)”, restart |
-| Czarny ekran po potwierdzeniu | **karta 2** (awaria wyżej), potem karta 1 → „5. Remove everything (back to factory files)” |
-| Wycofanie wszystkiego | „5. Remove everything (back to factory files)” → `PMCP_RESTORE_OK` → restart (radio fabryczne) |
-| Zacząć od nowa z tą kartą (starsza albo nieznana instalacja, coś pomieszanego) | „1. Install all: ...” najpierw usuwa wszystko i instaluje od nowa → `PMCP_INSTALL_ALL_OK` → restart, potem „2. Confirm” w tym starcie; `sl` i jej tryb ograniczenia prędkości włącz ponownie po nim, jeśli ich używasz |
+| Czarny ekran, którego pokrętło nie naprawia | **karta 2** (awaria wyżej), potem karta 1 → „3. Remove everything (back to factory files)” |
+| Wycofanie wszystkiego | „3. Remove everything (back to factory files)” → `PMCP_RESTORE_OK` → restart (radio fabryczne) |
+| Zacząć od nowa z tą kartą (starsza albo nieznana instalacja, coś pomieszanego) | „1. Install all: ...” najpierw usuwa wszystko i instaluje od nowa → `PMCP_INSTALL_ALL_OK` → restart; `sl` i jej tryb ograniczenia prędkości włącz ponownie po nim, jeśli ich używasz |
 | Każdy `PMCP_FAIL` albo coś niejasnego | nic więcej nie naciskaj, zdjęcie ekranu, „Diagnostics” (tylko odczyt) |
 
 Jedyna dozwolona aktualizacja firmware to oficjalna K4525. Nigdy cross-flash z innego modelu.
@@ -183,20 +163,19 @@ Jedyna dozwolona aktualizacja firmware to oficjalna K4525. Nigdy cross-flash z i
 # Zaawansowane: funkcje po jednej
 
 Zamiast funkcji z „1. Install all” można je włączać po jednej w **`pmcp_advanced` → `features`**. Każde „On ...” tworzy
-nowy zestaw → restart → start próbny → test → „2. Confirm”. „Off ...” wraca do zestawu bez tej paczki: jeśli ten zestaw był
-wcześniej potwierdzony, ładuje się od razu; jeśli nie, też jest próbny. Po restarcie „Status” pokazuje
-`This boot: set=... use=trial` (próbny, potrzebne Confirm) albo `use=yes` (potwierdzony).
+nowy zestaw, który zostaje zainstalowany od razu → restart → test. „Off ...” wraca do zestawu bez tej paczki. Po restarcie
+„Status” pokazuje, który zestaw jest używany.
 
 1. **„On nai: AID map stays while the iPhone navigates (NavActiveIgnore)”**. Sprawdź: prowadzenie w Apple Maps, mapa CarPlay
    zostaje na AID.
 2. **„On np: CarPlay song title and artist on the AID”**.
 3. Prowadzenie, dwie części:
-   - **„Route guidance system on (iAP2 driver, iap2.cfg, reader)”** (nie Java, bez Confirm) → restart → sprawdź **tylko,
+   - **„Route guidance system on (iAP2 driver, iap2.cfg, reader)”** (nie Java) → restart → sprawdź **tylko,
      czy CarPlay się łączy**. Jeśli nie: **„Route guidance system off (factory iAP2 driver and iap2.cfg)”**, restart i pomiń
      następny punkt.
    - **„On rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)”**.
    - Z wcześniejszej karty: osobnych przycisków nie ma; główne **„1. Install all: ...”** usuwa sterownik, reader i paczki Javy
-     z wcześniejszej karty i instaluje te z tej karty (jeden start próbny, potem „2. Confirm”).
+     z wcześniejszej karty i instaluje te z tej karty (potem restart).
 4. **„On zoom: CarPlay map zoom with the steering wheel arrows”**. Obserwuj, czy nie przeszkadza w menu licznika (te same strzałki).
 5. **„On dn: CarPlay map day/night on the AID (sent again after start)”**. Kluczowy przypadek (zgłoszony przez innego
    właściciela 791, omonob #51): auto na zewnątrz w dzień, światła zgaszone (nie AUTO) → start → mapa musi być jasna. Bez tej
@@ -205,7 +184,7 @@ wcześniej potwierdzony, ładuje się od razu; jeśli nie, też jest próbny. Po
    (optional, output off until enabled)”**, zob. [16-native-speed-limits.md](../en/16-native-speed-limits.md).
 
 W `diagnostics` jest przycisk logów do wsparcia: **„CP save log: copy this start's CarPlay log to the unit (for
-the log card)”**. Gdy karta logów (karta 3) już je skopiowała, usuń je na głównym ekranie przyciskiem **„6. Delete saved logs:
+the log card)”**. Gdy karta logów (karta 3) już je skopiowała, usuń je na głównym ekranie przyciskiem **„4. Delete saved logs:
 CarPlay and Android Auto (after the log card copied them)”**.
 
 Jeśli mapa na AID wraca na kilka sekund do mapy VW około 46 s po starcie, naciśnij „CP save log” chwilę po jej powrocie:
@@ -216,9 +195,9 @@ log zawiera wtedy kopię supervisora z mostu, który się zakończył (`last-bri
 ## Ściąga
 
 ```
-INSTALACJA:  karta 1 → 1. Install all (PMCP_INSTALL_ALL_OK) → restart (próbny) → test → 2. Confirm → restart → gotowe
-AKTUALIZACJA: nowa karta 1 → 1. Install all → restart (próbny) → test → 2. Confirm → restart
+INSTALACJA:  karta 1 → 1. Install all (PMCP_INSTALL_ALL_OK) → restart → test → gotowe
+AKTUALIZACJA: nowa karta 1 → 1. Install all → restart
              → nowa karta 2 (z v1.0-v1.3)
-AWARIA:      start próbny zepsuty → pokrętło 10 s → start fabryczny;   po Confirm zepsute → karta 2 → 5. Remove everything
+AWARIA:      coś nie działa → 3. Remove everything → restart;   czarny ekran albo pętla restartów → karta 2
 RATUNEK:     po użyciu karty 2: pomocnik kopiowania opcja 3 na komputerze ponownie ją uzbraja
 ```

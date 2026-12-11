@@ -80,45 +80,34 @@ CZĘŚĆ 2 - W AUCIE
     (Opcjonalne sprawdzenie tylko do odczytu: pmcp_advanced -> diagnostics ->
     "Check card and unit (read-only)". Niczego nie zmienia.)
 
-  Krok 2. Restart (start próbny)
-    Restart (pokrętło głośności 10 s). Ten pierwszy start jest PRÓBNY.
+  Krok 2. Restart i sprawdzenie
+    Restart (pokrętło głośności 10 s). Wszystko zostaje zainstalowane: nie ma startu
+    próbnego i niczego nie trzeba potwierdzać.
     Podłącz iPhone'a, uruchom nawigację w Apple Maps albo Google Maps i przełącz licznik
     na widok nawigacji/mapy (przyciski po prawej stronie kierownicy).
     Brak obrazu na liczniku? W iPhonie: Ustawienia -> Ogólne -> CarPlay -> twoje auto ->
     "Zapomnij to auto", potem podłącz ponownie.
-
-  Krok 3. Test, potem potwierdzenie
     Sprawdź: CarPlay się łączy, mapa jest na liczniku, a podczas nawigacji pojawia się
     strzałka skrętu VW, dystans i godzina przyjazdu (strzałka pokazuje się, gdy auto ruszy),
     a do tego pasy ruchu, pasek odległości przed skrętem i nazwa ulicy.
-      - Z Android Auto: podłącz też telefon z Androidem (kabel), uruchom trasę w Google
-        Maps i sprawdź mapę na liczniku. Własną próbą Android Auto jest jego pierwsze
-        połączenie, więc naciśnij 2 także w tym samym starcie.
-      - Wszystko działa: otwórz zielone menu i naciśnij
-        "2. Confirm: everything works (in the first start after 1)"
-        W TYM SAMYM STARCIE (nie wyłączaj auta przed tym). Oczekiwane: PMCP_CONFIRM_OK
-      - Coś jest nie tak albo ekran zostaje czarny: po prostu zrób restart
-        (pokrętło głośności 10 s).
-        Bez Confirm następny start jest oryginalny, fabryczny. Nie trzeba niczego naprawiać.
-        Żeby spróbować jeszcze raz: "3. Try again: the next start is a new trial", potem restart.
-
-  Krok 4. Jeszcze jeden restart (pokrętło głośności 10 s). Gotowe: od teraz tak to działa.
+      - Z Android Auto: podłącz telefon z Androidem (kabel), uruchom trasę w Google Maps
+        i sprawdź mapę na liczniku.
+      - Coś jest nie tak: "3. Remove everything (back to factory files)", potem restart.
+        Radio wraca do plików fabrycznych. Zrób zdjęcia i poproś o pomoc.
+      - Ekran zostaje czarny albo ciągle się restartuje: KARTA 2 (ratunkowa), opis niżej.
 
   Pozostałe przyciski na ekranie głównym:
-    "4. Status (read-only)" pokazuje, co jest zainstalowane.
-    "5. Remove everything (back to factory files)", potem restart, cofa wszystko.
-    "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
+    "2. Status (read-only)" pokazuje, co jest zainstalowane.
+    "3. Remove everything (back to factory files)", potem restart, cofa wszystko.
+    "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 
   AKTUALIZACJA z wcześniejszej wersji (testowana z v1.9.0):
-    Dokładnie te same trzy kroki. Zrób KARTĘ 1 z tej paczki, potem w aucie:
+    Dokładnie te same dwa kroki. Zrób KARTĘ 1 z tej paczki, potem w aucie:
     1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
        then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
        (najpierw usuwa wcześniejszą instalację i instaluje wersje z tej paczki)
-    2. Restart (pokrętło głośności 10 s), ten start jest PRÓBNY. Sprawdź strzałki, pasy, nazwę
-       ulicy (i Android Auto: podłącz telefon).
-    3. "2. Confirm: everything works ..." w tym samym starcie, potem restart. Albo bez karty:
-       App-Connect > Settings > AID navigation configuration > Changes >
-       "Save: everything works".
+    2. Restart (pokrętło głośności 10 s) i sprawdź strzałki, pasy, nazwę ulicy (i Android
+       Auto: podłącz telefon). Niczego nie trzeba potwierdzać.
     Opcjonalna paczka sl (limit prędkości) i jej tryb nie są zachowywane przez "1. Install all":
     żeby jej znów używać, włącz ją w pmcp_advanced -> features.
     Przy przejściu z v1.0 - v1.3: zrób NOWĄ KARTĘ 2 pomocnikiem kopiowania (opcja 2):
@@ -127,13 +116,13 @@ CZĘŚĆ 2 - W AUCIE
 ------------------------------------------------------------------------------------------
 AWARIA - KARTA 2 (RATUNKOWA)
 ------------------------------------------------------------------------------------------
-  Tylko jeśli po naciśnięciu Confirm ekran zostaje czarny albo ciągle się restartuje,
+  Tylko jeśli po kroku 1 ekran zostaje czarny albo ciągle się restartuje,
   a przytrzymanie pokrętła głośności ~10 s nie pomaga:
     1. Włóż KARTĘ 2 do slotu SD1 i poczekaj do 60 sekund. Radio samo wchodzi w tryb
        aktualizacji i może kilka razy się zrestartować. Jeśli o coś zapyta, wybierz Kontynuuj.
        NIE wyjmuj karty podczas aktualizacji.
     2. Gdy wróci normalny ekran, wyjmij kartę. Funkcje są znowu wyłączone; obraz mapy
-       zostaje. W zielonym menu: "5. Remove everything (back to factory files)", jeśli chcesz
+       zostaje. W zielonym menu: "3. Remove everything (back to factory files)", jeśli chcesz
        cofnąć też mapę.
     3. Karta po użyciu sama się rozbraja, więc nie uruchomi się ponownie przypadkiem. Żeby
        przygotować ją na następny raz: na komputerze uruchom pomocnika kopiowania i wybierz 3
