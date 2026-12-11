@@ -698,7 +698,7 @@ def menu_entries():
     if True:   # every card since 2026-11-29 (user): one installer; experimental extras on the experimental screen
         top = [("install-all", INSTALL_ALL, ("1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
                                              if WL_BUNDLE else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
-               ("confirm", "confirm", "2. Confirm: everything works (in the first start after 1)"),
+               ("confirm", "confirm", "2. Confirm: keep everything (any time after 1, no test needed)"),
                ("retry", "retry", "3. Try again: the next start is a new trial"),
                ("status", "status", "4. Status (read-only)"),
                ("restore", "restore", "5. Remove everything (back to factory files)"),
@@ -835,8 +835,8 @@ def esd_block(version, top, feat, onoff, aa, exp):
         out += kv("A change stays at once (no trial, nothing to confirm). Then restart the unit.")
         out += kv("If something does not work: %s. Black screen: the rescue card." % BUTTON_NAMES["@@B_REMOVE@@"])
     else:
-        out += kv("The first start after a change is a trial: if everything works, press %s in that start." % BUTTON_NAMES["@@B_CONFIRM@@"])
-        out += kv("Without Confirm the next start is the factory one (then: %s)." % BUTTON_NAMES["@@B_RETRY@@"])
+        out += kv("Press %s any time after a change (no test needed): then it stays." % BUTTON_NAMES["@@B_CONFIRM@@"])
+        out += kv("Without Confirm only one trial start, then factory again (then: %s)." % BUTTON_NAMES["@@B_RETRY@@"])
         out += kv("Black screen: hold the volume knob ~10 s, the next start loads none of our JARs.")
     for n, _, l in onoff:
         out += sc(n, l)
@@ -844,7 +844,7 @@ def esd_block(version, top, feat, onoff, aa, exp):
     if NO_TRIAL:
         out += kv("Android Auto: %s, then connect the phone (nothing to confirm)." % BUTTON_NAMES["@@B_AA@@"])
     else:
-        out += kv("Android Auto: %s, connect the phone, then %s in that start." % (BUTTON_NAMES["@@B_AA@@"], BUTTON_NAMES["@@B_CONFIRM@@"]))
+        out += kv("Android Auto: %s, then %s (no phone needed first)." % (BUTTON_NAMES["@@B_AA@@"], BUTTON_NAMES["@@B_CONFIRM@@"]))
     out += kv("VW arrows from Google Maps: rg (%s). Lost picture: AA status, then AA save log." % BUTTON_NAMES["@@B_FEAT@@"])
     for n, _, l in aa:
         out += sc(n, l)

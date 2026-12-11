@@ -1336,15 +1336,13 @@ PEOF
     run confirm; rc_is 1; expect_out "CONFIRM_NOTHING_INSTALLED_THAT_HAS_A_TRIAL" "factory unit: nothing to confirm"
     run retry; rc_is 1; expect_out "RETRY_NOTHING_INSTALLED_THAT_HAS_A_TRIAL" "factory unit: nothing to try again"
     run map-install map-square-fps40; rc_is 0; feat; rc_is 0; run aa-install; rc_is 0; S=$(cat "$U/carplaymaps/aa/AA_BOOT")
-    run confirm; rc_is 1; expect_out "CarPlay features: no trial start yet" "before the restart: no Java trial"
-    expect_out "Android Auto: no trial yet" "no AA trial yet"; expect_out "CONFIRM_NOTHING_IN_ITS_TRIAL_NOW" "nothing confirmed"
-    new_start; o=$(unit_boot); case "$o" in "boot=trial set=$ALL "*) ok "restart: the Java set's trial" ;; *) bad "boot: $o" ;; esac
-    run confirm; rc_is 0; expect_out "PMCP_JAVA_CONFIRM_OK set=$ALL" "5 confirms the Java set"
-    expect_out "Android Auto: no trial yet (connect the phone" "and says the phone comes first for AA"; expect_out "PMCP_CONFIRM_OK confirmed=1" "one confirmed"
-    o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "phone connected: the AA trial" || bad "AA trial: $o"
-    run confirm; rc_is 0; expect_out "CarPlay features (set $ALL): already confirmed" "Java: already confirmed"
-    expect_out "PMCP_AA_CONFIRM_OK set=$S" "5 now confirms Android Auto"
+    # user 2026-12-11: Confirm needs no trial start and no phone connection first
+    run confirm; rc_is 0; expect_out "PMCP_JAVA_CONFIRM_OK set=$ALL" "before the restart: Confirm keeps the Java set"
+    expect_out "PMCP_AA_CONFIRM_OK set=$S" "before any phone: Confirm keeps the AA set"; expect_out "PMCP_CONFIRM_OK confirmed=2" "both confirmed"
     [ -e "$W/unit/mnt/persist/pmcp/aa-ok.$S" ] && [ -e "$W/unit/mnt/persist/pmcp/ok.$ALL" ] && ok "both confirmation markers" || bad "markers: $(ls "$W/unit/mnt/persist/pmcp")"
+    new_start; o=$(unit_boot); case "$o" in "boot=yes set=$ALL "*) ok "first start after Confirm: the set, no trial" ;; *) bad "boot: $o" ;; esac
+    o=$(gal_start); case "$o" in "use=yes "*) ok "first AA connection after Confirm: confirmed set" ;; *) bad "AA: $o" ;; esac
+    run confirm; rc_is 1; expect_out "CarPlay features (set $ALL): already confirmed" "Java: already confirmed"
     run confirm; rc_is 1; expect_out "CONFIRM_NOTHING_IN_ITS_TRIAL_NOW" "third press: nothing left to confirm"
     run retry; rc_is 1; expect_out "RETRY_EVERYTHING_ALREADY_CONFIRMED" "6 with everything confirmed: nothing to do"
     new_start; o=$(unit_boot); case "$o" in "boot=yes set=$ALL "*) ok "next start: the confirmed set" ;; *) bad "boot: $o" ;; esac
@@ -1359,11 +1357,17 @@ PEOF
     new_start; unit_boot >/dev/null; gal_start >/dev/null
     new_start; o=$(unit_boot); case "$o" in "boot=no "*) ok "trial missed: factory start" ;; *) bad "boot: $o" ;; esac
     o=$(gal_start); case "$o" in "use=no "*) ok "trial missed: factory AA" ;; *) bad "AA: $o" ;; esac
-    run confirm; rc_is 1; expect_out "this is not their trial start ($B_RETRY" "5 outside the trial: points at 6"
     run retry; rc_is 0; expect_out "PMCP_JAVA_RETRY_OK set=$ALL" "6: new Java trial"; expect_out "PMCP_AA_RETRY_OK set=$S" "6: new AA trial"
     new_start; o=$(unit_boot); case "$o" in "boot=trial "*) ok "after 6: Java trial again" ;; *) bad "boot: $o" ;; esac
     o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "after 6: AA trial again" || bad "AA: $o"
     run confirm; rc_is 0; expect_out "PMCP_CONFIRM_OK confirmed=2" "then 5 confirms both"
+    # a missed trial needs no 6 any more: Confirm outside the trial start keeps both, the next start loads them
+    fresh_unit; run map-install map-square-fps40; feat; run aa-install; S=$(cat "$U/carplaymaps/aa/AA_BOOT")
+    new_start; unit_boot >/dev/null; gal_start >/dev/null
+    new_start; o=$(unit_boot); case "$o" in "boot=no "*) ok "trial missed: factory start" ;; *) bad "boot: $o" ;; esac
+    run confirm; rc_is 0; expect_out "PMCP_CONFIRM_OK confirmed=2" "5 outside the trial confirms both"
+    new_start; o=$(unit_boot); case "$o" in "boot=yes set=$ALL "*) ok "after 5: the set loads" ;; *) bad "boot: $o" ;; esac
+    o=$(gal_start); case "$o" in "use=yes "*) ok "after 5: AA set" ;; *) bad "AA: $o" ;; esac
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
 
     echo "[34] main menu 4: Java or route guidance files this card does not support are replaced"
@@ -1533,7 +1537,7 @@ PEOF
     # outside the AA trial start only: the AA-side message
     run confirm; expect_out "PMCP_CONFIRM_OK confirmed=2" "confirmed again"
     rm -f "$W/unit/mnt/persist/pmcp/aa-ok.$S"; new_start
-    run confirm; rc_is 1; expect_out "Android Auto: this is not its trial start ($B_RETRY" "AA outside its trial start"
+    run confirm; rc_is 0; expect_out "PMCP_AA_CONFIRM_OK set=$S" "AA outside its trial start: confirmed (no trial needed)"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
 
     echo "[39] PARTIAL with intact map files: layout switch allowed; CarPlay log in PARTIAL; log card with both kinds"

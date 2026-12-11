@@ -1018,10 +1018,9 @@ java_confirm_try() {
     _k_set=`boot_set_id`
     if [ -e "$PERSIST/DISABLED" ]; then say "  CarPlay features: switched off by the rescue card ($B_RETRY, then restart)"; return 1; fi
     if [ -e "$PERSIST/ok.$_k_set" ]; then say "  CarPlay features (set $_k_set): already confirmed"; return 1; fi
-    if [ ! -e "$PERSIST/trial.$_k_set" ]; then say "  CarPlay features: no trial start yet (restart the unit first)"; return 1; fi
-    if [ "`cat "$PERSIST/last-boot" 2>/dev/null`" != "set=$_k_set use=trial" ]; then
-        say "  CarPlay features: this is not their trial start ($B_RETRY, then restart)"; return 1
-    fi
+    # user 2026-12-11: Confirm needs no trial start and no test first (no check that the set has booted); a set that
+    # does not work is undone with "Remove everything" or the rescue card
+    mkdir -p "$PERSIST" 2>/dev/null
     touch "$PERSIST/ok.$_k_set" && [ -e "$PERSIST/ok.$_k_set" ] || fail "CONFIRM_MARKER_FAILED"
     echo "gem-ok set=$_k_set" >> "$PERSIST/boot.log" 2>/dev/null
     say "PMCP_JAVA_CONFIRM_OK set=$_k_set (this set now loads on every boot)"
@@ -1031,11 +1030,9 @@ aa_confirm_try() {
     _k_aa=`aa_set_id $AAMODE`
     if [ -e "$PERSIST/DISABLED" ]; then say "  Android Auto: switched off by the rescue card ($B_RETRY, then restart)"; return 1; fi
     if [ -e "$PERSIST/aa-ok.$_k_aa" ]; then say "  Android Auto (set $_k_aa): already confirmed"; return 1; fi
-    if [ ! -e "$PERSIST/aa-trial.$_k_aa" ]; then say "  Android Auto: no trial yet (connect the phone first, then $B_CONFIRM again)"; return 1; fi
-    if [ ! -e "$RAMDISK/pmcp-aa-trial.$_k_aa" ]; then
-        say "  Android Auto: this is not its trial start ($B_RETRY, then restart)"; return 1
-    fi
+    # user 2026-12-11: no AA phone connection needed before Confirm (see java_confirm_try)
     rm -f "$PERSIST"/aa-ok.* 2>/dev/null
+    mkdir -p "$PERSIST" 2>/dev/null
     touch "$PERSIST/aa-ok.$_k_aa" && [ -e "$PERSIST/aa-ok.$_k_aa" ] || fail "AA_CONFIRM_MARKER_FAILED"
     say "PMCP_AA_CONFIRM_OK set=$_k_aa (Android Auto now starts with this set every time)"
 }
@@ -2271,9 +2268,8 @@ EOF
         say "Restart the unit (hold the volume knob ~10 s). Everything stays installed, there is nothing to confirm."
         say "If something does not work: $B_REMOVE (factory files back). Black screen: the rescue card."
     else
-        say "Restart the unit (hold the volume knob ~10 s). That first start is a TRIAL."
-        say "If CarPlay and the map work: open this menu again and press $B_CONFIRM, in that same start."
-        say "Android Auto: its first connection is its trial; press $B_CONFIRM in that start too."
+        say "Press $B_CONFIRM now or after the restart (no test needed): then everything stays."
+        say "Restart the unit (hold the volume knob ~10 s). Without $B_CONFIRM only that first start uses it (trial)."
     fi
     [ "$_ia_wl" = failed ] && exit 1
     return 0
