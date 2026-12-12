@@ -31,9 +31,14 @@ log card)", in the same start as the problem (the logs live in RAM until the nex
 logs of each kind in /mnt/app/carplaymaps/logs.
 
 What it does: insert it in slot SD1 and wait up to 60 s. The unit enters update mode by itself (answer Continue if
-asked; do NOT pull the card while it updates). At the end it copies to PMCP_LOGS/ on this card:
-  - the saved AA logs (aa-log-1.txt ...) and CarPlay logs (cp-log-1.txt ...),
-  - pmcp's boot log.
+asked; do NOT pull the card while it updates). At the end it copies to PMCP_LOGS/ on this card, for CarPlay,
+Android Auto and wireless CarPlay (WL) at once:
+  - the saved AA logs (aa-log-1.txt ...) and CarPlay logs (cp-log-1.txt ...), pmcp's boot and GEM logs,
+  - the whole log directory /mnt/ota/pmcp/logs (bridge, supervisor, launcher, dio-exit, AA) -> ota-pmcp-logs/,
+  - the newest 10 SmartPhoneIntegrator dumps -> si-dumps/,
+  - WL's logs and state files -> ota-wlcp-logs/, app-wlcp-logs/, persist-wlcp/, ramdisk-wlcp/ ..., and only the
+    names in its directories (wlcp-names.txt). Never WL's pairing keys, car identity or Wi-Fi settings.
+A second run never overwrites: new directories get -2, -3 ...
 It changes NOTHING on pmcp's files (it only reads them). To get there it runs the full M.I.B. 3.6.0 stuff.sh in update
 mode (SWDL), as when M.I.B. was installed: the unit re-installs M.I.B. 3.6.0 on the way.
 

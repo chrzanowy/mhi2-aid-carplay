@@ -1248,7 +1248,7 @@ PEOF
     [ "$before" = "$(snapshot "$W/unit")" ] && ok "log card: unit unchanged (read-only)" || bad "log card changed the unit"
     [ "$(ls "$W/med3/PMCP_LOGS" | grep -c '^aa-log-[1-5].txt$')" = 5 ] && cmp -s "$L1" "$W/med3/PMCP_LOGS/aa-log-1.txt" \
         && ok "log card: five logs copied, identical" || bad "log card copies: $(ls "$W/med3/PMCP_LOGS" | tr '\n' ' ')"
-    tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" | head -1 | grep -q "^RESULT=OK copied=5 aa_logs=5 cp_logs=0 dm_diag=0$" && ok "log card: RESULT=OK" || bad "log card result: $(tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt")"
+    tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" | head -1 | grep -q "^RESULT=OK copied=5 aa_logs=5 cp_logs=0 dm_diag=0 tree_files=[0-9]* si_dumps=0$" && ok "log card: RESULT=OK" || bad "log card result: $(tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt")"
     : > "$U/carplaymaps/logs/._aa-log-1.txt"; mkdir -p "$U/carplaymaps/logs/odd"; : > "$U/carplaymaps/logs/odd/x"
     mkdir -p "$P"; : > "$U/carplaymaps/logs/aa-log-9.txt.pmcp-new"; echo "boot set=x" >> "$P/boot.log"; echo "boot set=old" > "$P/boot.log.1"
     : > "$P/aa-stream.h264"; : > "$P/aa-stream.h264.idx"; : > "$P/wifi-test.log"; : > "$P/wifi-test.log.1"
@@ -1292,6 +1292,50 @@ PEOF
     rm -rf "$W/u2"; rm -f "$P"/gem.log* "$P"/boot.log*
     rm -rf "$W/med3"; logcard
     grep -q "^RESULT=NO_LOGS" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card without logs: RESULT=NO_LOGS" || bad "empty log card result"
+    # one log card for CP, AA and WL (2026-12-12): whole log directories, the newest SI dumps, WL's allow-list only
+    echo "  - one log card for CP, AA and WL"
+    UL="$W/unit"; mkdir -p "$UL/mnt/ota/pmcp/logs/aa" "$UL/mnt/ota/system/logs" "$UL/mnt/ota/wlcp/logs" "$UL/mnt/app/wlcp/logs" \
+        "$UL/mnt/app/wlcp/bt" "$UL/mnt/app/wlcp/pairing" "$UL/mnt/app/wlcp/wldrv" "$UL/mnt/persist/wlcp/pairing" \
+        "$UL/mnt/persist/wlcp/identity" "$UL/ramdisk/wlcp/run" "$UL/ramdisk/wlcp/hmi"
+    echo "sup line" > "$UL/mnt/ota/pmcp/logs/sup.log"; echo "dio exit" > "$UL/mnt/ota/pmcp/logs/dio-exit.log"
+    echo "hook" > "$UL/mnt/ota/pmcp/logs/aa/gal-hook.log"
+    i=1; while [ $i -le 12 ]; do echo "dump $i" > "$UL/mnt/ota/system/logs/smartphone_integrator_error_$i.tar.gz"
+        touch -t 2026121200$(printf %02d $i) "$UL/mnt/ota/system/logs/smartphone_integrator_error_$i.tar.gz"; i=$((i + 1)); done
+    echo "other factory" > "$UL/mnt/ota/system/logs/other.log"
+    echo "wlcpd" > "$UL/mnt/ota/wlcp/logs/wlcpd.log"; echo "air" > "$UL/mnt/ota/wlcp/logs/airplayd.log.1"
+    echo "bt1" > "$UL/mnt/app/wlcp/logs/bt-1.txt"; echo "half" > "$UL/mnt/app/wlcp/logs/bt-2.txt.wlcp-new"
+    echo "inst" > "$UL/mnt/app/wlcp/bt/INSTALLED"; echo "SECRET-conf" > "$UL/mnt/app/wlcp/wlcpd.conf"
+    echo "SECRET-pk" > "$UL/mnt/app/wlcp/pairing/pk.hex"; echo "SECRET-drv" > "$UL/mnt/app/wlcp/wldrv/drv"
+    for f in gem.log gem.log.1 wifi-test.log wifi-test.log.1 wifi-test.count probe.log probe.log.1 settings; do echo "wl $f" > "$UL/mnt/persist/wlcp/$f"; done
+    : > "$UL/mnt/persist/wlcp/ENABLED"; echo "SECRET-addr" > "$UL/mnt/persist/wlcp/bt-local-addr"
+    echo "SECRET-phones" > "$UL/mnt/persist/wlcp/phones"; echo "SECRET-peers" > "$UL/mnt/persist/wlcp/pairing/peers"
+    echo "SECRET-id" > "$UL/mnt/persist/wlcp/identity/device_id"
+    for f in wlcpd.log guard.log.1 x.log.old status receiver-state wlcp-guard.err bt-count wlcpd.pid wlcpd.started wlcpd.hb fw-watch.count; do
+        echo "rd $f" > "$UL/ramdisk/wlcp/$f"; done
+    echo "state" > "$UL/ramdisk/wlcp/hmi/state"; echo "SECRET-session" > "$UL/ramdisk/wlcp/hmi/session"
+    echo "SECRET-run" > "$UL/ramdisk/wlcp/run/airplayd.conf"; echo "SECRET-rg" > "$UL/ramdisk/wlcp/rg-sample.txt"
+    echo "SECRET-peer" > "$UL/ramdisk/wlcp/peer-seen"
+    before=$(snapshot "$W/unit"); rm -rf "$W/med3"; logcard; M3="$W/med3/PMCP_LOGS"
+    [ "$before" = "$(snapshot "$W/unit")" ] && ok "joint log card: unit unchanged (read-only)" || bad "joint log card changed the unit"
+    cmp -s "$UL/mnt/ota/pmcp/logs/dio-exit.log" "$M3/ota-pmcp-logs/dio-exit.log" && cmp -s "$UL/mnt/ota/pmcp/logs/aa/gal-hook.log" "$M3/ota-pmcp-logs/aa/gal-hook.log" \
+        && ok "joint log card: CP and AA log root copied with its subdirectory" || bad "ota-pmcp-logs: $(ls -R "$M3/ota-pmcp-logs" 2>&1 | tr '\n' ' ')"
+    [ "$(ls "$M3/si-dumps" | grep -c '^smartphone_integrator_error_')" = 10 ] && [ -e "$M3/si-dumps/smartphone_integrator_error_12.tar.gz" ] \
+        && [ -e "$M3/si-dumps/smartphone_integrator_error_3.tar.gz" ] && [ ! -e "$M3/si-dumps/smartphone_integrator_error_2.tar.gz" ] \
+        && [ ! -e "$M3/si-dumps/other.log" ] && grep -q "other.log" "$M3/PMCP_LOGS_RESULT.txt" \
+        && ok "joint log card: the newest 10 SI dumps, the factory list in the result" || bad "si-dumps: $(ls "$M3/si-dumps" | tr '\n' ' ')"
+    [ -e "$M3/ota-wlcp-logs/wlcpd.log" ] && [ -e "$M3/ota-wlcp-logs/airplayd.log.1" ] && [ -e "$M3/app-wlcp-logs/bt-1.txt" ] \
+        && [ ! -e "$M3/app-wlcp-logs/bt-2.txt.wlcp-new" ] && [ -e "$M3/app-wlcp-bt/INSTALLED" ] && [ -e "$M3/ramdisk-wlcp-hmi/state" ] \
+        && [ "$(ls "$M3/persist-wlcp" | wc -l | tr -d ' ')" = 8 ] && [ "$(ls "$M3/ramdisk-wlcp" | wc -l | tr -d ' ')" = 11 ] \
+        && ok "joint log card: WL logs and state files from its list" || bad "WL copies: $(ls -R "$M3" | tr '\n' ' ')"
+    grep -rq "SECRET" "$M3" && bad "joint log card: a WL secret or personal file was copied: $(grep -rl SECRET "$M3")" \
+        || ok "joint log card: no WL keys, identity, run configs, phone lists or route samples on the card"
+    grep -q "^--- /mnt/persist/wlcp/identity (names only)" "$M3/wlcp-names.txt" && grep -q "device_id" "$M3/wlcp-names.txt" \
+        && grep -q "pk.hex" "$M3/wlcp-names.txt" -e "ENABLED" && ok "joint log card: names of the WL directories" || bad "wlcp-names: $(cat "$M3/wlcp-names.txt")"
+    tail -2 "$M3/PMCP_LOGS_RESULT.txt" | head -1 | grep -q "^RESULT=OK .* si_dumps=10$" && ok "joint log card: RESULT=OK" || bad "result: $(tail -2 "$M3/PMCP_LOGS_RESULT.txt")"
+    logcard; [ -d "$W/med3/PMCP_LOGS/ota-pmcp-logs-2" ] && [ -d "$W/med3/PMCP_LOGS/si-dumps-2" ] && cmp -s "$M3/ota-pmcp-logs/sup.log" "$UL/mnt/ota/pmcp/logs/sup.log" \
+        && ok "joint log card: a second run goes into new directories, the first copy kept" || bad "second run: $(ls "$M3" | tr '\n' ' ')"
+    rm -rf "$UL/mnt/ota/system" "$UL/mnt/ota/wlcp" "$UL/mnt/app/wlcp" "$UL/mnt/persist/wlcp" "$UL/ramdisk/wlcp" \
+        "$UL/mnt/ota/pmcp/logs/sup.log" "$UL/mnt/ota/pmcp/logs/dio-exit.log" "$UL/mnt/ota/pmcp/logs/aa/gal-hook.log"
     navlog 1 1; run aa-log-save; rc_is 0
     run aa-remove; rc_is 0; run status; expect_out "Unit state: VIDEO" "saved logs left by aa-remove do not matter"
     run restore; rc_is 0; run verify; expect_out "PMCP_VERIFY_OK state=STOCK" "restore with saved logs: factory state"
@@ -1492,7 +1536,7 @@ PEOF
     for n in 4 5; do run cp-log-save; done; run cp-log-save; rc_is 1; expect_out "CP_LOGS_FULL_5" "sixth refused"
     rm -rf "$W/med3"; logcard
     [ "$(ls "$W/med3/PMCP_LOGS" | grep -c '^cp-log-[1-5].txt$')" = 5 ] && cmp -s "$L2" "$W/med3/PMCP_LOGS/cp-log-2.txt" && ok "log card: CarPlay logs copied" || bad "log card: $(ls "$W/med3/PMCP_LOGS" | tr '\n' ' ')"
-    grep -q "^RESULT=OK copied=5 aa_logs=0 cp_logs=5 dm_diag=0$" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card: RESULT=OK with cp_logs=5" || bad "log card result"
+    grep -q "^RESULT=OK copied=5 aa_logs=0 cp_logs=5 dm_diag=0 tree_files=[0-9]* si_dumps=0$" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card: RESULT=OK with cp_logs=5" || bad "log card result"
     run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && ok "main menu 9 removes the CarPlay logs" || bad "cp logs left"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     echo "[37] main menu 3 and 4 with unsupported Android Auto AND unsupported Java files at once (no dead end)"
@@ -1549,7 +1593,7 @@ PEOF
     mkdir -p "$W/unit/mnt/ota/pmcp/logs/aa"; echo "x event=aap.nav_msg msg_id=0x8006 bytes=1" > "$W/unit/mnt/ota/pmcp/logs/aa/gal-hook.log"
     run aa-log-save; rc_is 0
     rm -rf "$W/med3"; logcard
-    grep -q "^RESULT=OK copied=2 aa_logs=1 cp_logs=1 dm_diag=0$" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card: one AA and one CarPlay log" || bad "log card: $(tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt")"
+    grep -q "^RESULT=OK copied=2 aa_logs=1 cp_logs=1 dm_diag=0 tree_files=[0-9]* si_dumps=0$" "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt" && ok "log card: one AA and one CarPlay log" || bad "log card: $(tail -2 "$W/med3/PMCP_LOGS/PMCP_LOGS_RESULT.txt")"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
 
     echo "[40] package ui (AID navigation configuration page, Save of trial starts): own JAR, in main 4, java-off and restore exact, shares the mode file"
