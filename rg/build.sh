@@ -39,6 +39,9 @@
 # rg/lanes/WlSource.java), tested with every -aa-r suite plus TestWl. Without -wl the build is unchanged.
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # do not write __pycache__ into upstream/tomasz (review 2)
+# defined before the first check that can fail (the profile and backup checks below use fail)
+sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
 
 PROFILE=${1:?profile id}; STOCK_JAR=${2:?converted lsd jar}; W=${3:?work dir}; MODE=${4:-base}
 case "$MODE" in base|lanes|lanes-uturn|lanes-uturn-asf|lanes-uturn-asf-m|lanes-uturn-asf-m-aa|lanes-uturn-asf-m-aa-r|lanes-uturn-asf-m-aa-r-wl) ;; *) echo "FAIL: fourth argument must be lanes, lanes-uturn, lanes-uturn-asf, lanes-uturn-asf-m, lanes-uturn-asf-m-aa, lanes-uturn-asf-m-aa-r, lanes-uturn-asf-m-aa-r-wl or nothing" >&2; exit 1 ;; esac
@@ -76,8 +79,6 @@ GATE_IN_SHA=$(pf rg_driver_in_sha256)
 : "${ASM_DIR:?set ASM_DIR}"
 PY="$REPO/upstream/tools/venv-elftools/bin/python"   # pyelftools 0.31 for Tomasz's patch scripts
 
-sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
-fail() { echo "FAIL: $*" >&2; exit 1; }
 pin() { [ -n "$2" ] || fail "no pin for $1"; [ "$(sha "$1")" = "$2" ] || fail "hash $1"; }
 
 # the converted lsd.jar must be one of the profile's pinned images
