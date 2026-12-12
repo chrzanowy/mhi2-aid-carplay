@@ -27,6 +27,7 @@ import de.vw.mib.widgets.models.DropDownModel;
 import de.vw.mib.widgets.models.InactiveAreaModel;
 import de.vw.mib.widgets.models.ListItemModel;
 import de.vw.mib.widgets.models.PushUpModel;
+import de.vw.mib.widgets.models.ScrollbarModel;
 import de.vw.mib.widgets.models.TemplateListModel;
 import de.vw.mib.widgets.models.TextAreaModel;
 import de.vw.mib.widgets.models.ViewModel;
@@ -49,6 +50,14 @@ import java.util.Vector;
  *
  * Every lookup happens before the first change. A missing donor, an unexpected type or another canvas size throws in
  * the constructor and the view stays factory (MenuHook logs it).
+ *
+ * Rows (ui/SCROLLING.md): each row is the cloned selector inside a static ListItem of a WidgetList that is a shallow
+ * clone of the factory setup list (its look and scroll physics, no list control, no clone factory), the same
+ * arrangement as the choice popup. Up to FIT_ROWS rows the list is exactly as tall as its rows and nothing scrolls (the
+ * old fixed layout, 91 px pitch). With more rows the list is SCROLL_HEIGHT tall, scrolls by touch drag, moves rotary
+ * focus row by row and scrolls the focused row into view; a clone of the factory scroll bar (when the view has one)
+ * shows the position. A list registers its items only in the factory View.init, so every slot exists before it:
+ * ROW_SLOTS / CHOICE_SLOTS by default, up to MAX_ROWS / MAX_CHOICES when an API 2 extension asks (growSlots).
  */
 final class SettingsPage {
     // targetIds of the donors in Resources/skin1/viewhandler.zip:Ssm_5458.jxe (each present once, MU1161 and MU1367)
@@ -60,17 +69,22 @@ final class SettingsPage {
     static final int ID_HEADLINE = 19482720;       // headline with title and back button
     static final int ID_FRAME = 96892073;          // line under the headline
     static final String ENTRY_TEXT = "AID navigation configuration";
-    static final int MAX_CHOICES = 6;
-    static final int ROW_SLOTS = com.pmcp.ui.ext.Page.MAX_ROWS;   // rows cloned: ours use the first ones
+    static final int MAX_CHOICES = com.pmcp.ui.ext.Page2.MAX_CHOICES_2;  // popup slots at most (API 2)
+    static final int CHOICE_SLOTS = com.pmcp.ui.ext.Page.MAX_CHOICES;     // popup slots made by default
+    static final int MAX_ROWS = com.pmcp.ui.ext.Page2.MAX_ROWS_2;        // row slots at most (API 2)
+    static final int ROW_SLOTS = com.pmcp.ui.ext.Page.MAX_ROWS;           // row slots made by default
+    static final int FIT_ROWS = 6;          // rows shown without scrolling: 6 * 91 = 546 <= PANEL_HEIGHT
+    static final int FIT_CHOICES = 6;       // popup items shown without scrolling (the API 1 maximum)
     static final int VIEW_WIDTH = 1280;
     static final int VIEW_HEIGHT = 640;
     static final int ROW_PITCH = 91;
     static final int PANEL_X = 30;
     static final int PANEL_Y = 84;
     static final int PANEL_HEIGHT = 549;
+    static final int SCROLL_HEIGHT = PANEL_HEIGHT - 120;   // list viewport with more than FIT_ROWS rows: note under it
 
-    static final int ACTION_ROW = 0;        // 0 .. rows-1
-    static final int ACTION_CHOICE = 10;    // 10 .. 10+MAX_CHOICES-1
+    static final int ACTION_ROW = 1000;     // 1000 .. 1000+MAX_ROWS-1
+    static final int ACTION_CHOICE = 2000;  // 2000 .. 2000+MAX_CHOICES-1
     static final int ACTION_DISMISS = 20;
     static final int ACTION_OPEN = 60;
     static final int ACTION_BACK = 61;
@@ -88,24 +102,34 @@ final class SettingsPage {
 
     /** Host test only (TestUi): makes our entry clone fail. */
     static boolean failCloneForTest;
+    /** Host test only (TestUi): makes growSlots fail. */
+    static boolean failGrowForTest;
     private final ListItemModel entryItem;
     private final WidgetModel entryDonor;
+    private final WidgetModel rowDonor;
+    private final WidgetModel itemDonor;
     private final TextAreaModel entryLabel;
     private final Vector entryClones = new Vector();
     private final Container page;
     private final Container panel;
     private final TextAreaModel pageTitle;
     private final TextAreaModel note;
-    private final ButtonModel[] rows;
-    private final TextAreaModel[] names;
-    private final TextAreaModel[] values;
+    private final WidgetList rowList;
+    private final ScrollbarModel scrollbar;     // null: the view has no factory scroll bar to clone
+    private final Container scrollbarBox;       // holds the scroll bar; shown only while the rows scroll
+    // row slots (growSlots replaces the arrays, only before the factory View.init)
+    private ListItemModel[] rowItems;
+    private ButtonModel[] rows;
+    private TextAreaModel[] names;
+    private TextAreaModel[] values;
+    private boolean slotsSealed;
 
     private final Container popup;
     private final DropDownModel popupBackground;
     private final WidgetList choiceList;
-    private final ListItemModel[] choiceItems = new ListItemModel[MAX_CHOICES];
-    private final ButtonModel[] options = new ButtonModel[MAX_CHOICES];
-    private final TextAreaModel[] optionLabels = new TextAreaModel[MAX_CHOICES];
+    private ListItemModel[] choiceItems;
+    private ButtonModel[] options;
+    private TextAreaModel[] optionLabels;
 
     private final Vector listeners = new Vector();
     private final Hashtable cloneListeners = new Hashtable();
@@ -128,18 +152,20 @@ final class SettingsPage {
             throw new IllegalStateException(new StringBuffer("Unsupported canvas ").append(view.get_width()).append('x')
                     .append(view.get_height()).toString());
         }
-        if (settings.length < 1 || settings.length * ROW_PITCH > PANEL_HEIGHT - 120) {
+        if (settings.length < 1 || settings.length > MAX_ROWS) {
             throw new IllegalStateException("Row count");
         }
+        int choiceSlots = CHOICE_SLOTS;
         for (int i = 0; i < settings.length; i++) {
             if (settings[i].count() < 1 || settings[i].count() > MAX_CHOICES) {
                 throw new IllegalStateException("Choice count");
             }
+            choiceSlots = Math.max(choiceSlots, settings[i].count());
         }
 
         // ---- every factory lookup first, nothing changed yet ----
         stockList = required(view, ID_SETUP_LIST);
-        if (!(stockList instanceof WidgetListModel) || !(stockList instanceof TemplateListModel)) {
+        if (!(stockList instanceof WidgetList)) {
             throw new IllegalStateException("Setup list type");
         }
         stockReference = required(view, ID_GREY_BAR);
@@ -153,7 +179,7 @@ final class SettingsPage {
             throw new IllegalStateException("Native list clone factory missing");
         }
         stockHeight = stockList.get_height();
-        WidgetModel rowDonor = required(view, ID_SELECTOR);
+        rowDonor = required(view, ID_SELECTOR);
         if (!(rowDonor instanceof DropDownButtonModel) || !(rowDonor instanceof ButtonModel)) {
             throw new IllegalStateException("Selector type");
         }
@@ -169,7 +195,7 @@ final class SettingsPage {
         if (touchDonor == null) {
             throw new IllegalStateException("OEM inactive area missing");
         }
-        WidgetModel itemDonor = findListItem(dropDownDonor.get_dropDownListRef());
+        itemDonor = findListItem(dropDownDonor.get_dropDownListRef());
         if (itemDonor == null || findButton(itemDonor) == null || find(findButton(itemDonor), "RowLabel") == null) {
             throw new IllegalStateException("OEM list item template missing");
         }
@@ -184,6 +210,8 @@ final class SettingsPage {
                 || findButton(headlineDonor) == null) {
             throw new IllegalStateException("Headline template");
         }
+        // optional: without a factory scroll bar the list still scrolls, only the position indicator is missing
+        ScrollbarModel scrollbarDonor = findScrollbar(view, stockList);
 
         // ---- clones (still detached from the factory tree) ----
         // One real native list entry appended to the setup list. The factory entries are not renamed, hidden or resized.
@@ -217,31 +245,39 @@ final class SettingsPage {
         WidgetModel frame = cloneTree(frameDonor);
         geometry(frame, 0, 82, VIEW_WIDTH, 16);
         panel = container("PMCP_SETTINGS_ROWS", PANEL_X, PANEL_Y, 1139, PANEL_HEIGHT);
+        // The rows list: a shallow clone of the factory setup list (look, separators, scroll physics), static items only.
+        rowList = (WidgetList) cloneNode(stockList);
+        prepareStaticList(rowList, "PMCP_SETTINGS_LIST");
+        rowList.set_padding(new de.vw.mib.graphics.Insets(0, 0, 0, 0));
+        rowList.set_spacingVertical(0);       // pitch = item height = ROW_PITCH, as the old fixed layout
+        rowList.set_spacingHorizontal(0);
+        rowList.set_spacingPage(0);
+        geometry(rowList, 0, 0, 1139, ROW_PITCH);
+        DefaultWidgetListController rowListController = new DefaultWidgetListController();
+        rowList.setController(rowListController);
+        rowListController.setWidget(rowList);
         int slots = Math.max(settings.length, ROW_SLOTS);
+        rowItems = new ListItemModel[slots];
         rows = new ButtonModel[slots];
         names = new TextAreaModel[slots];
         values = new TextAreaModel[slots];
-        WidgetModel[] panelNodes = new WidgetModel[slots + 1];
         for (int i = 0; i < slots; i++) {
-            rows[i] = (ButtonModel) cloneTree(rowDonor);
-            names[i] = (TextAreaModel) find(rows[i], "TextLabel");
-            values[i] = (TextAreaModel) find(rows[i], "CurrentConnectiontype");
-            if (names[i] == null || values[i] == null) {
-                throw new IllegalStateException("Exact selector labels missing");
-            }
-            // The native selector look with our own push event and popup; no link to the factory state machine.
-            ((DropDownButtonModel) rows[i]).set_dropDownRef(null);
-            ((DropDownButtonModel) rows[i]).set_inactiveAreaRef(null);
-            ((DropDownButtonModel) rows[i]).set_openDropDown(false);
-            geometry(rows[i], 0, i * ROW_PITCH, 1139, stockReference.get_height());
-            push(rows[i], ACTION_ROW + i);
-            panelNodes[i] = rows[i];
+            makeRow(i, rowItems, rows, names, values);
         }
+        rowList.setChildren(copy(rowItems));
         note = (TextAreaModel) cloneTree(entryLabel);
         normalizeText(note, 100, true);
-        panelNodes[slots] = note;
-        panel.setChildren(panelNodes);
-        page.setChildren(new WidgetModel[] {background, pageTouch, frame, (WidgetModel) headline, panel});
+        panel.setChildren(new WidgetModel[] {rowList, note});
+        scrollbar = scrollbarDonor == null ? null : scrollbarFor(scrollbarDonor);
+        scrollbarBox = container("PMCP_SCROLLBAR_BOX", scrollbar == null ? 0 : scrollbar.get_x(), PANEL_Y,
+                scrollbar == null ? 1 : scrollbar.get_width(), ROW_PITCH);
+        if (scrollbar != null) {
+            scrollbar.set_x(0);
+            scrollbar.set_y(0);
+            scrollbarBox.setChildren(new WidgetModel[] {scrollbar});
+        }
+        scrollbarBox.set_visible(false);
+        page.setChildren(new WidgetModel[] {background, pageTouch, frame, (WidgetModel) headline, panel, scrollbarBox});
         page.set_visible(false);
 
         popup = container("PMCP_CHOICE_POPUP", 0, 0, VIEW_WIDTH, VIEW_HEIGHT);
@@ -257,29 +293,14 @@ final class SettingsPage {
         popupBackground.set_name("PMCP_DROPDOWN");
         popupBackground.set_closeAutomatically(false);
         popupBackground.set_closeMode(PushUpModel.CLOSEMODE_IMMEDIATE);
+        // the factory drop-down is available and enabled on the unit; set it, so its list takes rotary events wherever
+        popupBackground.set_availableInVariant(true);
+        popupBackground.set_enabled(true);
         DefaultPushUpController popupController = new DefaultPushUpController();
         popupBackground.setController(popupController);
         popupController.setWidget(popupBackground);
         choiceList = (WidgetList) popupBackground.get_dropDownListRef();
-        choiceList.set_name("PMCP_CHOICES");
-        choiceList.setListControl(null);
-        choiceList.setListItemTransfer(null);
-        choiceList.set_cursorImageRef(null);
-        choiceList.set_followItemRefs(null);
-        choiceList.set_letterScrollingIndicatorRef(null);
-        choiceList.set_letterScrollingTextRef(null);
-        choiceList.set_listControlEnabled(false);
-        choiceList.set_followMode(false);
-        choiceList.set_dragDropEnabled(false);
-        choiceList.set_letterScrollingEnabled(false);
-        choiceList.set_listViewObserverEnabled(false);
-        choiceList.set_dynamicItemSize(false);
-        choiceList.set_cyclicScrolling(false);
-        choiceList.set_interactive(true);
-        choiceList.set_orientation(WidgetListModel.ORIENTATION_VERTICAL);
-        choiceList.set_scrollTypeTouch(TemplateListModel.SCROLLTYPETOUCH_STEPLESS);
-        choiceList.set_scrollTypeRotary(TemplateListModel.SCROLLTYPEROTARY_LAST_ELEMENT);
-        choiceList.set_forwardPressDelay(120);
+        prepareStaticList(choiceList, "PMCP_CHOICES");
         choiceList.set_padding(new de.vw.mib.graphics.Insets(0, 0, 0, 0));
         choiceList.set_spacingVertical(-3);
         choiceList.set_spacingHorizontal(0);
@@ -289,46 +310,180 @@ final class SettingsPage {
         DefaultWidgetListController listController = new DefaultWidgetListController();
         choiceList.setController(listController);
         listController.setWidget(choiceList);
-        WidgetModel[] itemNodes = new WidgetModel[MAX_CHOICES];
-        for (int i = 0; i < MAX_CHOICES; i++) {
-            choiceItems[i] = (ListItemModel) cloneTree(itemDonor);
-            options[i] = findButton(choiceItems[i]);
-            optionLabels[i] = (TextAreaModel) find(options[i], "RowLabel");
-            if (optionLabels[i] == null) {
-                throw new IllegalStateException("Native option label missing");
-            }
-            geometry(options[i], 0, 0, 562, 94);
-            push(options[i], ACTION_CHOICE + i);
-            choiceItems[i].set_name("PMCP_CHOICE_ITEM");
-            choiceItems[i].setListItemControl(null);
-            choiceItems[i].set_dynamicIndex(-1);
-            choiceItems[i].set_existenceFlags(null);
-            choiceItems[i].set_subItemRefs(null);
-            choiceItems[i].set_dummyContentRef(null);
-            choiceItems[i].set_effectWidgetRefs(null);
-            choiceItems[i].set_dynamicResizeWidgetRef(null);
-            choiceItems[i].set_dynamicResizeDirection(ListItemModel.DYNAMICRESIZEDIRECTION_NONE);
-            choiceItems[i].set_numberContainerRef(null);
-            choiceItems[i].set_numberTextRef(null);
-            choiceItems[i].set_selectable(true);
-            choiceItems[i].set_draggable(false);
-            choiceItems[i].set_lockable(false);
-            choiceItems[i].set_selectedButtonRefs(new AbstractButtonModel[] {options[i]});
-            // The saved value belongs to the Setting, not to an ASL list: rotary focus (selected) and the current-value
-            // mark (activated) stay separate.
-            choiceItems[i].set_activatedButtonRefs(new AbstractButtonModel[0]);
-            choiceItems[i].set_activatedIndex(-1);
-            geometry(choiceItems[i], 0, i * ROW_PITCH, 562, 94);
-            DefaultListItemController itemController = new DefaultListItemController();
-            choiceItems[i].setController(itemController);
-            itemController.setWidget(choiceItems[i]);
-            itemNodes[i] = choiceItems[i];
+        choiceItems = new ListItemModel[choiceSlots];
+        options = new ButtonModel[choiceSlots];
+        optionLabels = new TextAreaModel[choiceSlots];
+        for (int i = 0; i < choiceSlots; i++) {
+            makeChoice(i, choiceItems, options, optionLabels);
         }
-        choiceList.setChildren(itemNodes);
+        choiceList.setChildren(copy(choiceItems));
         popupBackground.setChildren(new WidgetModel[] {choiceList});
         popup.setChildren(new WidgetModel[] {dismiss, popupBackground});
         popup.set_visible(false);
         fill();
+    }
+
+    /** One row slot: the cloned selector (our push event, no factory popup) in a static ListItem of the rows list. */
+    private void makeRow(int i, ListItemModel[] items, ButtonModel[] buttons, TextAreaModel[] nameLabels,
+            TextAreaModel[] valueLabels) throws Exception {
+        ButtonModel row = (ButtonModel) cloneTree(rowDonor);
+        TextAreaModel name = (TextAreaModel) find(row, "TextLabel");
+        TextAreaModel value = (TextAreaModel) find(row, "CurrentConnectiontype");
+        if (name == null || value == null) {
+            throw new IllegalStateException("Exact selector labels missing");
+        }
+        // The native selector look with our own push event and popup; no link to the factory state machine.
+        ((DropDownButtonModel) row).set_dropDownRef(null);
+        ((DropDownButtonModel) row).set_inactiveAreaRef(null);
+        ((DropDownButtonModel) row).set_openDropDown(false);
+        geometry(row, 0, 0, 1139, stockReference.get_height());
+        push(row, ACTION_ROW + i);
+        // the item: a shallow clone of the factory entry's ListItem (no children copied), holding only our row
+        ListItemModel item = (ListItemModel) cloneNode(entryDonor);
+        item.set_name("PMCP_ROW_ITEM");
+        ((ContainerModel) item).setChildren(new WidgetModel[] {row});
+        prepareStaticItem(item, row);
+        geometry(item, 0, 0, 1139, ROW_PITCH);
+        items[i] = item;
+        buttons[i] = row;
+        nameLabels[i] = name;
+        valueLabels[i] = value;
+    }
+
+    /** One popup slot: a clone of the factory drop-down item, our push event, a static ListItem. */
+    private void makeChoice(int i, ListItemModel[] items, ButtonModel[] buttons, TextAreaModel[] labels)
+            throws Exception {
+        ListItemModel item = (ListItemModel) cloneTree(itemDonor);
+        ButtonModel option = findButton(item);
+        TextAreaModel label = option == null ? null : (TextAreaModel) find(option, "RowLabel");
+        if (label == null) {
+            throw new IllegalStateException("Native option label missing");
+        }
+        geometry(option, 0, 0, 562, 94);
+        push(option, ACTION_CHOICE + i);
+        item.set_name("PMCP_CHOICE_ITEM");
+        item.set_limitation(-1);
+        item.setListItemControl(null);
+        item.set_dynamicIndex(-1);
+        item.set_existenceFlags(null);
+        item.set_subItemRefs(null);
+        item.set_dummyContentRef(null);
+        item.set_effectWidgetRefs(null);
+        item.set_dynamicResizeWidgetRef(null);
+        item.set_dynamicResizeDirection(ListItemModel.DYNAMICRESIZEDIRECTION_NONE);
+        item.set_numberContainerRef(null);
+        item.set_numberTextRef(null);
+        item.set_selectable(true);
+        item.set_draggable(false);
+        item.set_lockable(false);
+        item.set_selectedButtonRefs(new AbstractButtonModel[] {option});
+        // The saved value belongs to the Setting, not to an ASL list: rotary focus (selected) and the current-value
+        // mark (activated) stay separate.
+        item.set_activatedButtonRefs(new AbstractButtonModel[0]);
+        item.set_activatedIndex(-1);
+        geometry(item, 0, i * ROW_PITCH, 562, 94);
+        DefaultListItemController itemController = new DefaultListItemController();
+        item.setController(itemController);
+        itemController.setWidget(item);
+        items[i] = item;
+        buttons[i] = option;
+        labels[i] = label;
+    }
+
+    /** The settings both our lists share: static ListItems, no ASL list control, stepless touch scrolling. */
+    private static void prepareStaticList(WidgetList list, String name) {
+        list.set_name(name);
+        list.setListControl(null);
+        list.setListItemTransfer(null);
+        list.set_cursorImageRef(null);
+        list.set_followItemRefs(null);
+        list.set_letterScrollingIndicatorRef(null);
+        list.set_letterScrollingTextRef(null);
+        list.set_listControlEnabled(false);
+        list.set_followMode(false);
+        list.set_dragDropEnabled(false);
+        list.set_letterScrollingEnabled(false);
+        list.set_listViewObserverEnabled(false);
+        list.set_dynamicItemSize(false);
+        list.set_cyclicScrolling(false);
+        list.set_interactive(true);
+        list.set_orientation(WidgetListModel.ORIENTATION_VERTICAL);
+        list.set_scrollTypeTouch(TemplateListModel.SCROLLTYPETOUCH_STEPLESS);
+        list.set_scrollTypeRotary(TemplateListModel.SCROLLTYPEROTARY_LAST_ELEMENT);
+        list.set_forwardPressDelay(120);
+    }
+
+    /** A clone of the factory scroll bar bound to our rows list, at the factory x, or null (logged) if unusable. */
+    private ScrollbarModel scrollbarFor(ScrollbarModel donor) {
+        try {
+            int x = donor.getAbsX();
+            int width = donor.get_width();
+            if (width < 1 || width > 60 || x < PANEL_X + 600 || x + width > VIEW_WIDTH) {
+                UiLog.log(new StringBuffer("SCROLLBAR_SKIPPED x=").append(x).append(" w=").append(width).toString());
+                return null;
+            }
+            ScrollbarModel clone = (ScrollbarModel) cloneTree(donor);
+            clone.set_name("PMCP_SCROLLBAR");
+            geometry(clone, x, 0, width, ROW_PITCH);    // x: moved into scrollbarBox by the constructor
+            // a position indicator only: no controller, so it takes no touch (the page touch layer is under it)
+            clone.set_adjustableWidgetRef(rowList);
+            return clone;
+        } catch (Throwable error) {
+            UiLog.log("SCROLLBAR_SKIPPED", error);
+            return null;
+        }
+    }
+
+    /**
+     * API 2 (ExtHost.load, inside MenuHook.attach, before the factory View.init): more row and popup slots. Builds
+     * every new widget first and replaces the arrays and list children only then; after the factory View.init a
+     * list ignores new children, so later calls throw.
+     */
+    void growSlots(int rowCount, int choiceCount) throws Exception {
+        if (!attached || slotsSealed) {
+            throw new IllegalStateException("slots fixed");
+        }
+        if (failGrowForTest) {
+            throw new LinkageError("host test");
+        }
+        rowCount = Math.min(rowCount, MAX_ROWS);
+        choiceCount = Math.min(choiceCount, MAX_CHOICES);
+        if (rowCount > rows.length) {
+            ListItemModel[] items = new ListItemModel[rowCount];
+            ButtonModel[] buttons = new ButtonModel[rowCount];
+            TextAreaModel[] nameLabels = new TextAreaModel[rowCount];
+            TextAreaModel[] valueLabels = new TextAreaModel[rowCount];
+            System.arraycopy(rowItems, 0, items, 0, rows.length);
+            System.arraycopy(rows, 0, buttons, 0, rows.length);
+            System.arraycopy(names, 0, nameLabels, 0, rows.length);
+            System.arraycopy(values, 0, valueLabels, 0, rows.length);
+            for (int i = rows.length; i < rowCount; i++) {
+                makeRow(i, items, buttons, nameLabels, valueLabels);
+            }
+            rowList.setChildren(copy(items));
+            rowItems = items;
+            rows = buttons;
+            names = nameLabels;
+            values = valueLabels;
+        }
+        if (choiceCount > choiceItems.length) {
+            ListItemModel[] items = new ListItemModel[choiceCount];
+            ButtonModel[] buttons = new ButtonModel[choiceCount];
+            TextAreaModel[] labels = new TextAreaModel[choiceCount];
+            System.arraycopy(choiceItems, 0, items, 0, choiceItems.length);
+            System.arraycopy(options, 0, buttons, 0, choiceItems.length);
+            System.arraycopy(optionLabels, 0, labels, 0, choiceItems.length);
+            for (int i = choiceItems.length; i < choiceCount; i++) {
+                makeChoice(i, items, buttons, labels);
+            }
+            choiceList.setChildren(copy(items));
+            choiceItems = items;
+            options = buttons;
+            optionLabels = labels;
+        }
+        fill();
+        UiLog.log(new StringBuffer("SLOTS rows=").append(rows.length).append(" choices=").append(choiceItems.length)
+                .toString());
     }
 
     /**
@@ -449,7 +604,35 @@ final class SettingsPage {
     }
 
     boolean rowVisible(int row) {
-        return rows[row].is_visible();
+        return row < rowItems.length && rowItems[row].is_visible();
+    }
+
+    int rowSlots() {
+        return rows.length;
+    }
+
+    int choiceSlots() {
+        return choiceItems.length;
+    }
+
+    WidgetList rowList() {
+        return rowList;
+    }
+
+    WidgetList choiceList() {
+        return choiceList;
+    }
+
+    ScrollbarModel scrollbar() {
+        return scrollbar;
+    }
+
+    boolean noteVisible() {
+        return note.is_visible();
+    }
+
+    String choiceText(int i) {
+        return i < choiceItems.length && choiceItems[i].is_visible() ? optionLabels[i].get_text() : null;
     }
 
     String rowName(int row) {
@@ -496,9 +679,15 @@ final class SettingsPage {
         geometry(panel, PANEL_X, PANEL_Y, width, PANEL_HEIGHT);
         boolean extMode = ext.open && ext.active();
         int shown = extMode ? ext.rowCount : settings.length;
+        boolean scrolling = shown > FIT_ROWS;
+        int listHeight = scrolling ? SCROLL_HEIGHT : Math.max(shown, 1) * ROW_PITCH;
+        place(rowList, 0, 0, width, listHeight);
         for (int i = 0; i < rows.length; i++) {
-            geometry(rows[i], 0, i * ROW_PITCH, width, height);
-            rows[i].set_visible(i < shown);
+            // size only: the list UI sets x and y of its items when it draws (and the controller before a touch)
+            rowItems[i].set_width(width);
+            rowItems[i].set_height(ROW_PITCH);
+            rowItems[i].set_visible(i < shown);
+            place(rows[i], 0, 0, width, height);
             resizeBackground(rows[i]);
             names[i].set_x(30);
             names[i].set_width(510);
@@ -539,14 +728,68 @@ final class SettingsPage {
             values[i].invalidate();
             rows[i].repaint();
         }
-        geometry(note, 30, shown * ROW_PITCH + 20, width - 60, 100);
-        note.set_visible(shown * ROW_PITCH + 20 + 100 <= PANEL_HEIGHT);
+        rowList.validateList();
+        // the scroll bar only beside a list that scrolls: a page of up to FIT_ROWS rows looks as before
+        scrollbarBox.set_height(listHeight);
+        if (scrollbar != null) {
+            scrollbar.set_height(listHeight);
+        }
+        scrollbarBox.set_visible(scrolling && scrollbar != null);
+        int noteY = (scrolling ? SCROLL_HEIGHT : shown * ROW_PITCH) + 20;
+        geometry(note, 30, noteY, width - 60, 100);
+        note.set_visible(noteY + 100 <= PANEL_HEIGHT);
         note.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
         if (extMode) {
             noteText = ext.note;
         }
         note.set_text(noteText);
         note.invalidate();
+    }
+
+    /** A new page (ours opened, or the extension's openPage): rows list back to the top, no rotary focus. */
+    private void scrollTop() {
+        rowList.setFocusedIndex(-1);    // else validateList puts rotary focus back on the last focused row
+        rowList.set_selectedIndex(-1);
+        rowList.resetListView();
+        rowList.validateList();
+    }
+
+    /** Page2.reveal: scroll row i fully into view (top or bottom edge, whichever is nearer), focus unchanged. */
+    void revealRow(int i) {
+        try {
+            if (!attached || i < 0 || i >= rows.length || !rowItems[i].is_visible()) {
+                return;
+            }
+            rowList.validateList();
+            if (i < rowList.getFirstFullyVisibleIndex()) {
+                rowList.snap(i, 0);
+            } else if (i > rowList.getLastFullyVisibleIndex()) {
+                rowList.snap(i, 1);
+            }
+            rowList.validateList();
+        } catch (Throwable error) {
+            UiLog.log("REVEAL_FAILED", error);
+        }
+    }
+
+    /**
+     * A rotary event ("selectNext", "selectPrevious", "press", "release") for the page, as the factory view handler
+     * hands it to its own list: to the open popup's list, else to the rows list. Their factory controllers move the
+     * focus, scroll the focused row into view and turn press/release into a tap of the focused row. Returns false
+     * when the page is not shown. Nothing calls this on the unit yet: the knob reaches only the factory view handler
+     * (see ui/SCROLLING.md); host tests call it.
+     */
+    boolean rotary(String event) {
+        try {
+            if (!attached || !page.is_visible()) {
+                return false;
+            }
+            WidgetList target = popup.is_visible() ? choiceList : rowList;
+            return target.consumeHMIEvent(null, event);
+        } catch (Throwable error) {
+            UiLog.log("ROTARY_FAILED", error);
+            return false;
+        }
     }
 
     private static String valueText(Setting setting) {
@@ -575,10 +818,11 @@ final class SettingsPage {
         Setting setting = settings[row];
         int count = setting.count();
         int current = setting.current();
+        int fit = Math.min(count, FIT_CHOICES);
         choiceList.set_visible(true);
-        choiceList.set_height(count * ROW_PITCH + 3);
-        popupBackground.set_height(count * ROW_PITCH + 50);
-        for (int i = 0; i < MAX_CHOICES; i++) {
+        choiceList.set_height(fit * ROW_PITCH + 3);
+        popupBackground.set_height(fit * ROW_PITCH + 50);
+        for (int i = 0; i < choiceItems.length; i++) {
             boolean visible = i < count;
             boolean allowed = visible && setting.blocked(i) == null;
             // A disabled native widget passes its tap to the dismiss layer: keep it enabled, draw it grey and refuse
@@ -606,11 +850,27 @@ final class SettingsPage {
         popupBackground.setArrowDestinationArea(anchor);
         popupBackground.set_visible(true);
         choiceList.setViewportY(0);
+        showChoice(current, fit);
+        if (current >= 0) {
+            // showing the drop-down re-validated the list and reset its rotary focus: put it on the current item
+            choiceList.set_selectedIndex(current);
+        }
         for (int i = 0; i < count; i++) {
             options[i].set_activated(i == current);
         }
         popup.repaint();
         UiLog.log(new StringBuffer("CHOICES_OPEN row=").append(row).append(" current=").append(current).toString());
+    }
+
+    /** A popup longer than FIT_CHOICES opens scrolled so that the current item is the last one shown. */
+    private void showChoice(int current, int fit) {
+        if (current >= fit) {
+            choiceList.validateList();
+            choiceList.disableAnimations();
+            choiceList.snap(current, 1);
+            choiceList.enableAnimations();
+            choiceList.validateList();
+        }
     }
 
     private void closePopup() {
@@ -648,6 +908,7 @@ final class SettingsPage {
             if (action == ACTION_OPEN) {
                 noteText = "";
                 fill();
+                scrollTop();
                 setNote(openHint());
                 page.set_visible(true);
                 page.repaint();
@@ -668,7 +929,7 @@ final class SettingsPage {
             } else if (action >= ACTION_ROW && action < ACTION_ROW + settings.length) {
                 fill();
                 openChoices(action - ACTION_ROW);
-            } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + MAX_CHOICES && activeRow >= 0) {
+            } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + choiceItems.length && activeRow >= 0) {
                 choose(action - ACTION_CHOICE);
             }
         } catch (Throwable error) {
@@ -686,8 +947,13 @@ final class SettingsPage {
 
     /** MenuHook.attach, after attach(): look the extension up and let it add its entry. */
     void attachExtension(String className) {
-        if (attached) {
-            ext.load(className);
+        try {
+            if (attached) {
+                ext.load(className);
+            }
+        } finally {
+            // MenuHook.attach ends right after this, then the factory View.init registers the list items
+            slotsSealed = true;
         }
     }
 
@@ -736,6 +1002,7 @@ final class SettingsPage {
     void showExtensionPage() {
         closePopup();
         fill();
+        scrollTop();
         page.set_visible(true);
         page.repaint();
     }
@@ -759,10 +1026,11 @@ final class SettingsPage {
         fill();
         activeRow = -1;
         extPopup = true;
+        int fit = Math.min(count, FIT_CHOICES);
         choiceList.set_visible(true);
-        choiceList.set_height(count * ROW_PITCH + 3);
-        popupBackground.set_height(count * ROW_PITCH + 50);
-        for (int i = 0; i < MAX_CHOICES; i++) {
+        choiceList.set_height(fit * ROW_PITCH + 3);
+        popupBackground.set_height(fit * ROW_PITCH + 50);
+        for (int i = 0; i < choiceItems.length; i++) {
             boolean visible = i < count;
             choiceItems[i].set_visible(visible);
             options[i].set_visible(visible);
@@ -786,6 +1054,10 @@ final class SettingsPage {
         popupBackground.setArrowDestinationArea(anchor);
         popupBackground.set_visible(true);
         choiceList.setViewportY(0);
+        showChoice(ext.selected, fit);
+        if (ext.selected >= 0) {
+            choiceList.set_selectedIndex(ext.selected);
+        }
         for (int i = 0; i < count; i++) {
             options[i].set_activated(i == ext.selected);
         }
@@ -831,7 +1103,7 @@ final class SettingsPage {
             if (ext.enabled[i] && ext.kinds[i] != com.pmcp.ui.ext.Page.TEXT) {
                 ext.runGuarded(ext.presses[i]);
             }
-        } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + MAX_CHOICES && extPopup) {
+        } else if (action >= ACTION_CHOICE && action < ACTION_CHOICE + choiceItems.length && extPopup) {
             int choice = action - ACTION_CHOICE;
             if (ext.choices == null || choice >= ext.choices.length) {
                 return;
@@ -954,6 +1226,8 @@ final class SettingsPage {
     }
 
     private static void prepareStaticItem(ListItemModel item, ButtonModel button) {
+        // one static item: no limitation (a limitation of 0 would make it count as no item at all)
+        item.set_limitation(-1);
         item.setListItemControl(null);
         item.set_dynamicIndex(-1);
         item.set_existenceFlags(null);
@@ -1006,6 +1280,20 @@ final class SettingsPage {
         widget.set_height(h);
     }
 
+    /** Position and size only (geometry() also forces visible, enabled and alpha). */
+    private static void place(WidgetModel widget, int x, int y, int w, int h) {
+        widget.set_x(x);
+        widget.set_y(y);
+        widget.set_width(w);
+        widget.set_height(h);
+    }
+
+    private static WidgetModel[] copy(WidgetModel[] items) {
+        WidgetModel[] result = new WidgetModel[items.length];
+        System.arraycopy(items, 0, result, 0, items.length);
+        return result;
+    }
+
     private static void normalizeText(TextAreaModel text, int height, boolean multiline) {
         text.set_height(height);
         text.set_baselineOffset(0);
@@ -1028,6 +1316,31 @@ final class SettingsPage {
         System.arraycopy(original, 0, result, 0, original.length);
         result[original.length] = added;
         return result;
+    }
+
+    /** The scroll bar bound to the setup list, else the only scroll bar of the view, else null. */
+    static ScrollbarModel findScrollbar(WidgetModel root, WidgetModel list) {
+        Vector found = new Vector();
+        collectScrollbars(root, found);
+        for (int i = 0; i < found.size(); i++) {
+            ScrollbarModel bar = (ScrollbarModel) found.elementAt(i);
+            if (bar.get_adjustableWidgetRef() == list) {
+                return bar;
+            }
+        }
+        return found.size() == 1 ? (ScrollbarModel) found.elementAt(0) : null;
+    }
+
+    private static void collectScrollbars(WidgetModel root, Vector out) {
+        if (root instanceof ScrollbarModel) {
+            out.addElement(root);
+        }
+        if (root instanceof ContainerModel) {
+            WidgetModel[] children = ((ContainerModel) root).getChildren();
+            for (int i = 0; children != null && i < children.length; i++) {
+                collectScrollbars(children[i], out);
+            }
+        }
     }
 
     private static ListItemModel ancestorListItem(WidgetModel widget) {
@@ -1139,6 +1452,39 @@ final class SettingsPage {
             to.enablePropertyChanged();
         }
         return (WidgetModel) copies.get(source);
+    }
+
+    /**
+     * Copy of one factory widget without its children: the same properties as cloneTree, every reference to another
+     * widget becomes null (an array of them an array of nulls), a fresh UI object, a new targetId, no children. The
+     * list run-time state (selected and first item index, item count) is not copied: the copy starts empty.
+     */
+    private WidgetModel cloneNode(WidgetModel source) throws Exception {
+        copies.clear();
+        WidgetModel to = (WidgetModel) source.getClass().newInstance();
+        to.disablePropertyChanged();
+        copies.put(source, to);
+        Method[] pairs = accessors(source.getClass());
+        for (int i = 0; i < pairs.length; i += 2) {
+            String name = pairs[i].getName();
+            if (name.equals("get_selectedIndex") || name.equals("get_firstItemIndex") || name.equals("get_itemCount")) {
+                continue;
+            }
+            pairs[i + 1].invoke(to, new Object[] {remap(pairs[i].invoke(source, new Object[0]))});
+        }
+        to.set_name(source.get_name());
+        to.set_targetId(nextId++);
+        if (source.getUI() != null) {
+            WidgetUI ui = (WidgetUI) source.getUI().getClass().newInstance();
+            to.setUI(ui);
+            ui.setWidget(to);
+        }
+        if (to instanceof ContainerModel) {
+            ((ContainerModel) to).setChildren(new WidgetModel[0]);
+        }
+        to.enablePropertyChanged();
+        copies.clear();
+        return to;
     }
 
     /** Per widget class (copies have the class of their source): getter, setter, getter, setter, ... Built once. */

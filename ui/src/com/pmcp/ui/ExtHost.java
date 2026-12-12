@@ -6,17 +6,19 @@ import com.pmcp.ui.ext.Entry;
 import com.pmcp.ui.ext.MenuExtension;
 import com.pmcp.ui.ext.MenuHost;
 import com.pmcp.ui.ext.Page;
+import com.pmcp.ui.ext.Page2;
 import com.pmcp.ui.ext.Row;
 
 /**
- * pmcp-ui's side of extension point API 1 (package com.pmcp.ui.ext) for one SettingsPage: the extension's entry in
- * the setup list and its page, drawn with the same cloned rows and popup as our own page. Every call into the
+ * pmcp-ui's side of the extension point (package com.pmcp.ui.ext, API 1 and API 2) for one SettingsPage: the
+ * extension's entry in the setup list and its page, drawn with the same cloned rows and popup as our own page. The
+ * API the extension asked for sets the limits (rowLimit, choiceLimit); everything else is the same for both. Every call into the
  * extension goes through call(): one Throwable turns the extension off until the next unit start (MenuHook keeps the
  * id), removes its entry and is logged as "ext <id> off: <throwable>".
  *
  * Model only: SettingsPage owns every widget and reads the state below in fill()/openExtChoices().
  */
-final class ExtHost implements MenuHost, Page {
+final class ExtHost implements MenuHost, Page2 {
     static final String CLASS_NAME = "com.wlcp.hmi.SettingsEntry";
 
     private final SettingsPage owner;
@@ -24,6 +26,10 @@ final class ExtHost implements MenuHost, Page {
     String id = "?";
     boolean off;
     boolean inAttach;
+    /** API 1 limits until an API 2 extension is attached. */
+    int api = API;
+    int rowLimit = MAX_ROWS;
+    int choiceLimit = MAX_CHOICES;
 
     // entry
     boolean hasEntry;
@@ -36,12 +42,12 @@ final class ExtHost implements MenuHost, Page {
     boolean open;
     String title = "";
     int rowCount;
-    final int[] kinds = new int[MAX_ROWS];
-    final String[] labels = new String[MAX_ROWS];
-    final String[] values = new String[MAX_ROWS];
-    final boolean[] enabled = new boolean[MAX_ROWS];
-    final Runnable[] presses = new Runnable[MAX_ROWS];
-    final ExtRow[] rows = new ExtRow[MAX_ROWS];
+    final int[] kinds = new int[MAX_ROWS_2];
+    final String[] labels = new String[MAX_ROWS_2];
+    final String[] values = new String[MAX_ROWS_2];
+    final boolean[] enabled = new boolean[MAX_ROWS_2];
+    final Runnable[] presses = new Runnable[MAX_ROWS_2];
+    final ExtRow[] rows = new ExtRow[MAX_ROWS_2];
     Runnable onBack;
     String note = "";
 
@@ -83,10 +89,25 @@ final class ExtHost implements MenuHost, Page {
             UiLog.log(tag(" stays off until restart"));
             return false;
         }
-        if (api != API) {
-            UiLog.log(new StringBuffer(tag(" skipped: api ")).append(api).append(", host api ").append(API).toString());
+        if (api != API && api != API_2) {
+            UiLog.log(new StringBuffer(tag(" skipped: api ")).append(api).append(", host api ").append(API).append('-')
+                    .append(API_2).toString());
             return false;
         }
+        if (api == API_2) {
+            // the extra row and popup slots must exist before the factory View.init (the list registers its items
+            // there once); a failure keeps our page as it is and the extension out (fail-closed)
+            try {
+                owner.growSlots(MAX_ROWS_2, MAX_CHOICES_2);
+            } catch (Throwable error) {
+                UiLog.log(tag(" skipped: no room for api 2:"), error);
+                return false;
+            }
+            this.api = API_2;
+            rowLimit = MAX_ROWS_2;
+            choiceLimit = MAX_CHOICES_2;
+        }
+        UiLog.log(new StringBuffer(tag(" api ")).append(api).toString());
         ext = candidate;
         inAttach = true;
         try {
@@ -224,7 +245,7 @@ final class ExtHost implements MenuHost, Page {
         }
         title = newTitle == null ? "" : newTitle;
         rowCount = 0;
-        for (int i = 0; i < MAX_ROWS; i++) {
+        for (int i = 0; i < MAX_ROWS_2; i++) {
             rows[i] = null;
             presses[i] = null;
         }
@@ -252,7 +273,7 @@ final class ExtHost implements MenuHost, Page {
     // ---- Page ----
 
     public Row addRow(int kind, String label, String value, Runnable onPress) {
-        if (!open || rowCount >= MAX_ROWS || kind < TEXT || kind > CHOICE) {
+        if (!open || rowCount >= rowLimit || kind < TEXT || kind > CHOICE) {
             return null;
         }
         int i = rowCount++;
@@ -274,7 +295,7 @@ final class ExtHost implements MenuHost, Page {
         if (row >= rowCount || rows[row] != r) {
             return;
         }
-        int n = Math.min(items.length, MAX_CHOICES);
+        int n = Math.min(items.length, choiceLimit);
         choices = new String[n];
         for (int i = 0; i < n; i++) {
             choices[i] = items[i] == null ? "" : items[i];
@@ -295,6 +316,13 @@ final class ExtHost implements MenuHost, Page {
         listener = null;
         onOk = okAction;
         owner.openExtensionChoices(-1);
+    }
+
+    public void reveal(Row r) {
+        if (!open || !(r instanceof ExtRow) || !((ExtRow) r).live()) {
+            return;
+        }
+        owner.revealRow(((ExtRow) r).index);
     }
 
     public void onBack(Runnable r) {
@@ -331,7 +359,7 @@ final class ExtHost implements MenuHost, Page {
             index = i;
         }
 
-        private boolean live() {
+        boolean live() {
             return open && index < rowCount && rows[index] == this;
         }
 

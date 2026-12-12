@@ -31,6 +31,8 @@ public final class MenuHook {
     static final String VIEW_NAME = "SMI_SETUP_MAIN";
     static String offSwitch = "/ramdisk/pmcp-ui-off";
     static String root = "";
+    /** The extension class looked up after attach (host tests use a second one for API 2). */
+    static String extensionClass = ExtHost.CLASS_NAME;
     private static final Hashtable PAGES = new Hashtable();
     private static boolean disabled;
     /** Extension ids turned off by a Throwable: off until the next unit start (this HMI run). */
@@ -47,7 +49,13 @@ public final class MenuHook {
     private MenuHook() {
     }
 
+    /** Host test only (TestUi): the rows of our page instead of the real ones. */
+    static Setting[] settingsForTest;
+
     static Setting[] settings() {
+        if (settingsForTest != null) {
+            return settingsForTest;
+        }
         return new Setting[] {new TrialSetting(root), new SpeedLimitSetting(root), new AidMapSetting(root),
                 new AaOutputSetting(root)};
     }
@@ -69,8 +77,8 @@ public final class MenuHook {
             SettingsPage page = new SettingsPage(view, settings());
             page.attach();
             PAGES.put(handler, page);
-            // extension point API 1: after our entry exists, still before the factory View.init
-            page.attachExtension(ExtHost.CLASS_NAME);
+            // extension point (API 1/2): after our entry exists, still before the factory View.init
+            page.attachExtension(extensionClass);
             UiLog.log("ATTACH_MS", String.valueOf(System.currentTimeMillis() - started));
         } catch (Throwable error) {
             UiLog.log("ATTACH_FAILED view stays factory:", error);
@@ -268,5 +276,7 @@ public final class MenuHook {
         takeRequest();
         lastResult = "";
         disabled = false;
+        extensionClass = ExtHost.CLASS_NAME;
+        settingsForTest = null;
     }
 }

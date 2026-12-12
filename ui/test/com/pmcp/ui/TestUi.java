@@ -8,6 +8,7 @@ import de.vw.mib.widgets.DropDown;
 import de.vw.mib.widgets.DropDownButton;
 import de.vw.mib.widgets.InactiveArea;
 import de.vw.mib.widgets.ListItem;
+import de.vw.mib.widgets.Scrollbar;
 import de.vw.mib.widgets.TextArea;
 import de.vw.mib.widgets.View;
 import de.vw.mib.widgets.WidgetList;
@@ -46,6 +47,11 @@ public final class TestUi {
         aidMap();
         uiLogRules();
         extensionPoint();
+        scrollingOwnPage();
+        extensionApi2();
+        extensionApi1Limits();
+        extensionApi2NoRoom();
+        noScrollbarDonor();
         System.out.println("UI_HOST_PASS " + checks);
     }
 
@@ -88,6 +94,8 @@ public final class TestUi {
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
             WidgetModel[] lc = t.list.getChildren();
             check(com.wlcp.hmi.SettingsEntry.attaches == 1, "ext: attached once");
+            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext wlcp api 1") >= 0,
+                "ext: API 1 consumer (compiled against the API 1 interfaces) gets API 1 slots");
             check(lc.length == 4 && lc[2] == page.entry() && lc[3] == page.extEntry(), "ext: entry after ours");
             check(com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("second-entry=true") >= 0, "ext: API 1 = one entry");
             WidgetCloneFactory cf = ((TemplateListModel) t.list).getWidgetCloneFactory();
@@ -206,6 +214,273 @@ public final class TestUi {
             com.wlcp.hmi.SettingsEntry.mode = 0;
             MenuHook.resetForTest();
         }
+    }
+
+    // ---------------------------------------------------------------- scrolling rows (more than 6 rows, rotary, popup)
+
+    static final class FakeSetting extends Setting {
+        final String name;
+        final int choices;
+        int saved;
+
+        FakeSetting(String name, int choices, int saved) {
+            this.name = name;
+            this.choices = choices;
+            this.saved = saved;
+        }
+
+        String label() { return name; }
+        int count() { return choices; }
+        String choice(int i) { return "Value " + (i + 1); }
+        int current() { return saved; }
+        String invalidText() { return "?"; }
+        String blocked(int i) { return null; }
+        String select(int i) { saved = i; return "Saved " + (i + 1) + "."; }
+        String hint() { return null; }
+    }
+
+    /** The host view is never shown by a display manager: make it visible and enabled as the active view is. */
+    static void showView(Tree t) {
+        t.view.set_availableInVariant(true);
+        t.view.set_visible(true);
+        t.view.set_enabled(true);
+    }
+
+    static void rotary(SettingsPage page, String event, int times) {
+        for (int i = 0; i < times; i++) {
+            check(page.rotary(event), "rotary " + event + " consumed");
+        }
+    }
+
+    static void scrollingOwnPage() throws Exception {
+        hookEnv("scroll");
+        FakeSetting[] rows = new FakeSetting[12];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = new FakeSetting("Row " + (i + 1), i == 7 ? 10 : 3, i == 7 ? 8 : 0);
+        }
+        MenuHook.settingsForTest = rows;
+        try {
+            Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
+            Object handler = HostRuntime.createdHandler(t.view);
+            start(handler);
+            SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            check(page != null && page.rowSlots() == 12 && page.choiceSlots() == 10, "12 rows: 12 row slots, 10 popup slots");
+            HostRuntime.call(handler, "activate");
+            showView(t);
+            check(!page.rotary("selectNext"), "rotary: nothing while the page is closed");
+            page.action(SettingsPage.ACTION_OPEN);
+            WidgetList list = page.rowList();
+            check(page.rowVisible(11) && "Row 12".equals(page.rowName(11)) && "Value 1".equals(page.rowValue(11)), "row 12 drawn");
+            check(list.get_height() == SettingsPage.SCROLL_HEIGHT && list.get_itemCount() == 12
+                && list.getMaximum() == 12 * SettingsPage.ROW_PITCH - SettingsPage.SCROLL_HEIGHT,
+                "12 rows: 429 px viewport over 12 items of 91 px, range " + list.getMaximum());
+            check(list.getViewport().y == 0 && page.noteVisible(), "opens at the top, note line under the list");
+            Scrollbar bar = (Scrollbar) page.scrollbar();
+            check(bar != null && bar != t.scrollbar && bar.get_adjustableWidgetRef() == list && bar.getAbsX() == 1240
+                && bar.getAbsY() == SettingsPage.PANEL_Y && bar.get_height() == SettingsPage.SCROLL_HEIGHT
+                && bar.getParent().is_visible(), "scroll bar: factory clone bound to our list, shown next to it");
+            check(t.scrollbar.get_adjustableWidgetRef() == t.list, "factory scroll bar untouched");
+
+            // rotary: the first step focuses row 1, then row by row, the focused row scrolled into view
+            rotary(page, "selectNext", 1);
+            check(list.get_selectedIndex() == 0 && list.getViewport().y == 0, "rotary: first step focuses row 1");
+            rotary(page, "selectNext", 11);
+            check(list.get_selectedIndex() == 11 && list.getViewport().y == list.getMaximum()
+                && list.getLastFullyVisibleIndex() == 11, "rotary down: row 12 focused and fully in view, y=" + list.getViewport().y);
+            check(bar.getValue() == list.getValue() && bar.getMaximum() == list.getMaximum(), "scroll bar follows the list");
+            rotary(page, "selectPrevious", 11);
+            check(list.get_selectedIndex() == 0 && list.getViewport().y == 0, "rotary up: row 1 focused, back at the top");
+            rotary(page, "selectNext", 7);
+            int fourth = list.getFirstFullyVisibleIndex();
+            check(list.get_selectedIndex() == 7 && fourth > 0 && fourth <= 7 && list.getLastFullyVisibleIndex() >= 7,
+                "rotary: row 8 focused and in view");
+            // rotary press on the focused row: its popup (10 choices, the 9th current)
+            check(page.rotary("press"), "rotary press consumed");
+            page.rotary("release");
+            check(page.isPopupVisible() && readLog().indexOf("CHOICES_OPEN row=7 current=8") >= 0, "rotary press opens the focused row");
+            WidgetList choices = page.choiceList();
+            check(choices.get_height() == 6 * SettingsPage.ROW_PITCH + 3 && choices.get_itemCount() == 10 && choices.getMaximum() > 0
+                && choices.getViewport().y > 0 && choices.getLastFullyVisibleIndex() >= 8,
+                "popup with 10 choices: 6 shown, scrolled to the current one, y=" + choices.getViewport().y);
+            check("Value 10".equals(page.choiceText(9)) && page.choiceText(10) == null, "popup: ten items, the rest hidden");
+            check(page.rotary("selectNext") && choices.get_selectedIndex() == 9, "rotary in the popup: focus to item 10");
+            page.rotary("press");
+            page.rotary("release");
+            check(!page.isPopupVisible() && rows[7].saved == 9 && "Value 10".equals(page.rowValue(7)), "rotary press picks item 10");
+            // touch path: a tap on the 7th item (beyond the six that fit)
+            page.action(SettingsPage.ACTION_ROW + 7);
+            page.action(SettingsPage.ACTION_CHOICE + 6);
+            check(rows[7].saved == 6 && "Value 7".equals(page.rowValue(7)), "tap on item 7 of the popup");
+            page.action(SettingsPage.ACTION_ROW + 11);
+            page.action(SettingsPage.ACTION_CHOICE + 2);
+            check(rows[11].saved == 2 && "Value 3".equals(page.rowValue(11)), "tap on row 12 and its third item");
+            page.action(SettingsPage.ACTION_BACK);
+            page.action(SettingsPage.ACTION_OPEN);
+            // in rotary mode a factory list always has a focused item: the first one again (-1 in touch mode)
+            check(list.getViewport().y == 0 && list.get_selectedIndex() <= 0, "reopened at the top, focus on row 1 at most: y=" + list.getViewport().y + " sel=" + list.get_selectedIndex());
+            page.action(SettingsPage.ACTION_BACK);
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "12 rows: after deinit");
+            check(t.scrollbar.get_adjustableWidgetRef() == t.list, "12 rows: factory scroll bar still bound to the factory list");
+        } finally {
+            MenuHook.resetForTest();
+        }
+    }
+
+    static void extensionApi2() throws Exception {
+        hookEnv("ext2");
+        MenuHook.extensionClass = "com.wlcp.hmi.ConsentListEntry";
+        com.wlcp.hmi.ConsentListEntry.api = com.pmcp.ui.ext.MenuHost.API_2;
+        com.wlcp.hmi.ConsentListEntry.rowsAsked = 12;
+        try {
+            Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
+            Object handler = HostRuntime.createdHandler(t.view);
+            start(handler);
+            SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            check(page.rowSlots() == SettingsPage.MAX_ROWS && page.choiceSlots() == SettingsPage.MAX_CHOICES,
+                "api 2: 24 row and 16 popup slots made before View.init");
+            check(page.extEntry() != null && readLog().indexOf("ext consent api 2") >= 0, "api 2: entry added, logged");
+            HostRuntime.call(handler, "activate");
+            showView(t);
+            page.action(SettingsPage.ACTION_OPEN);
+            WidgetList list = page.rowList();
+            check(page.rowVisible(3) && !page.rowVisible(4) && list.get_height() == 4 * SettingsPage.ROW_PITCH
+                && list.getMaximum() == 0 && page.noteVisible(), "api 2: our own four rows unchanged, no scrolling");
+            page.action(SettingsPage.ACTION_BACK);
+
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            check(com.wlcp.hmi.ConsentListEntry.page != null, "api 2: openPage gives a Page2");
+            check(com.wlcp.hmi.ConsentListEntry.rows[11] != null && com.wlcp.hmi.ConsentListEntry.extra != null,
+                "api 2: rows 1-13 accepted");
+            check(page.rowVisible(12) && !page.rowVisible(13) && "Phone 12".equals(page.rowName(11)) && "over".equals(page.rowName(12))
+                && list.get_height() == SettingsPage.SCROLL_HEIGHT && list.get_itemCount() == 13, "api 2: 13 rows in a scrolling list");
+            int focus = list.get_selectedIndex();
+            com.wlcp.hmi.ConsentListEntry.page.reveal(com.wlcp.hmi.ConsentListEntry.rows[11]);
+            check(list.getLastFullyVisibleIndex() == 11 && list.getViewport().y > 0 && list.get_selectedIndex() == focus,
+                "reveal: row 12 at the bottom edge, focus unchanged, y=" + list.getViewport().y);
+            int y = list.getViewport().y;
+            com.wlcp.hmi.ConsentListEntry.page.reveal(com.wlcp.hmi.ConsentListEntry.rows[10]);
+            check(list.getViewport().y == y, "reveal: a row already in view does not scroll");
+            com.wlcp.hmi.ConsentListEntry.page.reveal(com.wlcp.hmi.ConsentListEntry.rows[0]);
+            check(list.getViewport().y == 0, "reveal: row 1 back at the top");
+            page.action(SettingsPage.ACTION_ROW + 11);
+            WidgetList choices = page.choiceList();
+            check(page.isPopupVisible() && "Choice 14".equals(page.choiceText(13)) && page.choiceText(14) == null
+                && choices.get_itemCount() == 14 && choices.get_height() == 6 * SettingsPage.ROW_PITCH + 3
+                && choices.getLastFullyVisibleIndex() >= 10, "api 2: popup with 14 items, current one in view");
+            page.action(SettingsPage.ACTION_CHOICE + 13);
+            check(!page.isPopupVisible() && com.wlcp.hmi.ConsentListEntry.chosenRow == 11 && com.wlcp.hmi.ConsentListEntry.chosen == 13
+                && "Choice 14".equals(page.rowValue(11)), "api 2: item 14 chosen, row updated");
+            page.action(SettingsPage.ACTION_ROW);
+            check(!page.isPopupVisible() && com.wlcp.hmi.ConsentListEntry.presses == 1, "api 2: TEXT row does nothing");
+
+            // in-app navigation to a full page: 24 rows, the 25th refused, back at the top
+            rotary(page, "selectNext", 5);
+            com.wlcp.hmi.ConsentListEntry.rowsAsked = 24;
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            check(com.wlcp.hmi.ConsentListEntry.rows[23] != null && com.wlcp.hmi.ConsentListEntry.extra == null
+                && page.rowVisible(23) && list.get_itemCount() == 24, "api 2: 24 rows, the 25th refused");
+            check(list.getViewport().y == 0 && list.get_selectedIndex() <= 0, "api 2: new page content starts at the top");
+            rotary(page, "selectNext", 24);
+            check(list.get_selectedIndex() == 23 && list.getLastFullyVisibleIndex() == 23 && list.getViewport().y == list.getMaximum(),
+                "api 2: rotary reaches row 24");
+            page.action(SettingsPage.ACTION_BACK);
+            check(!page.isPageVisible(), "api 2: back closes the page");
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "api 2: after deinit");
+        } finally {
+            com.wlcp.hmi.ConsentListEntry.api = com.pmcp.ui.ext.MenuHost.API_2;
+            com.wlcp.hmi.ConsentListEntry.rowsAsked = 12;
+            MenuHook.resetForTest();
+        }
+    }
+
+    /** The same consumer declaring API 1 keeps every API 1 limit, although the page object is the same. */
+    static void extensionApi1Limits() throws Exception {
+        hookEnv("ext1limits");
+        MenuHook.extensionClass = "com.wlcp.hmi.ConsentListEntry";
+        com.wlcp.hmi.ConsentListEntry.api = com.pmcp.ui.ext.MenuHost.API;
+        com.wlcp.hmi.ConsentListEntry.rowsAsked = 12;
+        try {
+            Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
+            Object handler = HostRuntime.createdHandler(t.view);
+            start(handler);
+            SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext consent api 1") >= 0,
+                "api 1: no extra slots");
+            boolean refused;
+            try {
+                page.growSlots(24, 16);
+                refused = false;
+            } catch (IllegalStateException expected) {
+                refused = true;
+            }
+            check(refused && page.rowSlots() == 6, "slots cannot grow after attach (the list registered its items)");
+            HostRuntime.call(handler, "activate");
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            WidgetList list = page.rowList();
+            check(com.wlcp.hmi.ConsentListEntry.rows[5] != null && com.wlcp.hmi.ConsentListEntry.rows[6] == null
+                && com.wlcp.hmi.ConsentListEntry.extra == null, "api 1: six rows, the seventh refused");
+            check(page.rowVisible(5) && list.get_height() == 6 * SettingsPage.ROW_PITCH && list.getMaximum() == 0
+                && !page.noteVisible(), "api 1: six rows as before (no scrolling, no room for the note)");
+            page.action(SettingsPage.ACTION_ROW + 5);
+            check(page.isPopupVisible() && "Choice 6".equals(page.choiceText(5)) && page.choiceText(6) == null
+                && page.choiceList().getMaximum() == 0, "api 1: popup cut at six items");
+            page.action(SettingsPage.ACTION_DISMISS);
+            page.action(SettingsPage.ACTION_BACK);
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "api 1 limits: after deinit");
+        } finally {
+            com.wlcp.hmi.ConsentListEntry.api = com.pmcp.ui.ext.MenuHost.API_2;
+            MenuHook.resetForTest();
+        }
+    }
+
+    /** No room for API 2 (any Throwable while growing the slots): the extension stays out, our page as before. */
+    static void extensionApi2NoRoom() throws Exception {
+        hookEnv("ext2fail");
+        MenuHook.extensionClass = "com.wlcp.hmi.ConsentListEntry";
+        SettingsPage.failGrowForTest = true;
+        try {
+            Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
+            Object handler = HostRuntime.createdHandler(t.view);
+            start(handler);
+            SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+            check(page != null && page.extEntry() == null && t.list.getChildren().length == 3 && page.rowSlots() == 6
+                && page.choiceSlots() == 6 && readLog().indexOf("ext consent skipped: no room for api 2: java.lang.LinkageError") >= 0,
+                "api 2 without room: extension skipped (logged), our page with its six slots");
+            HostRuntime.call(handler, "activate");
+            page.action(SettingsPage.ACTION_OPEN);
+            check(page.isPageVisible() && page.rowVisible(3) && "Off".equals(page.rowValue(1)), "api 2 without room: our page works");
+            page.action(SettingsPage.ACTION_BACK);
+            HostRuntime.setLifeCycle(handler, 3);
+            HostRuntime.call(handler, "deinit");
+            factoryState(t, "api 2 without room: after deinit");
+        } finally {
+            SettingsPage.failGrowForTest = false;
+            MenuHook.resetForTest();
+        }
+    }
+
+    /** The scroll bar is optional: a view without one still gets the page, only without the indicator. */
+    static void noScrollbarDonor() throws Exception {
+        hookEnv("nobar");
+        Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true, false);
+        Object handler = HostRuntime.createdHandler(t.view);
+        start(handler);
+        SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
+        check(page != null && page.scrollbar() == null, "no factory scroll bar: page without the indicator");
+        HostRuntime.call(handler, "activate");
+        page.action(SettingsPage.ACTION_OPEN);
+        check(page.isPageVisible() && page.rowVisible(3), "no factory scroll bar: page works");
+        page.action(SettingsPage.ACTION_BACK);
+        HostRuntime.setLifeCycle(handler, 3);
+        HostRuntime.call(handler, "deinit");
+        factoryState(t, "no scroll bar: after deinit");
+        MenuHook.resetForTest();
     }
 
     static void check(boolean ok, String what) {
@@ -332,6 +607,7 @@ public final class TestUi {
         WidgetList list;
         WidgetCloneFactory factory;
         WidgetCloneable factoryCloned;   // last source the factory clone factory was asked for
+        Scrollbar scrollbar;             // the factory scroll bar of the setup list (null: none in this tree)
         WidgetModel[] viewChildren;
         WidgetModel[] listChildren;
     }
@@ -353,6 +629,10 @@ public final class TestUi {
     }
 
     static Tree tree(String viewName, int width, int height, boolean withSelector) {
+        return tree(viewName, width, height, withSelector, true);
+    }
+
+    static Tree tree(String viewName, int width, int height, boolean withSelector, boolean withScrollbar) {
         Tree t = new Tree();
         View view = new View();
         view.set_name(viewName);
@@ -421,8 +701,24 @@ public final class TestUi {
         Container popup = new Container();
         popup.set_name("MirrorlinkNotificationPopup");
         popup.setChildren(new WidgetModel[] {image("ScaleImage", SettingsPage.ID_GREY_BAR, 1139, 80)});
-        view.setChildren(new WidgetModel[] {image("BackgroundImage", SettingsPage.ID_BACKGROUND, 1280, 640), headline,
-            image("Frame", SettingsPage.ID_FRAME, 1280, 16), list, dropDown, touch, popup});
+        WidgetModel[] children = {image("BackgroundImage", SettingsPage.ID_BACKGROUND, 1280, 640), headline,
+            image("Frame", SettingsPage.ID_FRAME, 1280, 16), list, dropDown, touch, popup};
+        if (withScrollbar) {
+            // as in Ssm_5458: a factory Scrollbar bound to the setup list (Adjustable), at the right edge
+            Scrollbar bar = new Scrollbar();
+            bar.set_name("Scrollbar");
+            bar.set_targetId(508);
+            bar.set_x(1240);
+            bar.set_y(84);
+            bar.set_width(20);
+            bar.set_height(549);
+            bar.setChildren(new WidgetModel[] {image("ScrollbarImage", 509, 20, 80)});
+            bar.set_adjustableWidgetRef(list);
+            children = Arrays.copyOf(children, children.length + 1);
+            children[children.length - 1] = bar;
+            t.scrollbar = bar;
+        }
+        view.setChildren(children);
         t.view = view;
         t.list = list;
         t.viewChildren = view.getChildren();
@@ -482,6 +778,10 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
+        check(page.rowSlots() == 6 && page.rowVisible(3) && !page.rowVisible(4) && page.rowList().get_itemCount() == 4
+            && page.rowList().get_height() == 4 * SettingsPage.ROW_PITCH && page.rowList().getMaximum() == 0 && page.noteVisible(),
+            "four rows: list as tall as its rows, no scrolling, note under it");
+        check(page.scrollbar() != null && !page.scrollbar().getParent().is_visible(), "four rows: no scroll bar shown");
         page.action(SettingsPage.ACTION_ROW + 1);
         check(page.isPopupVisible(), "row opens the choices");
         page.action(SettingsPage.ACTION_CHOICE + 1);

@@ -26,7 +26,7 @@ grep -qx "$(sha "$STOCK_JAR")" <<< "$JAR_SHAS" || fail "converted jar is not the
 [ "$(sha "$ASM_DIR/asm-tree-9.7.jar")" = 62f4b3bc436045c1acb5c3ba2d8ec556ec3369093d7f5d06c747eb04b56d52b1 ] || fail "asm-tree-9.7.jar hash"
 [ "$(sha "$ASM_DIR/asm-analysis-9.7.jar")" = 7bc6bcbc21379948a0c8c467fb0f864206e5b818f6bc0b546872f5c9f941556f ] || fail "asm-analysis-9.7.jar hash"
 [ ! -e "$W" ] || fail "use a fresh output directory"
-mkdir -p "$W"/{stock,helpers,tools,patched,tests,hook-only}
+mkdir -p "$W"/{stock,helpers,tools,patched,tests,api1,hook-only}
 W=$(cd "$W" && pwd)
 STOCK_JAR=$(cd "$(dirname "$STOCK_JAR")" && pwd)/$(basename "$STOCK_JAR")
 ASM_DIR=$(cd "$ASM_DIR" && pwd)
@@ -81,6 +81,11 @@ while IFS= read -r path; do classes+=("$path"); done < <(find "$W/patched" -name
 
 # host tests: real factory widget classes, the patched AbstractViewHandler first on the class path
 "$JAVAC" -g -nowarn -cp "$W/pmcp-ui.jar:$STOCK_JAR:$CP" -d "$W/tests" "$H"/test/com/pmcp/ui/*.java "$H"/test/com/wlcp/hmi/*.java
+# API 1 binary compatibility: the WL stub compiled against the frozen API 1 interfaces (ui/test/api1, the ext sources
+# as first shipped) replaces the copy compiled against the current ones, so TestUi drives an API 1 class file as WL ships it
+"$JAVAC" --release 8 -g -nowarn -cp "$W/pmcp-ui.jar:$STOCK_JAR" -d "$W/api1" "$H"/test/api1/com/pmcp/ui/ext/*.java \
+    "$H"/test/com/wlcp/hmi/SettingsEntry.java
+for f in "$W"/api1/com/wlcp/hmi/SettingsEntry*.class; do cp "$f" "$W/tests/com/wlcp/hmi/"; done
 "$JAVA" -Xverify:all -cp "$W/tests:$W/pmcp-ui.jar:$STOCK_JAR:$CP" com.pmcp.ui.TestUi
 # the patched class alone, no helper classes: every hooked lifecycle method still completes
 mkdir -p "$W/hook-only/$(dirname "$AVH")"

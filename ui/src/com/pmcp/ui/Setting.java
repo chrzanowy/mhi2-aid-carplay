@@ -11,7 +11,7 @@ abstract class Setting {
     /** Row name on the page. */
     abstract String label();
 
-    /** Number of choices, 1..SettingsPage.MAX_CHOICES. */
+    /** Number of choices, 1..SettingsPage.MAX_CHOICES (more than FIT_CHOICES scroll in the popup). */
     abstract int count();
 
     /** Text of choice i (popup and row value). */

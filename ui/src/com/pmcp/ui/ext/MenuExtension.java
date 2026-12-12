@@ -4,12 +4,13 @@ package com.pmcp.ui.ext;
 /**
  * A settings page of another package in App-Connect -> Settings, next to the pmcp entry (API 1: one entry, one page,
  * one popup). pmcp-ui looks up com.wlcp.hmi.SettingsEntry by name, creates it with its empty constructor and uses it
- * only when apiVersion() == MenuHost.API. Every call is made on the HMI thread inside pmcp-ui's callbacks and wrapped
- * in catch (Throwable): one Throwable logs "ext <id> off: <throwable>", removes the entry and nothing of the extension
- * is called again until the next unit start.
+ * only when apiVersion() is MenuHost.API (API 1) or MenuHost.API_2 (API 2, scrolling pages: see Page2). Every call
+ * is made on the HMI thread inside pmcp-ui's callbacks and wrapped in catch (Throwable): one Throwable logs
+ * "ext <id> off: <throwable>", removes the entry and nothing of the extension is called again until the next unit
+ * start.
  */
 public interface MenuExtension {
-    /** MenuHost.API of the interfaces this class was compiled against. */
+    /** MenuHost.API (API 1) or MenuHost.API_2 (API 2): the API this class was written for. */
     int apiVersion();
 
     /** Short id for the log and Pages.open, e.g. "wlcp". */

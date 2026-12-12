@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.pmcp.ui.ext;
 
-/** The extension page: up to MAX_ROWS rows in the native settings row look and one native drop-down popup. */
+/** The extension page: up to MAX_ROWS rows in the native settings row look and one native drop-down popup. API 2
+ *  (MenuHost.API_2) raises both limits, see Page2. */
 public interface Page {
     int TEXT = 0;
     int BUTTON = 1;
