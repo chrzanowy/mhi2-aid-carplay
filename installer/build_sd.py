@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612120923", "wl": "202612120922"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612120923", "wl": "202612120943"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -93,9 +93,11 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # wl 202612120021 (WL e02a127): seeds the factory SI consent list (last-connected devices, method 4) once per phone and
 # HMI run, so the "new device" popup does not return after every restart; off with /mnt/persist/wlcp/SI_SEED_OFF.
 # WL settings: read-only page "CarPlay consent list" (last row of "Paired phones").
-# wl 202612120922 (WL f6775a9): same as 202612120021, plus API 2 pages when pmcp-ui has com.pmcp.ui.ext.Page2 (Paired
-# phones up to 24 rows, the whole consent list); with an API 1 pmcp-ui it behaves as 202612120021.
-WL_JAR_PIN = ("build/wl-6d5fed19/pmcp-wl.jar", "6d5fed1982ef40f9e888674789aa5997f523b621e68c504c89b3f3a25268be65", 82351)
+# wl 202612120943 (WL 218975c): API 2 pages when pmcp-ui has com.pmcp.ui.ext.Page2 (Paired phones up to 24 rows, the
+# whole consent list; with an API 1 pmcp-ui as before); one fixed SI device address 02:57:4C:43:50:01 whose consent
+# entry is added or repaired before each session (no "new device" question per phone); night mode sent at service
+# start (needs the WLTEST airplayd that keeps "night" without a session; harmless without it).
+WL_JAR_PIN = ("build/wl-1707c23a/pmcp-wl.jar", "1707c23a2ae28d1804d14ceb5cbb2de739960ebed473c13b72b1d3b282f382f1", 82723)
 # The WL bundle (docs 33 §2.1; user 2026-12-09: one installer for CP + AA + WL, WL in "1. Install all"): one tar from the
 # WL project with its sub-installer wlcp/ (wlcp.sh + payload), the wl JAR and NOTICE texts, format and checks in
 # installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
