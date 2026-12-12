@@ -5,6 +5,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Settings page scrolls** (ui `202612120923`): rows live in a copy of the factory settings list and scroll by touch
+  when there are more than six; extension API 2 (`Page2`: up to 24 rows and 16 choices). An API 1 extension keeps
+  its limits. Experimental cards: wl `202612120922` (`6d5fed19…`) uses API 2 for the paired phones and the whole
+  CarPlay consent list.
 - **Experimental cards: wl `202612120021`** (`97286b26…`): the wireless CarPlay hook adds the phone to the factory
   list of known CarPlay devices once, so the "new device" question does not come back after every restart; the WL
   settings show that list (read-only, "CarPlay consent list").

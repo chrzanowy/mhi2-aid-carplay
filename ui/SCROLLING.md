@@ -83,7 +83,8 @@ Additive, in the same package `com.pmcp.ui.ext` (see the javadoc of `MenuHost` a
 - An API 1 extension keeps 6 rows and 6 items (more are refused or cut, as before), even though the page object is
   the same. The build compiles the WL test stub against the frozen API 1 interfaces (`ui/test/api1`) and runs the
   tests with that class file.
-- If the extra slots cannot be made (any `Throwable`), the API 2 extension is skipped and logged; our page is unchanged.
+- If the extra slots cannot be made (any `Throwable`), the API 2 extension stays on the API 1 limits (6 rows, 6 choices;
+  `addRow` returns null beyond them) and this is logged; our page is unchanged.
 
 ## Car test (not provable on the host)
 

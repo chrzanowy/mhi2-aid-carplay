@@ -96,16 +96,20 @@ final class ExtHost implements MenuHost, Page2 {
         }
         if (api == API_2) {
             // the extra row and popup slots must exist before the factory View.init (the list registers its items
-            // there once); a failure keeps our page as it is and the extension out (fail-closed)
+            // there once); a failure keeps our page as it is and the extension on the API 1 limits (6 rows, 6
+            // choices; addRow returns null beyond them, as the API allows), so its entry stays (WL review 2026-12-12)
+            boolean grown = false;
             try {
                 owner.growSlots(MAX_ROWS_2, MAX_CHOICES_2);
+                grown = true;
             } catch (Throwable error) {
-                UiLog.log(tag(" skipped: no room for api 2:"), error);
-                return false;
+                UiLog.log(tag(" no room for api 2, api 1 limits:"), error);
             }
             this.api = API_2;
-            rowLimit = MAX_ROWS_2;
-            choiceLimit = MAX_CHOICES_2;
+            if (grown) {
+                rowLimit = MAX_ROWS_2;
+                choiceLimit = MAX_CHOICES_2;
+            }
         }
         UiLog.log(new StringBuffer(tag(" api ")).append(api).toString());
         ext = candidate;

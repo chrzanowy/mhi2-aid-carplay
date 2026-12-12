@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612091156", "wl": "202612120021"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612120923", "wl": "202612120922"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -93,7 +93,9 @@ JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (Nav
 # wl 202612120021 (WL e02a127): seeds the factory SI consent list (last-connected devices, method 4) once per phone and
 # HMI run, so the "new device" popup does not return after every restart; off with /mnt/persist/wlcp/SI_SEED_OFF.
 # WL settings: read-only page "CarPlay consent list" (last row of "Paired phones").
-WL_JAR_PIN = ("build/wl-97286b26/pmcp-wl.jar", "97286b262b169858349d56d8d80975fb617df20282060f4ba9bde8eaed2531d3", 82130)
+# wl 202612120922 (WL f6775a9): same as 202612120021, plus API 2 pages when pmcp-ui has com.pmcp.ui.ext.Page2 (Paired
+# phones up to 24 rows, the whole consent list); with an API 1 pmcp-ui it behaves as 202612120021.
+WL_JAR_PIN = ("build/wl-6d5fed19/pmcp-wl.jar", "6d5fed1982ef40f9e888674789aa5997f523b621e68c504c89b3f3a25268be65", 82351)
 # The WL bundle (docs 33 §2.1; user 2026-12-09: one installer for CP + AA + WL, WL in "1. Install all"): one tar from the
 # WL project with its sub-installer wlcp/ (wlcp.sh + payload), the wl JAR and NOTICE texts, format and checks in
 # installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
@@ -209,8 +211,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
     # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
     # 202612091156: row "Navigation map on AID" (AID_MAP_OFF; reader = our supervisor or AA feeder v23); was 48f178ac.
-    "JAR_ui": (PROJ / "build/ui-mu1161/pmcp-ui.jar",
-               "37947f43b84830d2af7f9799f59694cbce5fd741582422680cf3e12d6e3bcd03", 43484, "jars/pmcp-ui-202612091156.jar"),
+    # 202612120923: scrolling rows (factory list clone) and extension API 2 (Page2: 24 rows, 16 choices); API 1 unchanged.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612120923/pmcp-ui.jar",
+               "38ba39d4e0a02ba59502448874f34bbf85a27bc38bde9cf8f6293375c1c5b032", 46290, "jars/pmcp-ui-202612120923.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),

@@ -439,22 +439,29 @@ public final class TestUi {
         }
     }
 
-    /** No room for API 2 (any Throwable while growing the slots): the extension stays out, our page as before. */
+    /** No room for API 2 (any Throwable while growing the slots): the extension stays, on the API 1 limits. */
     static void extensionApi2NoRoom() throws Exception {
         hookEnv("ext2fail");
         MenuHook.extensionClass = "com.wlcp.hmi.ConsentListEntry";
+        com.wlcp.hmi.ConsentListEntry.api = com.pmcp.ui.ext.MenuHost.API_2;
+        com.wlcp.hmi.ConsentListEntry.rowsAsked = 12;
         SettingsPage.failGrowForTest = true;
         try {
             Tree t = tree("SMI_SETUP_MAIN", 1280, 640, true);
             Object handler = HostRuntime.createdHandler(t.view);
             start(handler);
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
-            check(page != null && page.extEntry() == null && t.list.getChildren().length == 3 && page.rowSlots() == 6
-                && page.choiceSlots() == 6 && readLog().indexOf("ext consent skipped: no room for api 2: java.lang.LinkageError") >= 0,
-                "api 2 without room: extension skipped (logged), our page with its six slots");
+            check(page != null && page.extEntry() != null && page.rowSlots() == 6 && page.choiceSlots() == 6
+                && readLog().indexOf("ext consent no room for api 2, api 1 limits: java.lang.LinkageError") >= 0,
+                "api 2 without room: extension kept on api 1 limits (logged), six slots");
             HostRuntime.call(handler, "activate");
+            showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             check(page.isPageVisible() && page.rowVisible(3) && "Off".equals(page.rowValue(1)), "api 2 without room: our page works");
+            page.action(SettingsPage.ACTION_BACK);
+            page.action(SettingsPage.ACTION_EXT_OPEN);
+            check(com.wlcp.hmi.ConsentListEntry.rows[5] != null && com.wlcp.hmi.ConsentListEntry.rows[6] == null
+                && page.rowVisible(5) && !page.rowVisible(6), "api 2 without room: six rows, addRow null beyond");
             page.action(SettingsPage.ACTION_BACK);
             HostRuntime.setLifeCycle(handler, 3);
             HostRuntime.call(handler, "deinit");
