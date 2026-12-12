@@ -47,6 +47,15 @@ Planned rows (later, they need changes in `core.so`): map layout, fps, IDR.
   are not changed. Only three things change: the setup list gets one more entry, the view gets the page and the popup,
   and the list gets a clone factory that also knows our entry. `detach` puts back the original arrays and factory, one
   step at a time.
+- Rows (ours and an extension's) are static items of a scrolling list: a shallow clone of the factory setup list, the
+  same arrangement as the drop-down popup. Up to 6 rows nothing scrolls and the page looks as before; with more rows
+  (up to 24) the list scrolls by touch, the factory scroll bar is shown next to it, and a popup with more than 6 items
+  (up to 16) scrolls the same way. The rotary knob does not reach the page yet. Details, research and what a car test
+  must check: [`SCROLLING.md`](SCROLLING.md) (prototype, host-tested only).
+- Extension point (`com.pmcp.ui.ext`, used by WL): API 1 (one entry, one page of up to 6 rows, popups of up to 6
+  items) and API 2 (`MenuHost.API_2`, `Page2`: up to 24 rows and 16 items, `reveal(Row)`). API 2 only adds; an API 1
+  extension keeps its limits and behaviour. The build runs the tests with the WL stub compiled against the frozen API 1
+  interfaces (`test/api1`).
 - Log: `/mnt/ota/pmcp/logs/pmcp-ui.log` (16 KB, then `.1`; written only while that directory exists, made only when
   `/mnt/ota/pmcp` exists; "CP save log" copies it, "Delete saved logs" deletes it). It also records how long `attach` took (`ATTACH_MS`).
 - Off switch for the current boot: create `/ramdisk/pmcp-ui-off` (RAM, gone at the next unit start). A lifecycle
@@ -78,7 +87,8 @@ The build checks the hash of every input. It then runs these steps:
 1. patches and diff-tests the hook class;
 2. writes `pmcp-ui.jar` with fixed timestamps, so the bytes are the same every time;
 3. checks every reference against the unit's own class library (RefCheck) and verifies the bytecode;
-4. runs the host tests, which use real factory widget classes (services are stubbed);
+4. runs the host tests, which use real factory widget classes (services are stubbed), with the API 1 extension stub
+   compiled against the frozen API 1 interfaces;
 5. runs the hook class without the helper classes and checks that every lifecycle method still finishes.
 
 ## Credits
