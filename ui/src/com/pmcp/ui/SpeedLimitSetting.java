@@ -100,7 +100,7 @@ final class SpeedLimitSetting extends Setting {
                 return "Needs the Java packages (package sl), none are on.";
             }
             if (!hasPackage(set, "sl")) {
-                return "Needs package sl: GEM features_advanced, On sl.";
+                return "Needs package sl: GEM features, On sl.";
             }
             if (i == 1 && !hasPackage(set, "rg")) {
                 return "Before street name needs package rg as well.";

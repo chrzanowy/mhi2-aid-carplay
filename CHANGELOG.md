@@ -5,7 +5,7 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
-- **Settings page scrolls** (ui `202612120923`): rows live in a copy of the factory settings list and scroll by touch
+- **Settings page scrolls** (ui `202612121049`): rows live in a copy of the factory settings list and scroll by touch
   when there are more than six; extension API 2 (`Page2`: up to 24 rows and 16 choices). An API 1 extension keeps
   its limits. Experimental cards: wl `202612120943` (`1707c23a…`) uses API 2 for the paired phones and the whole
   CarPlay consent list, keeps one consent entry for wireless CarPlay (fixed device address) and sends night mode

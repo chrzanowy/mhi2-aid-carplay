@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202611291603", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612120923", "wl": "202612120943"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612121049", "wl": "202612120943"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -213,9 +213,10 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit row writes the same mode file as speedlimit-mode, under the same lock and rules. 2026-11-29: its log
     # pmcp-ui.log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was 5fea8d94 (/ramdisk).
     # 202612091156: row "Navigation map on AID" (AID_MAP_OFF; reader = our supervisor or AA feeder v23); was 48f178ac.
-    # 202612120923: scrolling rows (factory list clone) and extension API 2 (Page2: 24 rows, 16 choices); API 1 unchanged.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612120923/pmcp-ui.jar",
-               "38ba39d4e0a02ba59502448874f34bbf85a27bc38bde9cf8f6293375c1c5b032", 46290, "jars/pmcp-ui-202612120923.jar"),
+    # 202612121049: scrolling rows (factory list clone) and extension API 2 (Page2: 24 rows, 16 choices); API 1 unchanged;
+    # speed-limit hint names the GEM screen "features" (was features_advanced).
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612121049/pmcp-ui.jar",
+               "7b491919430afd3545eb313bc5b5c5d7a5805a0e5a598caf17a645a132518333", 46280, "jars/pmcp-ui-202612121049.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
