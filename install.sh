@@ -498,6 +498,13 @@ step 8 "Assembling the installer and the two card folders" \
     "build_sd.py accepts each component only if its SHA-256 equals the tested build." \
     "card 1 = the unchanged M.I.B. 3.6.0 tree + the installer (nothing starts by itself)" \
     "card 2 = rescue card (starts by itself in update mode; keep it out of the car until needed)"
+# The WL bundle (wireless CarPlay) is a release artifact, not in this repo: put the release's wl-bundle-*.tar into
+# build/ to include it (build_sd.py accepts it only with the pinned SHA-256); without it the card has no wireless CarPlay.
+WL_BUNDLE_FILE=$(sed -n 's/^WL_BUNDLE_PIN = ("\(build\/wl-bundle-[0-9]*\.tar\)".*/\1/p' "$PROJ/installer/build_sd.py")
+if [ -n "$WL_BUNDLE_FILE" ] && [ ! -f "$PROJ/$WL_BUNDLE_FILE" ]; then
+    export PMCP_WL_BUNDLE_OFF=1
+    ok "no $WL_BUNDLE_FILE: card 1 without wireless CarPlay (the release zip has it)"
+fi
 run_long "assemble the installer (pmcp/ and the GEM menu screen)" python3 -I "$PROJ/installer/build_sd.py" "$BUILD/sd"
 VERSION=$(head -1 "$BUILD/sd/BUILD-MANIFEST.txt")
 ok "installer version: $VERSION"

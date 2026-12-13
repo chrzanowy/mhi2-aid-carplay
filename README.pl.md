@@ -19,9 +19,10 @@ W repo jest tylko to, co dotyczy tego radia. Całość opiera się na pracy proj
 
 Natywny bezprzewodowy CarPlay na tym samym radiu, bez dongla: własny odbiornik działa w radiu (start przez Bluetooth,
 hotspot Wi-Fi radia, odbiornik AirPlay dla ekranu, dźwięku i mapy na AID). Osobny projekt, GPL-3.0:
-**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Stan: eksperymentalny,
-uruchomiony w jednym aucie (MU1161, AID 791). Trafi do wspólnego instalatora tego projektu (jedno „Install all” dla mapy
-na AID, Android Auto i bezprzewodowego CarPlay).
+**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Od v2.1.0 karta wydania
+instaluje go razem z resztą (jedno „1. Install all” dla mapy na AID, Android Auto i bezprzewodowego CarPlay; paczka WL
+`202612121212`, tag `wl-202612121212`). Sprawdzony w jednym aucie (MU1161, AID 791); znane problemy w
+[CHANGELOG](CHANGELOG.md).
 
 ## Co działa (sprawdzone w aucie, październik i listopad 2026)
 
@@ -151,7 +152,7 @@ z karty SD. Zasady:
   zapisane. Nieznany stan oznacza brak zmian.
 - Pliki są kopiowane do katalogu przejściowego, sprawdzane i dopiero wtedy podmieniane. Wcześniej powstaje kopia plików
   fabrycznych. „3. Remove everything (back to factory files)” działa zawsze.
-- **Karta wydania nie ma startu próbnego** (od tego wydania): „1. Install all” (albo „On ...” dla jednej paczki
+- **Karta wydania nie ma startu próbnego** (od v2.1.0): „1. Install all” (albo „On ...” dla jednej paczki
   w `pmcp_advanced`) zostaje od razu. Jeśli coś nie działa, „3. Remove everything” przywraca pliki fabryczne; przy czarnym
   ekranie karta ratunkowa. Karty eksperymentalne zachowują start próbny i „2. Confirm”.
 - Osobna **karta ratunkowa** (`installer/build_rescue.py`) startuje sama w trybie aktualizacji i przywraca fabryczne HMI
@@ -294,6 +295,8 @@ Ten projekt nie powstałby bez:
   zgłaszany telefonowi i przekazanie jego strumienia H.264.
 - **MacsInSpace**: wskazówka „Zapomnij to auto”, gdy licznik nie dostaje obrazu.
 - Społeczność **MQB Toolbox**: pierwotny pomysł NavActiveIgnore.
+- **[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)** (GPL-3.0): paczka
+  bezprzewodowego CarPlay na karcie wydania; jej podziękowania i licencje bibliotek są na karcie w `pmcp/notice/wl/`.
 
 Pliki, które adaptują kod z tych projektów, podają źródło i commit w nagłówku albo w README.
 

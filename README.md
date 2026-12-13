@@ -19,9 +19,10 @@ This repository holds only what is specific to this head unit. It builds on the 
 
 Native wireless CarPlay on the same head unit, without a dongle: our own receiver runs on the unit (Bluetooth start, the
 unit's Wi-Fi hotspot, an AirPlay receiver for the screen, audio and the AID map). Separate project, GPL-3.0:
-**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Status: experimental, run in
-one car (MU1161, AID 791). It will ship in the joint installer of this project (one "Install all" for the AID map,
-Android Auto and wireless CarPlay).
+**[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Since v2.1.0 the release
+card installs it with everything else (one "1. Install all" for the AID map, Android Auto and wireless CarPlay; WL
+bundle `202612121212`, tag `wl-202612121212`). Tested in one car (MU1161, AID 791); known issues in the
+[CHANGELOG](CHANGELOG.md).
 
 ## What works (tested in the car, October and November 2026)
 
@@ -170,7 +171,7 @@ on an SD card. Design rules:
   written. Unknown state means no change.
 - Files are staged, verified and swapped in, and the stock files are backed up first. "3. Remove everything (back to factory files)" is
   always available.
-- **No trial boot on release cards** (since this release): "1. Install all" (or "On ..." for one package in
+- **No trial boot on release cards** (since v2.1.0): "1. Install all" (or "On ..." for one package in
   `pmcp_advanced`) stays at once. If something does not work, "3. Remove everything" brings the factory files back;
   on a black screen, the rescue card. Experimental cards keep the trial boot and "2. Confirm".
 - A separate **rescue card** (`installer/build_rescue.py`) autostarts in update mode and restores the stock HMI
@@ -316,6 +317,8 @@ This project would not exist without:
   offered to the phone and the hand-off of its H.264 stream.
 - **MacsInSpace**: the "Forget this car" tip when the cluster gets no picture.
 - The **MQB Toolbox** community: the original NavActiveIgnore idea.
+- **[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)** (GPL-3.0): the wireless
+  CarPlay bundle on the release card; its own credits and third-party notices are on the card in `pmcp/notice/wl/`.
 
 Files that adapt code from these projects name their source and commit in the header or README.
 

@@ -3,7 +3,37 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## v2.1.0 (2026-12-13)
+
+Installer version `pmcp-2.1.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-12-11/13 with
+experimental cards of this tree (cable, Wi-Fi). Highlights:
+
+- **No trial start and no Confirm:** "1. Install all" installs for good; the release card's main menu is 1. Install
+  all, 2. Status, 3. Remove everything, 4. Delete saved logs. An install of v2.0.0 or v1.9.0 is replaced the same way.
+- **Settings page scrolls** (App-Connect > Settings > AID navigation configuration): more than six rows scroll by
+  touch, in a copy of the factory settings list.
+- **"Navigation map on AID" switch:** Off takes the phone's map off the AID at once (CarPlay and Android Auto), On
+  brings it back, with no restart and no card.
+- **Logs on the eMMC only:** the HMI's Java logs moved from `/ramdisk` to `/mnt/ota/pmcp/logs`; `events.log` keeps a
+  summary of every drive.
+- **Wireless CarPlay without a dongle, in the same "1. Install all":** the card carries the WL bundle `202612121212`
+  of [chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay) (tag `wl-202612121212`):
+  the receiver on the unit (installed by WL's own `wlcp.sh`) and the HMI hook `wl` (`2f359f4e…`: WL settings page,
+  paired phones, one CarPlay consent entry, automatic reconnect). "3. Remove everything" and "4. Delete saved
+  logs" cover it too.
+- **One log card for CarPlay, Android Auto and wireless CarPlay** (`installer/build_logcard.py`).
+
+Known issues:
+
+- After the cable is unplugged, the factory `dio_manager` sometimes hangs while it closes the session; the factory
+  SmartPhoneIntegrator ends it after a few seconds (black screen for about 5 to 10 s, then the radio again).
+- When CarPlay starts within the first minute after the radio starts, the AID map pauses for about 2.5 s once (the
+  factory encoder takes the MOST channel and our bridge takes it back).
+- The first CarPlay session after pairing a phone can show short pauses of the AID map while it connects.
+- Wireless CarPlay: day/night does not follow the car yet (the phone starts in day mode); the Bluetooth return
+  after airplane mode is not tested yet.
+
+### Details (experimental cards before this release)
 
 - **Settings page scrolls** (ui `202612121049`): rows live in a copy of the factory settings list and scroll by touch
   when there are more than six; extension API 2 (`Page2`: up to 24 rows and 16 choices). An API 1 extension keeps

@@ -106,8 +106,12 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # installer/wl_bundle.py. When pinned it replaces WL_JAR_PIN on every card (release too): JAR_wl and its date come from
 # the bundle, wlcp/ goes to pmcp/payload/wlcp/ as it is (pmcp.sh runs wlcp.sh only after checking it against this card's
 # manifest, key WL_SH; wlcp.sh checks its own payload), NOTICE/ to pmcp/notice/wl/. None = no WL bundle handed over yet.
-WL_BUNDLE_PIN = None   # ("build/wl-bundle-YYYYMMDDHHMM.tar", sha256, size), path relative to this project
-if os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
+# v2.1.0 (user 2026-12-13): WL bundle 202612121212 (WL adeb1c9 = public ec2b0e5, tag wl-202612121212): the car-tested
+# WLTEST tree wlcp-202612121212 and the wl JAR 2f359f4e (same as WL_JAR_PIN).
+WL_BUNDLE_PIN = ("build/wl-bundle-202612121212.tar", "b515d2fddb72690039cf1553423ae286e8be3fac3e46b06efc2121001b25b61c", 1597440)
+if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
+    WL_BUNDLE_PIN = None
+elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
     _wp = os.environ["PMCP_WL_BUNDLE_PIN"].split()
     if len(_wp) != 3 or not _wp[2].isdigit():
         sys.exit("PMCP_WL_BUNDLE_PIN must be 'PATH SHA256 SIZE'")
