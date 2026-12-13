@@ -693,8 +693,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.0.0-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.0.0-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.1.0-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.1.0-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in
@@ -2186,6 +2186,36 @@ PEOF
         expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
         expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
+    fi
+
+    echo "[61] v2.0.0 release card 202611291433 (pmcp-most, map-square-kf10, one Install all with trial + Confirm) -> this card's installer"
+    # the previous release's real card (zip from the v2.0.0 release, unpacked): its own "1. Install all" and "2. Confirm",
+    # then this card's installer over it
+    V200SD="${PMCP_V200_SD:-$SDB/../release-v2.0.0/x/mhi2-aid-carplay-cards-202611291433/card1-install}"
+    if card_ok "$V200SD/pmcp/pmcp.sh" 202611291433; then
+        runc() { _c=$1; shift; PMCP_TEST_ROOT="$W/unit" $SH "$_c/pmcp/pmcp.sh" "$@" > "$W/out" 2>&1; echo $? > "$W/rc"; }
+        start_unit
+        sed -e "s#/bin/ksh \$PMCP#$SH $V200SD/pmcp/pmcp.sh#" "$V200SD/pmcp/menu/install-all.sh" > "$W/install-all-v200.sh"
+        PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all-v200.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "v2.0.0 1 (install-all.sh)"
+        rc_is 0; expect_out "PMCP_INSTALL_ALL_OK" "v2.0.0 card: its Install all done"
+        new_start; unit_boot > /dev/null; runc "$V200SD" confirm; rc_is 0
+        new_start; gal_start > /dev/null; runc "$V200SD" confirm; rc_is 0
+        runc "$V200SD" status; expect_out "Unit state: JAVA" "v2.0.0 install: state JAVA"
+        if [ -f "$W/sd/menu/install-all.sh" ]; then
+            iall; rc_is 0; [ -n "${PMCP_TEST_DBG:-}" ] && cp "$W/out" "$PMCP_TEST_DBG/61-install-all.txt"
+            expect_out "PMCP_RESTORE_OK" "v2.0.0 -> 1: restore first"; expect_out "PMCP_INSTALL_ALL_OK" "v2.0.0 -> 1: Install all done"
+        else
+            run map-install $MAINV; rc_is 0; run aa-install; rc_is 0; feat; rc_is 0; expect_out "PMCP_FEATURES_ON_OK" "v2.0.0 -> 2, 3, 4 done"
+        fi
+        grep -q "PMCP_FAIL=" "$W/out" && bad "v2.0.0 -> install: a PMCP_FAIL" || ok "v2.0.0 -> install: no PMCP_FAIL"
+        for f in "$NPF" "$RGF" "$UIF"; do [ -f "$U/eso/hmi/lsd/jars/$f" ] && ok "v2.0.0 updated: $f in place" || bad "v2.0.0 updated: $f missing"; done
+        ls "$U/eso/hmi/lsd/jars" | grep -q 'pmcp-ui-202611' && bad "v2.0.0 updated: the ui JAR of v2.0.0 left" || ok "v2.0.0 updated: no ui JAR of v2.0.0 left"
+        new_start; unit_boot > /dev/null; run confirm; rc_is 0
+        new_start; gal_start > /dev/null; run confirm; rc_is 0
+        run status; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
+        expect_out "MOST bridge: pmcp-most" "v2.0.0 updated: our bridge pmcp-most"
+        expect_out "variant $MAINV" "v2.0.0 updated: map $MAINV"
+        restore_exact "v2.0.0 updated: restore gives the exact factory tree"
     fi
 
     if [ "$NO_TRIAL" = 1 ]; then
