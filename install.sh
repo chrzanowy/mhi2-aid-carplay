@@ -484,7 +484,10 @@ if has_pkg sl; then
     run_long "optional native-map speed-limit reader (pmcp-sl.jar)" bash "$PROJ/speedlimit/build.sh" "$PROFILE" "$LSD_JAR" "$SL_DIR"
 fi
 if has_pkg ui; then
-    run_long "CarPlay settings page in App-Connect (pmcp-ui.jar)" bash "$PROJ/ui/build.sh" "$PROFILE" "$LSD_JAR" "$BUILD/ui-$PROFILE_LC"
+    # the folder build_sd.py pins (JAR_ui, named with the ui date since the scrolling page)
+    UI_DIR="$BUILD/$(sed -n 's#.*PROJ / "build/\(ui-[^/"]*\)/pmcp-ui.jar".*#\1#p' "$PROJ/installer/build_sd.py")"
+    [ "$UI_DIR" != "$BUILD/" ] || die "no JAR_ui folder in installer/build_sd.py" "report this"
+    run_long "CarPlay settings page in App-Connect (pmcp-ui.jar)" bash "$PROJ/ui/build.sh" "$PROFILE" "$LSD_JAR" "$UI_DIR"
 fi
 if has_pkg rg && has_pkg sl; then
     run "rg finds the speed-limit helper in pmcp-sl.jar (rg/lanes/TestSpeedLimitText real)" java -Xverify:all \
