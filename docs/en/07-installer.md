@@ -162,7 +162,7 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
    Check the version in the header of the pmcp screen in GEM: it must match the first line of `BUILD-MANIFEST.txt`.
 2. In the car: GEM → `=>M.I.B.<=` (the menu is slim: the card has no M.I.B. files, and this screen shows our main buttons
    directly, with no extra clicks). Main screen of the release card (English):
-   - "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)":
+   - "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)":
      removes any earlier install first (back to the verified factory files; on a factory unit there is nothing to remove),
      then installs fresh: the map (`map-square-kf10`, 30 fps, an IDR every 10 frames, our bridge pmcp-most), the route
      guidance system (iAP2 driver, `iap2.cfg`, reader), the Java packages nai, np, rg, zoom, dn, ui (one set, one trial

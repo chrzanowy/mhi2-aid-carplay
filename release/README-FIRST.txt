@@ -68,7 +68,7 @@ PART 2 - IN THE CAR
     Insert CARD 1. Hold the MENU button about 10 seconds -> green menu opens.
     Go to  =>M.I.B.<=  (our buttons are shown right there).
     The top line must show:  @@VERSION@@
-    Press  "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)".
+    Press  "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)".
     It first removes any earlier install (back to the verified factory files; on a factory
     unit there is nothing to remove), then installs fresh: the map, the route guidance
     system, the extras (song title, zoom, day/night, settings page) and Android Auto.
@@ -100,7 +100,7 @@ PART 2 - IN THE CAR
 
   UPDATING from an earlier version (tested from v1.9.0):
     Just the same two steps. Make CARD 1 from this package, then in the car:
-    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
+    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first,
        then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
        (it removes the earlier install first and installs this package's versions of
        everything)

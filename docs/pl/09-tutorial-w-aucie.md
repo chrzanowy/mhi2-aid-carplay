@@ -13,7 +13,7 @@ karta 1:  1. Install all  →  restart  →  test  →  działa od teraz
 
 Główny ekran karty wydania (GEM → `=>M.I.B.<=`):
 
-1. „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”
+1. „1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”
 2. „2. Status (read-only)”
 3. „3. Remove everything (back to factory files)”
 4. „4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”
@@ -52,7 +52,7 @@ zawsze slot **SD1**.
 ## Krok 1. Install all
 
 1. Włóż **kartę 1**. Zielone menu → `=>M.I.B.<=` (od razu nasze główne przyciski).
-2. **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**.
+2. **„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”**.
    Najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych; na fabrycznym radiu nie ma
    czego usuwać), potem instaluje od nowa: mapę (`map-square-kf10`, 30 klatek na sekundę z IDR (klatką kluczową) co 10
    klatek, z własnym mostem MOST pmcp-most), system prowadzenia po trasie, paczki Java nai, np, rg, zoom, dn, ui oraz
@@ -112,7 +112,7 @@ działa zawsze.
 Z dowolnego wcześniejszego wydania (testowane z v1.9.0) wygląda to tak samo jak nowa instalacja:
 
 1. Zrób **kartę 1 z tego wydania** i włóż ją.
-2. **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**
+2. **„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”**
    → `PMCP_INSTALL_ALL_OK`. Najpierw usuwa wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych) i instaluje
    wersje z tego wydania, więc nic więcej nie trzeba naciskać.
 3. Restart (pokrętło ~10 s). Sprawdź, czy CarPlay się łączy, potem strzałki (także od razu na starcie trasy),

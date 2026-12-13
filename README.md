@@ -118,7 +118,7 @@ All variants declare a physical size of 240×144 mm. Switching a variant swaps o
    **empty** FAT32 SD card, checks every file and ejects the card. It never formats a card or deletes anything.
    Make card 1 (install) and card 2 (rescue, for emergencies).
 3. In the car, one visit, card 1 only (part 2 of `README-FIRST.txt`, details: [in-car guide](docs/en/09-in-car-guide.md)):
-   GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**
+   GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"**
    → restart (hold the volume knob about 10 s) → done. There is no trial start and nothing to confirm. If something does
    not work: "3. Remove everything (back to factory files)", then restart.
    Card 2 is only for an emergency (black screen or a restart loop). After use it disarms itself; the copy helper's option 3 re-arms it.
@@ -273,7 +273,7 @@ Limits:
   Google Maps shows.
 
 Install: Android Auto is part of "1. Install all".
-1. GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**.
+1. GEM → `=>M.I.B.<=` → **"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"**.
    It replaces Android Auto of earlier releases and of earlier experimental cards.
 2. Restart (hold the volume knob about 10 s), connect the Android phone (cable), start a route in Google Maps. Nothing to confirm.
 

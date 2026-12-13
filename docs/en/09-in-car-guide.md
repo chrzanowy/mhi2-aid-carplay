@@ -13,7 +13,7 @@ card 1:  1. Install all  →  restart  →  test  →  works from now on
 
 Main screen of the release card (GEM → `=>M.I.B.<=`):
 
-1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"
+1. "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
 2. "2. Status (read-only)"
 3. "3. Remove everything (back to factory files)"
 4. "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)"
@@ -52,7 +52,7 @@ always slot **SD1**.
 ## Step 1. Install all
 
 1. Insert **card 1**. Green menu → `=>M.I.B.<=` (our main buttons are shown directly).
-2. **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**.
+2. **"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"**.
    It first removes any earlier install (back to the verified factory files; on a factory unit there is nothing to remove),
    then installs fresh: the map (`map-square-kf10`, 30 frames per second with an IDR (keyframe) every 10 frames, with our own
    MOST bridge pmcp-most), the route guidance system, the Java packages nai, np, rg, zoom, dn, ui, and Android Auto.
@@ -113,7 +113,7 @@ always works.
 From any earlier release (tested from v1.9.0) it is the same as a new install:
 
 1. Make **card 1 from this release** and insert it.
-2. **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**
+2. **"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"**
    → `PMCP_INSTALL_ALL_OK`. It removes the earlier install first (back to the verified factory files) and installs this
    release's versions of everything, so nothing else needs to be pressed.
 3. Restart (knob ~10 s). Check that CarPlay connects, then the arrows (also right at the start of a route),

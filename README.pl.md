@@ -117,7 +117,7 @@ Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podm
    kartę SD FAT32, sprawdza każdy plik i wysuwa kartę. Niczego nie formatuje ani nie usuwa. Zrób kartę 1
    (instalacyjną) i kartę 2 (ratunkową, na awarię).
 3. W aucie, jedna wizyta, tylko karta 1 (część 2 w `README-FIRST.txt`, szczegóły: [tutorial w aucie](docs/pl/09-tutorial-w-aucie.md)):
-   GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**
+   GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”**
    → restart (przytrzymaj gałkę głośności ok. 10 s) → gotowe. Nie ma startu próbnego i niczego nie trzeba potwierdzać. Jeśli
    coś nie działa: „3. Remove everything (back to factory files)”, potem restart.
    Karta 2 jest tylko na awarię (czarny ekran albo ciągłe restarty). Po użyciu sama się rozbraja; opcja 3 pomocnika kopiowania ją uzbraja.
@@ -251,7 +251,7 @@ Ograniczenia:
 - czas do celu jest zaokrąglany w górę do pełnej minuty (jak przy CarPlay), więc bywa o minutę dłuższy niż w Google Maps.
 
 Instalacja: Android Auto jest częścią „1. Install all”.
-1. GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**.
+1. GEM → `=>M.I.B.<=` → **„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”**.
    Zastępuje Android Auto z wcześniejszych wydań i z wcześniejszych kart eksperymentalnych.
 2. Restart (przytrzymaj gałkę głośności ok. 10 s), telefon z Androidem na kablu, trasa w Google Maps. Niczego nie trzeba potwierdzać.
 

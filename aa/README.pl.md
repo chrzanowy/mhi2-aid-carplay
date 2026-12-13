@@ -10,7 +10,7 @@ Stan (2026-11-07, testy w Passacie B8, MU1161 / AID 791, Samsung Galaxy A16 z An
   klatki kluczowej z telefonu (feeder v10: synchronizacja startu, dawkowanie 6 Mbit/s bez serii, bez cyklu fokusu); brak
   strzałki VW na pierwszym kroku trasy (krok „wyjazd” nie jest jeszcze mapowany).
 
-Android Auto instaluje przycisk ekranu głównego „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”; szczegóły (potwierdzenie AA, status, logi, usuwanie) są na ekranie `pmcp_advanced` → `aa_advanced`.
+Android Auto instaluje przycisk ekranu głównego „1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”; szczegóły (potwierdzenie AA, status, logi, usuwanie) są na ekranie `pmcp_advanced` → `aa_advanced`.
 CarPlay działa dokładnie tak jak bez niego.
 
 ## Jak to działa

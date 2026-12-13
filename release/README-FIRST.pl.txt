@@ -71,7 +71,7 @@ CZĘŚĆ 2 - W AUCIE
     Włóż KARTĘ 1. Przytrzymaj przycisk MENU około 10 sekund -> otwiera się zielone menu.
     Wejdź w  =>M.I.B.<=  (nasze przyciski są od razu tam).
     Górna linia musi pokazać:  @@VERSION@@
-    Naciśnij  "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)".
+    Naciśnij  "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)".
     Najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików
     fabrycznych; na fabrycznym radiu nie ma czego usuwać), potem instaluje od nowa: mapę,
     system prowadzenia, dodatki (tytuł utworu, zoom, dzień/noc, stronę ustawień) i Android Auto.
@@ -103,7 +103,7 @@ CZĘŚĆ 2 - W AUCIE
 
   AKTUALIZACJA z wcześniejszej wersji (testowana z v1.9.0):
     Dokładnie te same dwa kroki. Zrób KARTĘ 1 z tej paczki, potem w aucie:
-    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first,
+    1. "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first,
        then everything fresh; reboot after)"  ->  PMCP_INSTALL_ALL_OK
        (najpierw usuwa wcześniejszą instalację i instaluje wersje z tej paczki)
     2. Restart (pokrętło głośności 10 s) i sprawdź strzałki, pasy, nazwę ulicy (i Android

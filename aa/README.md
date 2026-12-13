@@ -17,7 +17,7 @@ in between; the CarPlay bridge path below stays as the fallback output ("AA outp
 screen and coming back, the phone may slow down the cluster stream and, rarely, stop it; plugging the phone in again
 brings it back.
 
-Android Auto is installed by the main-screen button "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"; its details (AA confirm, status, logs, removal) are on the screen `pmcp_advanced` → `aa_advanced`.
+Android Auto is installed by the main-screen button "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"; its details (AA confirm, status, logs, removal) are on the screen `pmcp_advanced` → `aa_advanced`.
 CarPlay works exactly as without it.
 
 ## How it works

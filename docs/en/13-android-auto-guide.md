@@ -6,7 +6,7 @@ Android Auto 1.1 (since v1.7.0; 1.0 in v1.6.0, 0.1 open alpha in v1.5.x): the Go
 on the AID, the VW arrows from Google Maps and, since 1.1, the road name, lanes, distance and time to the destination
 (only while the AID does not show the Android Auto map) and the song title. The picture goes through pmcp's own MOST writer; "AA output: CarPlay bridge (fallback,
 from the next connection)" in `aa_advanced` switches to the CarPlay bridge (no restart). Since v2.0.0 it is installed together with everything else by the main screen button (GEM: `=>M.I.B.<=`),
-**"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"**;
+**"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"**;
 there is no separate Android Auto install button on the release card. The details (logs, removal) are on the screen
 `pmcp_advanced` → `aa_advanced`. Experimental cards (not releases) have "AA record" (diagnostics) on `pmcp_advanced` → `experimental`; the main
 screen installs the stable version. Since v1.9.0 (feeder v17) the AID keeps the Android Auto map while the phone sends
@@ -20,7 +20,7 @@ no picture; should it still show its loading screen, plug the phone in again.
 
 ## Android Auto on
 
-1. Main screen → **"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"** →
+1. Main screen → **"1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"** →
    `PMCP_INSTALL_ALL_OK`. It removes any earlier install first (back to the verified factory files, including the factory
    `gal`, only from its copy with the factory hash; otherwise it stops and changes nothing), then installs this card's set of
    everything, Android Auto included. Android Auto of earlier releases and of earlier experimental cards is replaced.

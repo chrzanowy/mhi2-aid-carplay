@@ -8,7 +8,7 @@ Android Auto) i tytuł utworu. Obraz idzie przez własny zapis MOST pmcp; „AA 
 w `aa_advanced` przełącza na bridge CarPlay (bez restartu). Od v1.9.0 (feeder v17) AID trzyma mapę Android Auto,
 gdy telefon nie wysyła obrazu; gdyby mimo to pokazał ekran ładowania, podłącz telefon ponownie.
 Od v2.0.0 instaluje się razem ze wszystkim innym przyciskiem na ekranie głównym (GEM: `=>M.I.B.<=`),
-**„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”**;
+**„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”**;
 osobnego przycisku instalacji Android Auto na karcie wydania nie ma. Szczegóły (logi, usuwanie) są na
 ekranie `pmcp_advanced` → `aa_advanced`.
 Karty eksperymentalne (nie wydania) mają „AA record” (diagnostyka) na `pmcp_advanced` → `experimental`; ekran główny
@@ -22,7 +22,7 @@ instaluje wersję stabilną.
 
 ## Włączenie Android Auto
 
-1. Ekran główny → **„1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”** →
+1. Ekran główny → **„1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”** →
    `PMCP_INSTALL_ALL_OK`. Najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych, także
    fabrycznego `gal`, tylko z kopii z fabrycznym hashem; inaczej zatrzymuje się i niczego nie zmienia), potem instaluje zestaw
    tej karty ze wszystkim, także z Android Auto. Android Auto z wcześniejszych wydań i z wcześniejszych kart eksperymentalnych

@@ -52,7 +52,7 @@ bajt w bajt bazowy `717fb53c`.
 
 ## Instalacja (przyciski GEM)
 
-Wszystko to robi przycisk „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)” na
+Wszystko to robi przycisk „1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)” na
 ekranie głównym. Pojedyncze kroki w `pmcp_advanced` → `features`:
 
 1. „Route guidance system on (iAP2 driver, iap2.cfg, reader)”: zapisuje fabryczny sterownik i cfg w `carplaymaps/rollback/`

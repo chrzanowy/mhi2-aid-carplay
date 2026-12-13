@@ -160,7 +160,7 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
    Sprawdź w GEM w nagłówku ekranu pmcp wersję: musi być ta z pierwszej linii `BUILD-MANIFEST.txt`.
 2. W aucie: GEM → `=>M.I.B.<=` (menu jest odchudzone: na karcie nie ma plików M.I.B., a ten ekran pokazuje od razu nasze
    główne przyciski, bez dodatkowych kliknięć). Ekran główny karty wydania (po angielsku):
-   - „1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)”:
+   - „1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”:
      najpierw usuwa każdą wcześniejszą instalację (powrót do zweryfikowanych plików fabrycznych; na fabrycznym radiu nie ma
      czego usuwać), potem instaluje od nowa: mapę (`map-square-kf10`, 30 kl./s, IDR co 10 klatek, nasz most pmcp-most),
      system prowadzenia (sterownik iAP2, `iap2.cfg`, reader), paczki Java nai, np, rg, zoom, dn, ui (jeden zestaw, jeden

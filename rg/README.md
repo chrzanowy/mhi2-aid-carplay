@@ -56,7 +56,7 @@ the base `717fb53c` byte for byte.
 
 ## Installation (GEM buttons)
 
-Button "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)" on the main screen does
+Button "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)" on the main screen does
 all of this. Single steps in `pmcp_advanced` → `features`:
 
 1. "Route guidance system on (iAP2 driver, iap2.cfg, reader)": saves the factory driver and cfg in `carplaymaps/rollback/`
