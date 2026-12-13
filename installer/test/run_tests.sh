@@ -2180,8 +2180,13 @@ PEOF
         grep -q "PMCP_FAIL=" "$W/out" && bad "v1.9.0 -> install: a PMCP_FAIL" || ok "v1.9.0 -> install: no PMCP_FAIL"
         for f in "$NPF" "$RGF" "$UIF"; do [ -f "$U/eso/hmi/lsd/jars/$f" ] && ok "v1.9.0 updated: $f in place" || bad "v1.9.0 updated: $f missing"; done
         ls "$U/eso/hmi/lsd/jars" | grep -E 'pmcp-[a-z]+-[0-9a-f]{8}\.jar' && bad "v1.9.0 updated: a hash-named JAR of v1.9.0 left" || ok "v1.9.0 updated: no JAR of v1.9.0 left"
-        new_start; unit_boot > /dev/null; run confirm; rc_is 0
-        new_start; gal_start > /dev/null; run confirm; rc_is 0
+        if [ "$NO_TRIAL" = 1 ]; then
+            expect_out "PMCP_INSTALL_ALL_OK" "v1.9.0 updated: release card, nothing to confirm"
+        else
+            new_start; unit_boot > /dev/null; run confirm; rc_is 0
+            new_start; gal_start > /dev/null; run confirm; rc_is 0
+        fi
+        new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
         expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
@@ -2210,8 +2215,13 @@ PEOF
         grep -q "PMCP_FAIL=" "$W/out" && bad "v2.0.0 -> install: a PMCP_FAIL" || ok "v2.0.0 -> install: no PMCP_FAIL"
         for f in "$NPF" "$RGF" "$UIF"; do [ -f "$U/eso/hmi/lsd/jars/$f" ] && ok "v2.0.0 updated: $f in place" || bad "v2.0.0 updated: $f missing"; done
         ls "$U/eso/hmi/lsd/jars" | grep -q 'pmcp-ui-202611' && bad "v2.0.0 updated: the ui JAR of v2.0.0 left" || ok "v2.0.0 updated: no ui JAR of v2.0.0 left"
-        new_start; unit_boot > /dev/null; run confirm; rc_is 0
-        new_start; gal_start > /dev/null; run confirm; rc_is 0
+        if [ "$NO_TRIAL" = 1 ]; then
+            expect_out "PMCP_INSTALL_ALL_OK" "v2.0.0 updated: release card, nothing to confirm"
+        else
+            new_start; unit_boot > /dev/null; run confirm; rc_is 0
+            new_start; gal_start > /dev/null; run confirm; rc_is 0
+        fi
+        new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v2.0.0 updated: our bridge pmcp-most"
         expect_out "variant $MAINV" "v2.0.0 updated: map $MAINV"
