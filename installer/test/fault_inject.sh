@@ -13,6 +13,8 @@
 #   PMCP_FAULT_QUICK=1: own chain only, no replay cross-check (daily); PMCP_FAULT_JOBS=N parallel workers (default 6).
 set -u
 SDB=$(cd "${1:?sd build dir}" && pwd); SH=${2:?shell}
+# release cards (user 2026-12-11) have no trial: the installer marks the set it made as confirmed (pmcp.sh NO_TRIAL=1)
+NO_TRIAL=$(sed -n 's/^NO_TRIAL="\([01]\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 H=$(cd "$(dirname "$0")" && pwd)
 PROJ=$(cd "$H/../.." && pwd)       # this project (any folder name)
@@ -205,7 +207,21 @@ one_target() {
         # marker existed before the action, e.g. java-off back to an earlier set); anything else loads untested
         now_id=${now_boot%% *}
         if [ "$bs" = "boot=yes" ] && [ "$now_boot" != "$before_boot" ] && [ ! -e "$W/tpl/mnt/persist/pmcp/ok.$now_id" ]; then
-            bad "[$target] kill@$n ($killed): untested set loads without a trial: '$now_boot' (was '$before_boot')"
+            if [ "$NO_TRIAL" = 1 ] && [ -e "$W/unit/mnt/persist/pmcp/ok.$now_id" ]; then
+                # release card (no trial, user 2026-12-11): the installer marks a set only after the change is complete,
+                # so a set it marked must be whole: every JAR it names is this card's file with this card's hash
+                for _j in ${now_boot#* }; do
+                    _want=$(awk -v f="jars/$_j" '$1 ~ /^JAR_/ && $4 == f {print $2}' "$W/sd/pmcp.sh")
+                    if [ -n "$_want" ]; then
+                        [ "$(shasum -a 256 "$U/eso/hmi/lsd/jars/$_j" 2>/dev/null | cut -d' ' -f1)" = "$_want" ] \
+                            || bad "[$target] kill@$n ($killed): marked set '$now_id' loads a JAR that is not this card's: $_j"
+                    else
+                        bad "[$target] kill@$n ($killed): marked set '$now_id' names a JAR this card does not have: $_j"
+                    fi
+                done
+            else
+                bad "[$target] kill@$n ($killed): untested set loads without a trial: '$now_boot' (was '$before_boot')"
+            fi
         fi
         # the gal wrapper may run the hook without a trial only for a set confirmed before the action
         gs=$(galsim)

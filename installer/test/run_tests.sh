@@ -2183,8 +2183,8 @@ PEOF
         if [ "$NO_TRIAL" = 1 ]; then
             expect_out "PMCP_INSTALL_ALL_OK" "v1.9.0 updated: release card, nothing to confirm"
         else
-            new_start; unit_boot > /dev/null; run confirm; rc_is 0
-            new_start; gal_start > /dev/null; run confirm; rc_is 0
+            # experimental cards: one Confirm, no trial start needed first (f0d716c); it confirms the Java and AA sets
+            new_start; unit_boot > /dev/null; gal_start > /dev/null; run confirm; rc_is 0
         fi
         new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
@@ -2218,8 +2218,8 @@ PEOF
         if [ "$NO_TRIAL" = 1 ]; then
             expect_out "PMCP_INSTALL_ALL_OK" "v2.0.0 updated: release card, nothing to confirm"
         else
-            new_start; unit_boot > /dev/null; run confirm; rc_is 0
-            new_start; gal_start > /dev/null; run confirm; rc_is 0
+            # experimental cards: one Confirm, no trial start needed first (f0d716c); it confirms the Java and AA sets
+            new_start; unit_boot > /dev/null; gal_start > /dev/null; run confirm; rc_is 0
         fi
         new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
