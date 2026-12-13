@@ -108,7 +108,9 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # manifest, key WL_SH; wlcp.sh checks its own payload), NOTICE/ to pmcp/notice/wl/. None = no WL bundle handed over yet.
 # v2.1.0 (user 2026-12-13): WL bundle 202612121212 (WL adeb1c9 = public ec2b0e5, tag wl-202612121212): the car-tested
 # WLTEST tree wlcp-202612121212 and the wl JAR 2f359f4e (same as WL_JAR_PIN).
-WL_BUNDLE_PIN = ("build/wl-bundle-202612121212.tar", "b515d2fddb72690039cf1553423ae286e8be3fac3e46b06efc2121001b25b61c", 1597440)
+# rc-next (user 2026-12-13, exp/RC only, not car-tested): WL bundle 202612132216 (WL 40d6995): wl JAR 202612132216
+# (81583db6, day/night from the factory DayNightService) and airplayd f9ea5a2c (quieter log); wlcp.sh logic unchanged.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612132216.tar", "136b7bb1d6c4f915e2db800ffa4778f4315b736c666e0545615e3e55ffda9051", 1597440)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
