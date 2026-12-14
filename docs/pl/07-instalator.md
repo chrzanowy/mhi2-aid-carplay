@@ -2,7 +2,7 @@
 
 Stan: **przetestowany w aucie (październik 2026; prowadzenie v1.4 listopad 2026).** Kod: [`installer/`](../../installer/).
 Build SD tworzy `installer/build_sd.py` (w katalogu wyjściowym `BUILD-MANIFEST.txt` z hashami wszystkich plików, wersja
-w GEM `pmcp-2.1.0-mu1161-791-<czas buildu RRRRMMDDGGMM>`, np. `pmcp-2.1.0-mu1161-791-202611291244`; końcówka to lokalny czas
+w GEM `pmcp-2.1.1-mu1161-791-<czas buildu RRRRMMDDGGMM>`, np. `pmcp-2.1.1-mu1161-791-202611291244`; końcówka to lokalny czas
 buildu, nie hash).
 Kartę instalacyjną składa `installer/build_card_install.py`, kartę ratunkową `installer/build_rescue.py`.
 
