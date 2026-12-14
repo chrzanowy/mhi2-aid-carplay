@@ -278,6 +278,10 @@ if PROFILE_ID == "MU1161":
                               "2d8ab92d3f10a3fc2cf3342716b3cd52656d94721d774b0bb3e99d3050cd6dee", 7777,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
+# WL_INSTALLER: this card carries WL's sub-installer (manifest key WL_SH) and runs it in Install all, Remove everything,
+# log-clear and Status. Release cards only (user 2026-12-14): the experimental card takes just the wl JAR from the bundle
+# and never touches WL itself; the WLTEST card (WL project) installs, updates and removes WL.
+WL_INSTALLER = False
 if WL_BUNDLE and PROFILE_ID == "MU1161":
     # the WL bundle's files reach the card from a private extraction (every file was checked against the pinned bundle)
     import atexit
@@ -290,8 +294,10 @@ if WL_BUNDLE and PROFILE_ID == "MU1161":
     _f = WL_BUNDLE["files"]
     PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (WL_DIR / "jar/pmcp-wl.jar", sha256_of(_f["jar/pmcp-wl.jar"]),
                                              len(_f["jar/pmcp-wl.jar"]), "jars/pmcp-wl-%s.jar" % JAR_DATES["wl"])
-    PAYLOAD_BY_PROFILE["MU1161"]["WL_SH"] = (WL_DIR / "wlcp/wlcp.sh", sha256_of(_f["wlcp/wlcp.sh"]),
-                                            len(_f["wlcp/wlcp.sh"]), "wlcp/wlcp.sh")
+    if not IS_EXP:
+        WL_INSTALLER = True
+        PAYLOAD_BY_PROFILE["MU1161"]["WL_SH"] = (WL_DIR / "wlcp/wlcp.sh", sha256_of(_f["wlcp/wlcp.sh"]),
+                                                len(_f["wlcp/wlcp.sh"]), "wlcp/wlcp.sh")
 elif IS_EXP and PROFILE_ID == "MU1161":
     # the WL HMI hook (Java package wl, experimental only; see WL_JAR_PIN)
     PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (PROJ / WL_JAR_PIN[0], WL_JAR_PIN[1], WL_JAR_PIN[2],
@@ -714,7 +720,7 @@ def menu_entries():
            ("reinstall", REINSTALL, "10. Reinstall: remove everything, then this card's versions of what was on")]
     if True:   # every card since 2026-11-29 (user): one installer; experimental extras on the experimental screen
         top = [("install-all", INSTALL_ALL, ("1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
-                                             if WL_BUNDLE else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
+                                             if WL_INSTALLER else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
                ("confirm", "confirm", "2. Confirm: keep everything (any time after 1, no test needed)"),
                ("retry", "retry", "3. Try again: the next start is a new trial"),
                ("status", "status", "4. Status (read-only)"),
@@ -786,12 +792,8 @@ EXP_MENU = [] if not IS_EXP else [
     ("aa-regrant-off", "aa-regrant off", "AA cluster re-grant: off (default)"),
     # A215-AA: feeder v17 "nothing changed" pictures while the phone is silent (aa-extra.conf)
     ("aa-keepalive-on", "aa-keepalive on", "AA map keep-alive while the phone sends nothing: on (default)"),
-    ("aa-keepalive-off", "aa-keepalive off", "AA map keep-alive: off (test only)")] + ([
-    # wireless CarPlay diagnostics (user 2026-12-09 via WL: only these two on the experimental screen), run by WL's wlcp.sh
-    ("wl-telnet-on", "wl telnet-wifi-on", "WL diagnostics: read-only telnet over the hotspot on (this start only)"),
-    ("wl-telnet-off", "wl telnet-wifi-off", "WL diagnostics: telnet over the hotspot off"),
-    ("wl-logs-save", "wl wl-logs-save", "WL save logs: this start's WL logs to the unit (for the log card)")]
-    if WL_BUNDLE else [])
+    ("aa-keepalive-off", "aa-keepalive off", "AA map keep-alive: off (test only)")]
+# (no WL buttons here since 2026-12-14: WL's diagnostics are on the WLTEST card, which owns WL on experimental units)
 
 
 # main menu 4, in order: unsupported route guidance / Java files back to factory (features-reset), an earlier card's
@@ -894,10 +896,11 @@ def main():
         dst.write_bytes(data)
         rows.append((key, h, size, rel))
 
-    if WL_BUNDLE and "WL_SH" in PAYLOAD:
-        # the rest of WL's sub-installer tree next to wlcp.sh (wlcp.sh checks these itself), and WL's NOTICE texts
+    if WL_BUNDLE and "JAR_wl" in PAYLOAD:
+        # WL's NOTICE texts (for the wl JAR on every card); the rest of WL's sub-installer tree next to wlcp.sh only on a
+        # card with WL_INSTALLER (wlcp.sh checks these itself)
         for p, data in sorted(WL_BUNDLE["files"].items()):
-            if p.startswith("wlcp/") and p != "wlcp/wlcp.sh":
+            if p.startswith("wlcp/") and p != "wlcp/wlcp.sh" and "WL_SH" in PAYLOAD:
                 dst = pm / "payload" / p
             elif p.startswith("NOTICE/"):
                 dst = pm / "notice/wl" / p[len("NOTICE/"):]

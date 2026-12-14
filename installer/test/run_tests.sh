@@ -214,6 +214,29 @@ wl_join_tests() {
         PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; echo $? > "$W/rc"; noexec "1 (install-all.sh, wl)"
     }
     calls() { [ -f "$WLC" ] && tr '\n' ' ' < "$WLC"; }
+    # experimental card (user 2026-12-14): only the wl JAR from the bundle; WL itself belongs to the WLTEST card
+    if [ $EXPC = yes ]; then
+        [ -z "$(msha WL_SH)" ] && [ ! -e "$SDB/pmcp/payload/wlcp" ] && ok "exp card: no WL_SH, no WL sub-installer" || bad "exp card carries WL's installer"
+        [ -n "$(jsha wl)" ] && [ "$(jdate wl)" = 202612091200 ] && ok "exp card: wl JAR from the bundle, date = bundle version" || bad "wl JAR date $(jdate wl)"
+        [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "exp card: WL NOTICE kept (for the wl JAR)" || bad "exp card: WL NOTICE missing"
+        grep -q '1\. Install all:.*wireless CarPlay' "$SDB/esd/Launcher-sda0.esd" && bad "exp button 1 names wireless CarPlay" || ok "exp button 1 without wireless CarPlay"
+        ls "$W/sd/menu" | grep -q '^wl-' && bad "exp card: WL buttons left" || ok "exp card: no WL buttons"
+        fresh_unit; mkdir -p "$W/unit/mnt/app/wlcp/bt"; echo keep > "$W/unit/mnt/app/wlcp/bt/wlcpd"   # WL installed by WLTEST
+        factory=$(snapshot "$W/unit")
+        wl_iall; rc_is 0
+        expect_out "PMCP_INSTALL_ALL_OK" "exp Install all OK"
+        grep -q -- "- wl-install" "$W/out" && bad "exp Install all ran a WL step" || ok "exp Install all: no WL step"
+        grep -q "java-on wl" "$W/out" && ok "exp Install all: wl JAR step" || bad "exp Install all: no java-on wl"
+        grep -q "pmcp-wl-" "$U/carplaymaps/HMI_BOOT" && ok "exp: wl JAR in the loaded set" || bad "exp: wl JAR not in HMI_BOOT"
+        run status; rc_is 0
+        run log-clear; rc_is 0
+        run wl wl-logs-save; rc_is 1; expect_out "UNKNOWN_ACTION_wl" "exp: pmcp.sh wl is gone"
+        restore_exact "exp Remove everything: the exact factory tree of CarPlay and AA"
+        [ ! -e "$WLC" ] && ok "exp card: wlcp.sh never called (Install all, Status, log-clear, Remove everything)" || bad "calls: $(calls)"
+        [ "$(cat "$W/unit/mnt/app/wlcp/bt/wlcpd" 2>/dev/null)" = keep ] && ok "exp card: WL's files untouched" || bad "exp card changed WL's files"
+        unset PMCP_TEST_KSH
+        return 0
+    fi
     [ -n "$(msha WL_SH)" ] && [ -f "$SDB/pmcp/payload/wlcp/wlcp.sh" ] && [ -f "$SDB/pmcp/payload/wlcp/payload/bt/wlcpd" ] \
         && ok "card: WL_SH in the manifest, WL's tree in payload/wlcp" || bad "card: WL tree"
     [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "card: WL NOTICE in pmcp/notice/wl" || bad "card: WL NOTICE missing"
@@ -258,14 +281,6 @@ wl_join_tests() {
     wl_iall; rc_is 0
     expect_out "PMCP_FAIL=" "changed wlcp.sh: Install all refused"
     [ ! -e "$U/carplaymaps" ] && [ ! -e "$WLC" ] && ok "changed wlcp.sh: nothing installed, wlcp.sh never run" || bad "changed wlcp.sh: something ran"
-    # experimental screen: WL diagnostics through pmcp.sh wl (only the allowed actions)
-    if [ $EXPC = yes ]; then
-        start_unit; run wl wl-logs-save; rc_is 0; expect_out "PMCP_WL_OK wl-logs-save" "wl wl-logs-save through wlcp.sh"
-        run wl wl-reset; rc_is 1; expect_out "WL_ACTION_NOT_ALLOWED_wl-reset" "wl: other actions refused"
-        [ "$(calls)" = "wl-logs-save " ] && ok "wl: only the allowed action reached wlcp.sh" || bad "calls: $(calls)"
-        [ -f "$W/sd/menu/wl-logs-save.sh" ] && [ -f "$W/sd/menu/wl-telnet-on.sh" ] && [ ! -e "$W/sd/menu/wl-reset.sh" ] \
-            && ok "experimental screen: WL telnet on/off and save logs only" || bad "WL buttons"
-    fi
     unset PMCP_TEST_KSH
 }
 
@@ -683,7 +698,7 @@ PY
             # v2.0 (A227): the MOST bridge switch on every card with pmcp-most
             "bridge pmcp-most"|"bridge mathsls"|bridge-status)
                 [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] || bad "Bridge button without the pmcp-most payload: $args" ;;
-            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make"|"wl telnet-wifi-on"|"wl telnet-wifi-off"|"wl wl-logs-save")
+            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
                 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) ;; *) bad "experimental button on a release card: $args" ;; esac ;;
             *) bad "unexpected button command in $(basename "$m"): $args" ;;
         esac
@@ -727,7 +742,8 @@ PY
             && ok "main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "main screen: $main"
         [ "$labels" = 123456 ] && ok "main screen buttons numbered 1-6" || bad "main numbering: $labels"
     fi
-    grep -q '"1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)"' "$SDB/esd/Launcher-sda0.esd" \
+    _b1wl=""; [ -n "$(msha WL_SH)" ] && _b1wl=", wireless CarPlay"   # a card with WL's installer (release + WL bundle)
+    grep -q "\"1. Install all: CarPlay map, route guidance, extras, Android Auto$_b1wl (factory first, then everything fresh; reboot after)\"" "$SDB/esd/Launcher-sda0.esd" \
         && ok "release button 1 label" || bad "release button 1 label"
     for _m in map-install aa-install features-on reinstall; do [ ! -e "$SDB/pmcp/menu/$_m.sh" ] || bad "release card still has $_m.sh"; done
     grep -v '^ *#' "$SDB/pmcp/pmcp.sh" | grep -q -E '2\. Install CarPlay|4\. Install additional|8\. Remove everything|5\. Confirm' && bad "release pmcp.sh names buttons of the experimental menu" || ok "release pmcp.sh messages name the release buttons" ;;

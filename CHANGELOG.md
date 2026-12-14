@@ -3,6 +3,13 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **Experimental cards no longer install wireless CarPlay.** They carry only the `wl` JAR from the WL bundle (installed
+  by "1. Install all" like the other Java packages) and never run WL's installer: Install all, Remove everything,
+  Delete saved logs and Status leave WL alone, and the WL diagnostics buttons are gone from the experimental screen. On
+  test units WL is installed, updated and removed by the WL project's own test card. Release cards are unchanged.
+
 ## v2.1.0 (2026-12-13)
 
 Installer version `pmcp-2.1.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-12-11/13 with
