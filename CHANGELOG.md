@@ -10,6 +10,16 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   Delete saved logs and Status leave WL alone, and the WL diagnostics buttons are gone from the experimental screen. On
   test units WL is installed, updated and removed by the WL project's own test card. Release cards are unchanged.
 
+## v2.1.1 (2026-12-14)
+
+Installer version `pmcp-2.1.1-mu1161-791-<build time YYYYMMDDHHMM>`. Hotfix, one change:
+
+- **Wireless CarPlay: sound and microphone on by default** (issue #10, reported by vitor-uraeus). A fresh install from
+  v2.1.0 switched on only the picture, so music, calls and Siri had no sound over wireless CarPlay, and the release card
+  has no button to switch them on. Now a new install switches sound and microphone on, and an install over an earlier
+  one does it once per unit (a later manual switch-off is kept). WL bundle 202612142230; the `wl` JAR and every other
+  file are the v2.1.0 ones. Update: run "1. Install all" from the v2.1.1 card.
+
 ## v2.1.0 (2026-12-13)
 
 Installer version `pmcp-2.1.0-mu1161-791-<build time YYYYMMDDHHMM>`. Tested in the car on 2026-12-11/13 with

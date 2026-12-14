@@ -42,11 +42,11 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.1.0-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.1.1-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.1.0-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.1.1-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
@@ -108,9 +108,13 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # manifest, key WL_SH; wlcp.sh checks its own payload), NOTICE/ to pmcp/notice/wl/. None = no WL bundle handed over yet.
 # v2.1.0 (user 2026-12-13): WL bundle 202612121212 (WL adeb1c9 = public ec2b0e5, tag wl-202612121212): the car-tested
 # WLTEST tree wlcp-202612121212 and the wl JAR 2f359f4e (same as WL_JAR_PIN).
-# rc-next (user 2026-12-13, exp/RC only, not car-tested): WL bundle 202612132216 (WL 40d6995): wl JAR 202612132216
+# v2.1.1 (user 2026-12-14, hotfix for issue #10 only): WL bundle 202612142230 (WL e276df0 = adeb1c9 + eccbd84 + tests):
+# the v2.1.0 content plus sound and mic on (AUDIO_ON, MIC_ON) for a new install and once per unit for any install without
+# /mnt/persist/wlcp/MEDIA_DEFAULTS_2. Differs from 202612121212 only in wlcp/wlcp.sh, MANIFEST and NOTICE/WL-SOURCE.txt;
+# the wl JAR (2f359f4e) and every binary and config are the v2.1.0 ones.
+# RC (user 2026-12-13, exp/RC only, not car-tested): WL bundle 202612132216 (WL 40d6995): wl JAR 202612132216
 # (81583db6, day/night from the factory DayNightService) and airplayd f9ea5a2c (quieter log); wlcp.sh logic unchanged.
-# rc-next (user 2026-12-14, not car-tested): WL bundle 202612142223 (WL 1f35b63 = 40d6995 + dab4e77 + 1f35b63, local in
+# RC (user 2026-12-14, not car-tested): WL bundle 202612142223 (WL 1f35b63 = 40d6995 + dab4e77 + 1f35b63, local in
 # WL): issue #10, a new install and the first install without /mnt/persist/wlcp/MEDIA_DEFAULTS_2 switch sound and mic on
 # (AUDIO_ON, MIC_ON) once per unit; wlcpd.conf ident_dup_params = no (iAP2 identification without repeated transport
 # sub-parameters, iOS 27 "CarPlay Ultra" prompt, after luka-dev 5de7216). wl JAR unchanged (81583db6).
