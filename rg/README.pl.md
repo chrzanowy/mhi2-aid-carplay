@@ -173,7 +173,9 @@ do manewru zostają. Zmiana widoku wysyła te cztery funkcje ponownie przy nast�
   z pamięci, cofnięcie zegara czyta ponownie); każdy błąd znaczy „bieżąca”.
 - Następna droga = droga najbliższego manewru, iAP2 0x5202 klucz 4 (to pole, które `passedRoad()` czyta dla manewrów
   minionych), z tą samą ważnością trasy co bieżąca droga. Gdy manewr nie ma drogi (albo trasa jest przeliczana), pole
-  wraca do bieżącej drogi jak dotąd (0x5201 klucz 3, inaczej droga manewru na pewno minionego), inaczej jest puste.
+  wraca do bieżącej drogi jak dotąd (0x5201 klucz 3, inaczej droga manewru na pewno minionego), inaczej jest puste. Jak dla drogi z 0x5201 brak klucza 4 to stan bez zmian: odświeżenie
+  tego samego indeksu manewru bez klucza 4 zostawia drogę, obecny klucz 4 (też pusty) ją zastępuje, nowy indeks zaczyna
+  od pustej, a przeliczenie trasy, koniec trasy lub zmiana źródła ją kasują.
 - Bez pliku `RoadName.shown()` to dokładnie `RoadName.current()`, więc wynik jest taki jak wcześniej. Android Auto
   (połączenie 3) zawsze pokazuje bieżącą drogę i flaga nie jest czytana (jego hook nie wysyła drogi manewru).
 - `adapter-status.txt` zostawia `road_present` bieżącej drogi. Testy: `TestRoadNext` (model, błędy flagi, częstość

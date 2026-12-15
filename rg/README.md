@@ -177,7 +177,9 @@ the AA block packages into the same jar. Test: `rg/lanes/TestAa11.java` (`AA11_P
 - Next road = the road of the upcoming (head) manoeuvre, iAP2 0x5202 key 4 (the field `passedRoad()` already reads for
   passed manoeuvres), with the same route lease as the current road. If that manoeuvre has no road (or the route is
   being recalculated) the field falls back to the current road as before (0x5201 key 3, else the road of a manoeuvre
-  proven passed), else it stays empty.
+  proven passed), else it stays empty. As for the 0x5201 road, an omitted key 4 is unchanged state: a refresh of
+  the same manoeuvre index without key 4 keeps its road, a present key 4 (also empty) replaces it, a new index starts
+  empty, and a reroute, route end or source change drops it.
 - Without the file `RoadName.shown()` is exactly `RoadName.current()`, so the output is the same as before. Android
   Auto (connection 3) always shows the current road and the flag is not read (its hook sends no manoeuvre road).
 - `adapter-status.txt` keeps `road_present` of the current road. Tests: `TestRoadNext` (model, flag errors, read rate,

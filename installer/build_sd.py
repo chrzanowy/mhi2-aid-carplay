@@ -66,8 +66,8 @@ MIB_SCREEN = "=>M.I.B.<="
 # JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
-JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612152307", "zoom": "202610241919",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612152307", "wl": "202612121212"}
+JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612152319", "zoom": "202610241919",
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612152319", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -215,10 +215,11 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # pmcp-guidance7.jar (experimental card 9c0c4493, in the car 2026-11-12, A174); earlier ones pmcp-guidance*.jar.
     # A220: + rg/lanes/component.py (route-guidance display component 1 as well as 16, wireless CarPlay); was 308714b2.
     # 2026-11-29: KombiView's log in /mnt/ota/pmcp/logs (16 KB + .1, only while that directory exists); was ad5798b8.
-    # 202612152307 (2.2, issue #12): rg/lanes/roadnext.py, the settings row "Road name on AID" (Next road = the upcoming
-    # maneuver's road, /mnt/persist/pmcp/ROAD_NAME_NEXT, read at most once per second; CarPlay only); folder dated; was fd038204.
-    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152307/pmcp-rg.jar",
-               "ed5506363d945d96562d7047d98cdfda20873294bd145a0aa484bc44cefc7276", 67858, "jars/pmcp-rg-202612152307.jar"),
+    # 202612152319 (2.2, issue #12): rg/lanes/roadnext.py, the settings row "Road name on AID" (Next road = the upcoming
+    # maneuver's road, /mnt/persist/pmcp/ROAD_NAME_NEXT, read at most once per second; CarPlay only; the road sticks to its maneuver over
+    # key-4-less refreshes); folder dated; was fd038204.
+    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152319/pmcp-rg.jar",
+               "b6edbe0ea0e55cdf651bb770a2f2fe79a22347df8e97ec714d203a100503786c", 67946, "jars/pmcp-rg-202612152319.jar"),
     "JAR_zoom": (PROJ / "build/extras-mu1161-v2/pmcp-zoom.jar",
                  "046f48210dbee3177fbaa2a25f69154b56055f59b074fced1a0202700dd78d7b", 4740, "jars/pmcp-zoom-202610241919.jar"),
     "JAR_dn": (PROJ / "build/extras-mu1161-v2/pmcp-dn.jar",
@@ -234,14 +235,14 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # 202612091156: row "Navigation map on AID" (AID_MAP_OFF; reader = our supervisor or AA feeder v23); was 48f178ac.
     # 202612121049: scrolling rows (factory list clone) and extension API 2 (Page2: 24 rows, 16 choices); API 1 unchanged;
     # speed-limit hint names the GEM screen "features" (was features_advanced).
-    # 202612152307 (2.2, issue #12): row "Road name on AID" (Current road / Next road, ROAD_NAME_NEXT); our page scrolls when
+    # 202612152319 (2.2, issue #12): row "Road name on AID" (Current road / Next road, ROAD_NAME_NEXT; Next needs rg >= 202612152307); our page scrolls when
     # the note would not fit under its rows (five rows); was 7b491919.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612152307/pmcp-ui.jar",
-               "f5fcab1d791180d3906e16168dbd55fd176082080364f7a18c9fd1e13a294da1", 48270, "jars/pmcp-ui-202612152307.jar"),
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612152319/pmcp-ui.jar",
+               "860962ae8070bf248a5a6906be108d2074c06709e33efdd879b64247439b6e0b", 48616, "jars/pmcp-ui-202612152319.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
-    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152307/ipod-drvr-iap2-gated.so",
+    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152319/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
-    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152307/iap2.cfg",
+    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612152319/iap2.cfg",
                "c61407d9c6cd0d2529afedad0c9a120d5da5a504739e273bbb3dbea1e0b9b491", 6079, "rg/iap2.cfg"),
     # rgi-observer pmcp-r1 (rg/reader/, prebuilt in the repository): a stuck driver read costs one invalid record, not the reader
     "RG_READER": (PROJ / "rg/reader/prebuilt/rgi-observer",

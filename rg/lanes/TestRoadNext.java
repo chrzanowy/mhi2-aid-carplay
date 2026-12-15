@@ -41,20 +41,37 @@ public final class TestRoadNext {
         // the head moves on: the next maneuver's road follows, the current road stays the phone's
         feed.add(0x5201,route(new int[]{20},null));f=feed.read();t=f.changed;
         check(f.nextRoad.equals("Third Road")&&RoadName.shown(f,t).equals("Third Road"),"head advanced: its road");
-        // upcoming maneuver without a road: fallback to the current road
+        // a refresh of the same maneuver without key 4 (lane/distance only) is a delta: its road stays
         feed.add(0x5202,maneuver(20,null));f=feed.read();t=f.changed;
-        check(f.nextRoad.equals("")&&RoadName.shown(f,t).equals("Main Street"),"no maneuver road: current road");
+        check(f.nextRoad.equals("Third Road")&&RoadName.shown(f,t).equals("Third Road"),"refresh without key 4 keeps the road");
+        feed.add(0x5202,maneuver(20,null));f=feed.read();
+        check(f.nextRoad.equals("Third Road"),"second refresh without key 4 keeps the road");
+        // an explicit empty key 4 clears it: fallback to the current road
         feed.add(0x5202,maneuver(20,""));f=feed.read();t=f.changed;
-        check(f.nextRoad.equals("")&&RoadName.shown(f,t).equals("Main Street"),"empty maneuver road: current road");
-        // reroute: no maneuver, current road kept
-        feed.add(0x5202,maneuver(20,"Third Road"));feed.read();
+        check(f.nextRoad.equals("")&&RoadName.shown(f,t).equals("Main Street"),"explicit empty maneuver road: current road");
+        feed.add(0x5202,maneuver(20,null));f=feed.read();
+        check(f.nextRoad.equals(""),"after an explicit empty, a refresh keeps it empty");
+        feed.add(0x5202,maneuver(20,"Third Road"));f=feed.read();
+        check(f.nextRoad.equals("Third Road"),"a new key 4 restores the road");
+        // a new head index without key 4: no road of its own (never the old maneuver's), fallback current
+        feed.add(0x5201,route(new int[]{30},null));feed.add(0x5202,maneuver(30,null));f=feed.read();t=f.changed;
+        check(f.nextRoad.equals("")&&RoadName.shown(f,t).equals("Main Street"),"new index without key 4: current road");
+        // reroute: no maneuver, current road kept; the old maneuver roads are dropped
+        feed.add(0x5202,maneuver(30,"Fourth Road"));f=feed.read();check(f.nextRoad.equals("Fourth Road"),"head 30 road");
         feed.add(0x5201,TestLanes.join(TestLanes.tlv(0,TestLanes.u16(16)),TestLanes.tlv(1,new byte[]{5})));f=feed.read();
         check(f.nextRoad.equals("")&&RoadName.shown(f,f.changed).equals(RoadName.current(f,f.changed)),"reroute: current road");
+        feed.add(0x5201,route(new int[]{30},null));feed.add(0x5202,maneuver(30,null));f=feed.read();
+        check(f.nextRoad.equals("")&&RoadName.shown(f,f.changed).equals(RoadName.current(f,f.changed)),"reroute cleared the sticky road");
+        // route end clears too
+        feed.add(0x5202,maneuver(30,"Fifth Road"));feed.read();
+        feed.add(0x5201,TestLanes.join(TestLanes.tlv(0,TestLanes.u16(16)),TestLanes.tlv(1,new byte[]{0})));feed.read();
+        feed.add(0x5201,route(new int[]{30},null));feed.add(0x5202,maneuver(30,null));f=feed.read();
+        check(f.nextRoad.equals(""),"route end cleared the sticky road");
         // no current road from the phone: the passed maneuver's road, then the next road with the flag
         feed=new TestLanes.Feed();
         feed.add(0x5201,route(new int[]{10,20},null));feed.add(0x5202,maneuver(10,"Passed Road"));feed.add(0x5202,maneuver(20,null));
         f=feed.read();t=f.changed;
-        check(f.currentRoad.equals("")&&RoadName.shown(f,t).equals("Passed Road"),"flag, before the passed proof: next road");
+        check(f.currentRoad.equals("")&&RoadName.shown(f,t).equals("Passed Road"),"flag: the head maneuver's road is shown (maneuver 10, not yet passed)");
         feed.add(0x5201,route(new int[]{20},null));f=feed.read();t=f.changed;
         check(f.currentRoad.equals("Passed Road")&&f.nextRoad.equals("")&&RoadName.shown(f,t).equals("Passed Road"),"next unknown: passed road");
         // nothing known: empty

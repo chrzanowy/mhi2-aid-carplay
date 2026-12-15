@@ -16,6 +16,8 @@ import java.io.FileOutputStream;
 final class RoadNameSetting extends Setting {
     static final String[] LABELS = {"Current road", "Next road"};
     static final byte[] DATA = {'n', 'e', 'x', 't', '\n'};
+    /** The first rg (JAR date, set id part "rg-DATE") that reads ROAD_NAME_NEXT (rg/lanes/RoadNameMode.java). */
+    static final String RG_MIN_DATE = "202612152307";
 
     private final String persist;
     private final String flag;
@@ -69,11 +71,41 @@ final class RoadNameSetting extends Setting {
             if (!SpeedLimitSetting.hasPackage(set, "rg")) {
                 return "Needs the route guidance package (rg).";
             }
+            if (!rgReads(set)) {
+                return "Needs route guidance (rg) from pmcp 2.2 or later: Install all from a newer card.";
+            }
             return null;
         } catch (Throwable error) {
             UiLog.log("ROAD_NAME_CHECK_FAILED", error);
             return "Cannot read the package state.";
         }
+    }
+
+    /** true when the set's rg part is "rg-DATE" with a 12-digit DATE >= RG_MIN_DATE (older rg ignores the flag). */
+    static boolean rgReads(String set) {
+        int start = 0;
+        while (start <= set.length()) {
+            int plus = set.indexOf('+', start);
+            String part = plus < 0 ? set.substring(start) : set.substring(start, plus);
+            if (part.startsWith("rg-")) {
+                String date = part.substring(3);
+                if (date.length() != 12) {
+                    return false;
+                }
+                for (int k = 0; k < 12; k++) {
+                    char c = date.charAt(k);
+                    if (c < '0' || c > '9') {
+                        return false;
+                    }
+                }
+                return date.compareTo(RG_MIN_DATE) >= 0;
+            }
+            if (plus < 0) {
+                return false;
+            }
+            start = plus + 1;
+        }
+        return false;
     }
 
     String hint() {

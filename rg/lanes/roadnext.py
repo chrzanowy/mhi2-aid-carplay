@@ -7,6 +7,8 @@ after wl.py), on the staged copies only.
 
   LiveModel  Frame.nextRoad: the road of the upcoming (head) maneuver, iAP2 0x5202 key 4 (the same field passedRoad()
              reads for passed maneuvers); "" while rerouting, without a current maneuver, or when the text is invalid.
+             Delta rule as for the 0x5201 road: a refresh of the same maneuver index without key 4 keeps its road, a
+             present key 4 (also empty) replaces it, a new index starts empty; cache resets drop it.
   RoadName   shown(f,time): with the flag /mnt/persist/pmcp/ROAD_NAME_NEXT (RoadNameMode, read at most once per second,
              any error = current) and a fresh active route, nextRoad when it is not empty; otherwise current(f,time)
              unchanged (0x5201 key 3, else the road of a maneuver proven passed, else ""). Android Auto (phone 3) always
@@ -47,10 +49,19 @@ s = patch(s, """        Frame(boolean a,int m,int d,int distance,int remaining,i
 s = patch(s, "routeStatusAt,currentRoad,roadAt,rerouting?reroutingType:maneuverType());",
           "routeStatusAt,currentRoad,roadAt,rerouting?reroutingType:maneuverType(),rerouting?\"\":nextRoad());",
           "frame()")
+s = patch(s, "        boolean[] has = new boolean[21];\n",
+          "        boolean[] has = new boolean[21];\n"
+          "        /** pmcp #12: this maneuver's road (key 4), kept over a refresh of the same index without key 4. */\n"
+          "        String road=\"\";\n", "Message.road")
+# 0x5202 deltas: an omitted key 4 is unchanged state for the SAME maneuver index (as the 0x5201 road); a present key
+# (also empty) replaces it; a new index starts empty. Every cache reset (reroute, route end, source change) drops it.
+s = patch(s, "            cache[slot]=m; ages[slot]=++age;\n",
+          "            if(m.has[4]){try{m.road=RoadName.decode(m.raw[4]);}catch(Throwable t){m.road=\"\";}}\n"
+          "            else if(cache[slot]!=null && cache[slot].v[1]==m.v[1] && cache[slot].road!=null)m.road=cache[slot].road;\n"
+          "            cache[slot]=m; ages[slot]=++age;\n", "sticky maneuver road")
 s = patch(s, "    private int maneuverType(){",
           "    // pmcp #12: the road of the upcoming (head) maneuver; \"\" when there is none or its text is invalid\n"
-          "    private String nextRoad(){Message m=current();if(m==null || !m.has[4])return \"\";"
-          "try{return RoadName.decode(m.raw[4]);}catch(Throwable t){return \"\";}}\n"
+          "    private String nextRoad(){Message m=current();return m==null || m.road==null?\"\":m.road;}\n"
           "    private int maneuverType(){", "nextRoad()")
 p.write_text(s)
 

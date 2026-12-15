@@ -1078,8 +1078,19 @@ public final class TestUi {
         check(r.blocked(1) != null, "no Java set: Next road blocked");
         Files.write(boot, "np-8b4ce2fa+sl-37b5d948 use=yes\n".getBytes(StandardCharsets.US_ASCII));
         check(r.blocked(1) != null && !Files.exists(flag), "set without rg: blocked, nothing written");
+        Files.write(boot, "np-202611291603+rg-202611291603+sl-202611041257 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null && r.blocked(1).indexOf("2.2") >= 0 && error1(r) != null && !Files.exists(flag),
+                "rg older than 202612152307 (no flag reader): Next road blocked, nothing written");
+        check(r.blocked(0) == null, "old rg: Current road still allowed");
         Files.write(boot, "np-8b4ce2fa+rg-ed550636+sl-37b5d948 use=yes\n".getBytes(StandardCharsets.US_ASCII));
-        check(r.blocked(1) == null, "set with rg: free");
+        check(r.blocked(1) != null, "rg with a hash id (old set): blocked");
+        check(!RoadNameSetting.rgReads("rg-20261215230") && !RoadNameSetting.rgReads("rg-2026121523O7")
+                && !RoadNameSetting.rgReads("rgx-202701010000") && RoadNameSetting.rgReads("nai-202610241919+rg-202612152307")
+                && RoadNameSetting.rgReads("rg-202701010000") && !RoadNameSetting.rgReads(""), "rg date parsing");
+        Files.write(boot, "np-202611291603+rg-202612152307+sl-202611041257 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "set with rg 202612152307: free");
+        Files.write(boot, "np-202611291603+rg-202701010000 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "set with a newer rg: free");
         Files.write(staged, "junk".getBytes(StandardCharsets.US_ASCII));
         check(r.select(1).startsWith("Saved") && Files.isRegularFile(flag) && r.current() == 1
                 && "Next road".equals(r.valueText()), "Next road saved: flag file");
@@ -1101,7 +1112,7 @@ public final class TestUi {
         check(threw, "unknown choice rejected");
         Path bare = tmp.resolve("roadname-bare");
         Files.createDirectories(bare.resolve("mnt/app/carplaymaps"));
-        Files.write(bare.resolve("mnt/app/carplaymaps/HMI_BOOT"), "rg-ed550636 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        Files.write(bare.resolve("mnt/app/carplaymaps/HMI_BOOT"), "rg-202612152307 use=yes\n".getBytes(StandardCharsets.US_ASCII));
         RoadNameSetting b = new RoadNameSetting(bare.toString());
         check(b.blocked(0) != null && b.blocked(1) != null && error(b) != null
                 && !Files.exists(bare.resolve("mnt/persist/pmcp")), "no pmcp persist dir: blocked, nothing made");
@@ -1162,6 +1173,15 @@ public final class TestUi {
     static String error(Setting s) {
         try {
             s.select(0);
+            return null;
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+    }
+
+    static String error1(Setting s) {
+        try {
+            s.select(1);
             return null;
         } catch (Exception e) {
             return e.getMessage();
