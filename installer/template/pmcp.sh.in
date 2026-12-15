@@ -62,6 +62,8 @@
 #                               factory path; displaymanager.json, from the next unit start; needs this card's Java set
 #   pmcp.sh dm-link drop|make   this start only (RAM): remove the link (the encoder finds no MOST path) or make it again
 #   pmcp.sh dm-diag             read-only: path, link, the encoder's log lines and open files; saved to logs/dm-diag-N.txt
+#   pmcp.sh teardown on|off     dio_manager teardown shim (dio-teardown/): off = flag $PERSIST/TEARDOWN_SHIM_OFF, the
+#                               wrapper does not preload pmcp-teardown.so; from the next unit start
 #@@EXP_END
 #   pmcp.sh speedlimit-mode MODE  optional native VW limit (package sl): off (default); turnto = before the street that rg
 #                               writes to TurnToInfo (needs rg); street = trial, in CurrentPositionInfo only
@@ -1548,6 +1550,11 @@ EOF
             cp "$PAYLOAD/$3" "$NEW/${_i_kv#*:}" && chmod 755 "$NEW/${_i_kv#*:}" || fail "COPY_${_i_kv%%:*}"
         done
         chmod 755 "$NEW/bridge/mathsls" "$NEW/bridge/carplay-cluster-supervisor.mathsls" || fail "CHMOD_FAILED"
+        # the teardown shim (only the pmcp-most wrapper preloads it)
+        set -- `manifest_get PMCP_TEARDOWN`
+        if [ -n "$1" ]; then
+            cp "$PAYLOAD/$3" "$NEW/pmcp-teardown.so" && chmod 644 "$NEW/pmcp-teardown.so" || fail "COPY_PMCP_TEARDOWN"
+        fi
     fi
     cp "$0" "$NEW/tools/pmcp.sh" && cp "$SD/bin/sha256.awk" "$NEW/tools/sha256.awk" || fail "TOOLS_COPY_FAILED"
     echo "$PMCP_VERSION" > "$NEW/PMCP_VERSION"
@@ -1586,6 +1593,8 @@ EOF
             set -- `manifest_get ${_i_kv%%:*}`
             check "$NEW/${_i_kv#*:}" "$1" "$2" "STAGED_${_i_kv%%:*}"
         done
+        set -- `manifest_get PMCP_TEARDOWN`
+        [ -z "$1" ] || check "$NEW/pmcp-teardown.so" "$1" "$2" STAGED_PMCP_TEARDOWN
     fi
     check "$DIO.pmcp-new" "$W_SHA" "$W_SIZE" STAGED_WRAPPER_DIO
 
@@ -1895,7 +1904,7 @@ do_cp_log_save() {
            # of this start), its own log (64 KB + one older .1, written by the bridge) and the contract files
            # (owner, wired.session, the bridge's consumer status), all in /ramdisk of this start
            echo "--- MOST bridge: ${_l_br:-not a file of this card} (wanted: $_l_bw, $_l_bc); supervisor: `sup_active`"
-           for _l_x in events.log.1 events.log bridge.log.1 bridge.log sup.log.1 sup.log diag.log.1 diag.log launcher.log.1 launcher.log dio-exit.log.1 dio-exit.log; do
+           for _l_x in events.log.1 events.log bridge.log.1 bridge.log sup.log.1 sup.log diag.log.1 diag.log launcher.log.1 launcher.log dio-exit.log.1 dio-exit.log dio-teardown.log.1 dio-teardown.log; do
                [ -s "$PLOGS/$_l_x" ] || continue
                echo "--- logs/$_l_x (first 2000 lines)"; sed -n '1,2000p' "$PLOGS/$_l_x" 2>/dev/null
            done
@@ -2677,6 +2686,29 @@ do_most_sup() {
     say "PMCP_MOST_SUP_OK supervisor=$ARG (`first8 $1`)"
     say "The running supervisor was stopped (MOST channel back to the VW map); the chosen one starts with the next phone connection (unplug and plug the iPhone)."
 }
+
+# teardown on|off: the teardown shim's flag file (the wrapper does not preload pmcp-teardown.so while it exists); from
+# the next unit start. Install all and restore remove it with the rest of $PERSIST (shim on again).
+do_teardown() {
+    case "$ARG" in on|off) ;; *) fail "TEARDOWN_MUST_BE_on_OR_off" ;; esac
+    selftest
+    firmware_identity
+    [ -n "`manifest_get PMCP_TEARDOWN`" ] || fail "TEARDOWN_SHIM_NOT_ON_THIS_CARD"
+    detect_state
+    [ "$MAPOK" = yes ] && pmcp_root || fail "TEARDOWN_NEEDS_PMCP_MAP_STATE_$STATE"
+    _td_f="$PERSIST/TEARDOWN_SHIM_OFF"
+    if [ "$ARG" = off ]; then
+        mkdir -p "$PERSIST" 2>/dev/null
+        : > "$_td_f" 2>/dev/null
+        [ -e "$_td_f" ] || fail "TEARDOWN_FLAG_WRITE_FAILED"
+    else
+        rm -f "$_td_f" 2>/dev/null
+        [ ! -e "$_td_f" ] || fail "TEARDOWN_FLAG_REMOVE_FAILED"
+    fi
+    flush
+    say "PMCP_TEARDOWN_OK shim=$ARG (from the next unit start)"
+    bridge_wrapper_ok || say "  not loaded now: the mathsls wrapper does not preload it (Bridge: pmcp-most)"
+}
 #@@EXP_END
 
 # bridge_active -> mathsls | pmcp-most | nothing (another file, or none, at the supervisor's path)
@@ -2694,11 +2726,18 @@ bridge_wrapper_ok() {
     [ -n "$1" ] && matches "$DIO" "$1" "$2"
 }
 
+# teardown_ok: the card's teardown shim is in carplaymaps (a card without it: nothing to check)
+teardown_ok() {
+    set -- `manifest_get PMCP_TEARDOWN`
+    [ -z "$1" ] || matches "$ROOT/pmcp-teardown.so" "$1" "$2"
+}
+
 # bridge_set_ok NAME: that bridge, its dio_manager wrapper and the wanted supervisor are live, no switch half done
 bridge_set_ok() {
     [ "`bridge_active`" = "$1" ] || return 1
     if [ "$1" = pmcp-most ]; then
         bridge_wrapper_ok || return 1
+        teardown_ok || return 1
     else
         set -- `manifest_get WRAPPER`; matches "$DIO" "$1" "$2" || return 1
     fi
@@ -2731,6 +2770,8 @@ bridge_check_payload() {
         [ -n "$1" ] || fail "BRIDGE_SWITCH_NOT_ON_THIS_CARD"
         check "$PAYLOAD/$3" "$1" "$2" "$_bc_k"
     done
+    set -- `manifest_get PMCP_TEARDOWN`
+    [ -z "$1" ] || check "$PAYLOAD/$3" "$1" "$2" PMCP_TEARDOWN
 }
 
 # bridge_apply pmcp-most|mathsls choose|keep: the bridge, its wrapper and its supervisor in place (each one verified
@@ -2748,6 +2789,10 @@ bridge_apply() {
     bridge_keep PMCP_MOST pmcp-most
     bridge_keep PMCP_MOST_WRAPPER dio_manager.wrapper-pmcp-most.sh
     say "Activating MOST bridge $_ba_n"
+    # 0. the teardown shim first, before anything of the switch changes (with either bridge: only pmcp-most's wrapper
+    # loads it, so it may stay with mathsls)
+    set -- `manifest_get PMCP_TEARDOWN`
+    [ -z "$1" ] || map_put "$3" pmcp-teardown.so "$1" "$2" 644 PMCP_TEARDOWN
     # 1. the supervisor's path: always a complete, verified bridge (the old or the new one, one rename)
     if ! matches "$ROOT/altscreen-most-bridge" "$_ba_sha" "$_ba_size"; then
         rm -f "$ROOT/altscreen-most-bridge.pmcp-new" 2>/dev/null
@@ -2777,6 +2822,7 @@ bridge_apply() {
     fi
     [ "`bridge_active`" = "$_ba_n" ] || fail "POST_BRIDGE_SWITCH_BRIDGE"
     matches "$DIO" "$_ba_wsha" "$_ba_wsize" && [ -x "$DIO" ] || fail "POST_BRIDGE_SWITCH_WRAPPER"
+    teardown_ok || fail "POST_BRIDGE_SWITCH_TEARDOWN"
     # 4. the supervisor that goes with it (mathsls's bridge runs under mathsls's supervisor, pmcp-most under ours)
     if [ -n "`manifest_get PMCP_MOST_SUP`" ]; then
         _ss_changed=no
@@ -2839,6 +2885,12 @@ bridge_status() {
     set -- `manifest_get WRAPPER`; matches "$DIO" "$1" "$2" && _bs_dw=mathsls
     if [ -s "$BRIDGE_MARK" ]; then _bs_c="$_bs_w (your choice)"; else _bs_c="$_bs_w (card default)"; fi
     say "  dio_manager wrapper: $_bs_dw; wanted: $_bs_c"
+    if [ -n "`manifest_get PMCP_TEARDOWN`" ]; then
+        _bs_t="not this card's file"; teardown_ok && _bs_t="in place"
+        bridge_wrapper_ok || _bs_t="$_bs_t, not loaded (not the pmcp-most wrapper)"
+        [ -e "$PERSIST/TEARDOWN_SHIM_OFF" ] && _bs_t="$_bs_t, switched off (TEARDOWN_SHIM_OFF)"
+        say "  teardown shim: $_bs_t"
+    fi
     _bs_s=`sup_active`; _bs_sw=`sup_wanted`
     [ -n "$_bs_s" ] || _bs_s="not a file of this card"
     say "  MOST supervisor: $_bs_s; wanted: $_bs_sw"
@@ -3065,6 +3117,7 @@ case "$ACTION" in
     bridge-status) do_bridge_status ;;
 #@@EXP_BEGIN
     most-sup)      do_most_sup ;;
+    teardown)      do_teardown ;;
     dm-path)       do_dm_path ;;
     dm-link)       do_dm_link ;;
     dm-diag)       do_dm_diag ;;

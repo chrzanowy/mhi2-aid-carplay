@@ -306,7 +306,7 @@ This project would not exist without:
 - **harman-f**: cluster URL query parameters (`showETA`, `maneuverLayout`, `showSpeedLimit`), and the iAP2 → VW BAP
   maneuver table of [mhi2_altscreen_carplay](https://github.com/harman-f/mhi2_altscreen_carplay)
   (`MibrRgiManeuvers.java`, commit `c01bbdc`, GPL-3.0) used by the arrow fallbacks in `rg/`.
-- **[luka-dev](https://github.com/luka-dev/jxe2jar)**: jxe2jar, the RGI decoder and the iAP2 maneuver type names.
+- **[luka-dev](https://github.com/luka-dev/jxe2jar)**: jxe2jar, the RGI decoder and the iAP2 maneuver type names; the idea behind the dio_manager teardown shim (mib2q-carplay-rgi, `shutdown()` without `close()` on teardown).
 - **[amjad-alarori](https://github.com/amjad-alarori)**: the optional native VW speed-limit package `speedlimit/` (PR #3):
   the `DSITrafficRegulation` hook, the limit filter and its installer actions and tests; the fix for the mode buttons
   on the unit (PR #5, v1.4.2).

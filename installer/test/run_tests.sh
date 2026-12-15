@@ -698,7 +698,7 @@ PY
             # v2.0 (A227): the MOST bridge switch on every card with pmcp-most
             "bridge pmcp-most"|"bridge mathsls"|bridge-status)
                 [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] || bad "Bridge button without the pmcp-most payload: $args" ;;
-            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
+            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|"teardown off"|"teardown on"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
                 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) ;; *) bad "experimental button on a release card: $args" ;; esac ;;
             *) bad "unexpected button command in $(basename "$m"): $args" ;;
         esac
@@ -797,6 +797,7 @@ PY
         # A199 (user 2026-11-15): the MOST bridge serves CarPlay, AA and wireless, so its buttons and the AA record live on
         # their own screen experimental
         _br=""; [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] && _br="menu/most-sup-pmcp.sh menu/most-sup-mathsls.sh "
+        [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _br="${_br}menu/teardown-off.sh menu/teardown-on.sh "
         # A/B keyframe buttons (exp only, 59aa8cd): first on the experimental screen
         _kf=""; [ -f "$SDB/pmcp/menu/map-kf5.sh" ] && _kf="menu/map-kf10.sh menu/map-kf5.sh menu/map-kf30.sh "
         xp=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen experimental/,$p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
@@ -1988,6 +1989,10 @@ PEOF
         deadpid=$($SH -c 'echo $$')
         start_unit
         run bridge pmcp-most; rc_is 1; expect_out "BRIDGE_NEEDS_PMCP_MAP_STATE_STOCK" "factory unit: refused"
+        if [ $EXP57 = yes ]; then
+            run teardown off; rc_is 1; expect_out "TEARDOWN_NEEDS_PMCP_MAP_STATE_STOCK" "factory unit: teardown off refused"
+            [ ! -e "$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF" ] && ok "factory unit: no teardown flag written" || bad "flag written on a factory unit"
+        fi
         run bridge-status; rc_is 0; expect_out "^MOST bridge: none (no CarPlay map installed" "bridge-status on a factory unit: no bridge"
         [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "factory unit: nothing written" || bad "refused switch wrote files"
         run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge: pmcp-most with the pmcp MOST supervisor (default" "2 says pmcp-most is the default"
@@ -2036,12 +2041,90 @@ PEOF
         o=$(dio_start); case "$o" in "exec pid="[0-9]*) ok "most-src not creatable: dio_manager still starts" ;; *) bad "wrapper stopped: $o" ;; esac
         rm -f "$MSD"
 
+        echo "  - teardown shim (pmcp-teardown.so, dio-teardown/)"
+        TD="$U/carplaymaps/pmcp-teardown.so"; TD_P=$(msha PMCP_TEARDOWN); TOFF="$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF"
+        # the wrapper with the flag path in the fake unit, a test log root, and the exec printing LD_PRELOAD
+        dio_preload() {
+            rm -rf "$W/td-logs"; mkdir -p "$W/td-logs"
+            sed -e "s#/mnt/app/carplaymaps#$U/carplaymaps#g" -e "s#/ramdisk/#$W/unit/ramdisk/#g" -e "s#/mnt/persist/pmcp/#$W/unit/mnt/persist/pmcp/#g" \
+                -e 's#^        "$SUPERVISOR" >/dev/null 2>&1$#        :#' -e 's#^            "$PAIR_HELPER" --server >/dev/null 2>&1$#            :#' \
+                -e 's#^exec "$REAL" "$@"#echo "preload=$LD_PRELOAD"; exit 0#' "$LDIO" > "$W/dio-preload.sh"
+            env -u LD_PRELOAD PMCP_LOG_ROOT="$W/td-logs" $SH "$W/dio-preload.sh" 2>&1 | tail -1
+        }
+        [ -n "$TD_P" ] && [ "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so")" = "$(h "$PROJ/dio-teardown/prebuilt/pmcp-teardown.so")" ] \
+            && [ "$TD_P" = "$(h "$PROJ/dio-teardown/prebuilt/pmcp-teardown.so")" ] && ok "payload: pmcp-teardown.so is dio-teardown/prebuilt's, pinned" || bad "teardown payload"
+        [ "$(h "$TD")" = "$TD_P" ] && [ -r "$TD" ] && [ ! -x "$TD" ] && ok "install: carplaymaps/pmcp-teardown.so, this card's, mode 644" || bad "install: teardown shim $(ls -l "$TD" 2>&1)"
+        grep -q 'pmcp-teardown.so' "$LDIO" && ok "live wrapper knows the teardown shim" || bad "live wrapper without the teardown block"
+        rm -f "$TOFF"; o=$(dio_preload)
+        case "$o" in "preload=$TD:"*core.so*) ok "wrapper: pmcp-teardown.so is the first preload, core.so after it" ;; *) bad "preload order: $o" ;; esac
+        grep -q "teardown-shim=preloaded" "$W/td-logs/launcher.log" && ok "launcher.log: teardown-shim=preloaded" || bad "launcher.log: $(cat "$W/td-logs/launcher.log" 2>&1)"
+        run status; expect_out "^  teardown shim: in place$" "status: teardown shim in place"
+        mkdir -p "${TOFF%/*}"; : > "$TOFF"; o=$(dio_preload)
+        case "$o" in *pmcp-teardown*) bad "TEARDOWN_SHIM_OFF: still preloaded: $o" ;; "preload="*core.so*) ok "TEARDOWN_SHIM_OFF: not preloaded, dio_manager starts" ;; *) bad "flag: $o" ;; esac
+        grep -q "teardown-shim=off" "$W/td-logs/launcher.log" && ok "launcher.log: teardown-shim=off" || bad "launcher.log flag: $(cat "$W/td-logs/launcher.log" 2>&1)"
+        run status; expect_out "^  teardown shim: in place, switched off (TEARDOWN_SHIM_OFF)$" "status: switched off"
+        rm -f "$TOFF"; mv "$TD" "$W/td.bak"; o=$(dio_preload)
+        case "$o" in *pmcp-teardown*) bad "missing .so preloaded: $o" ;; "preload="*core.so*) ok "no pmcp-teardown.so: dio_manager starts as before" ;; *) bad "missing .so: $o" ;; esac
+        grep -q "teardown-shim" "$W/td-logs/launcher.log" && bad "launcher.log names a missing shim" || ok "no pmcp-teardown.so: no teardown-shim line"
+        run status; expect_out "^  teardown shim: not this card's file$" "status: shim missing"
+        expect_out "not the wanted set" "status: missing shim = not the wanted set"
+        run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "2 puts a missing shim back"
+        [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && pm_set && ok "2: shim back (644), pmcp-most set intact" || bad "2: shim not back"
+        echo "an older shim" > "$TD"
+        run map-install map-square-fps40; rc_is 0; [ "$(h "$TD")" = "$TD_P" ] && ok "2 overwrites a shim that is not this card's" || bad "foreign shim kept"
+        [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && ok "shim update: no staging leftovers" || bad "leftovers: $(find "$W/unit" -name '*.pmcp-new')"
+        # Bridge pmcp-most with the shim missing: not "already in use", the shim comes back
+        rm -f "$TD"; run bridge pmcp-most; rc_is 0
+        grep -q "already in use" "$W/out" && bad "Bridge pmcp-most: 'already in use' with the shim missing" || ok "Bridge pmcp-most with the shim missing: not 'already in use'"
+        [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && ok "Bridge pmcp-most puts the shim back" || bad "Bridge pmcp-most: shim not back"
+        # a stale staging copy (power loss inside map_put: the shim is not in place yet), then 2
+        rm -f "$TD"; echo half > "$TD.pmcp-new"; run map-install map-square-fps40; rc_is 0
+        [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && [ "$(h "$TD")" = "$TD_P" ] && ok "2 after a stale pmcp-teardown.so.pmcp-new: cleaned, shim intact" || bad "stale shim copy: $(find "$W/unit" -name '*.pmcp-new')"
+        # a corrupted shim on the card: Bridge and 2 refuse before any write
+        cp "$W/sd/payload/pmcp-most/pmcp-teardown.so" "$W/td-pay.bak"; printf 'X' >> "$W/sd/payload/pmcp-most/pmcp-teardown.so"; rm -f "$TD"
+        before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
+        run bridge pmcp-most; rc_is 1; expect_out "HASH_MISMATCH_PMCP_TEARDOWN" "corrupted shim on the card: Bridge refused"
+        run map-install map-square-fps40; rc_is 1; expect_out "HASH_MISMATCH_PMCP_TEARDOWN" "corrupted shim on the card: 2 refused"
+        [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "corrupted shim on the card: nothing changed" || bad "corrupted shim payload changed files"
+        cp "$W/td-pay.bak" "$W/sd/payload/pmcp-most/pmcp-teardown.so"; run map-install map-square-fps40; rc_is 0
+        [ "$(h "$TD")" = "$TD_P" ] && ok "card repaired: 2 puts the shim in place" || bad "shim after repair"
+        # mathsls and back: the shim stays, status says it is not loaded under mathsls's wrapper
+        run bridge mathsls; rc_is 0; [ "$(h "$TD")" = "$TD_P" ] && ok "Bridge mathsls keeps the shim file" || bad "mathsls removed the shim"
+        run status; expect_out "^  teardown shim: in place, not loaded (not the pmcp-most wrapper)$" "status under mathsls: shim not loaded"
+        run bridge pmcp-most; rc_is 0; pm_set && [ "$(h "$TD")" = "$TD_P" ] && ok "back to pmcp-most: set and shim intact" || bad "back to pmcp-most"
+        # an install of v2.1.1 (its pmcp-most wrapper, no shim): 2 brings the new wrapper and the shim
+        if git -C "$PROJ" show 908bd98:installer/pmcp-most/dio_manager.wrapper.sh > "$W/wr-211" 2>/dev/null \
+            && [ "$(h "$W/wr-211")" = 2d8ab92d3f10a3fc2cf3342716b3cd52656d94721d774b0bb3e99d3050cd6dee ]; then
+            cat "$W/wr-211" > "$LDIO"; cat "$W/wr-211" > "$U/carplaymaps/bridge/dio_manager.wrapper-pmcp-most.sh"; rm -f "$TD"
+            run map-install map-square-fps40; rc_is 0
+            pm_set && kept_ok && [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] \
+                && ok "2 over a v2.1.1 install: new wrapper, shim 644, no leftovers" || bad "2 over v2.1.1: $(h "$LDIO") $(ls -l "$TD" 2>&1)"
+        else
+            echo "  (v2.1.1 wrapper from git 908bd98 not available: upgrade check skipped)"
+        fi
+        if [ $EXP57 = yes ]; then
+            run teardown off; rc_is 0; expect_out "PMCP_TEARDOWN_OK shim=off" "Teardown shim: off"
+            [ -e "$TOFF" ] && ok "teardown off: flag written" || bad "teardown off: no flag"
+            run status; expect_out "switched off (TEARDOWN_SHIM_OFF)" "status after teardown off"
+            run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on: flag removed" || bad "teardown on: flag left"
+            run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on again: fine" || bad "teardown on twice"
+            run teardown maybe; rc_is 1; expect_out "TEARDOWN_MUST_BE_on_OR_off" "teardown: bad argument refused"
+            run bridge mathsls; rc_is 0; run teardown on; rc_is 0; expect_out "not loaded now: the mathsls wrapper" "teardown under mathsls: says not loaded"
+            run bridge pmcp-most; rc_is 0
+            ls "$SDB/pmcp/menu" | grep -q '^teardown-off' && ls "$SDB/pmcp/menu" | grep -q '^teardown-on' && ok "experimental card: Teardown shim buttons" || bad "teardown buttons missing"
+        else
+            run teardown off; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_teardown" "release card: no teardown action"
+            ls "$SDB/pmcp/menu" | grep -q '^teardown-' && bad "release card has teardown buttons" || ok "release card: no teardown buttons"
+        fi
+        rm -rf "$W/td-logs" "$W/td.bak" "$W/dio-preload.sh" "$W/td-pay.bak" "$W/wr-211"
+
         echo "  - CarPlay log with the bridge files"
         new_start; PL="$W/unit/mnt/ota/pmcp/logs"; mkdir -p "$PL" "$MSD"   # A251: logs on /mnt/ota
         echo "bridge: older half" > "$PL/bridge.log.1"; echo "bridge: newer half" > "$PL/bridge.log"
         echo "boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 discarded=2050 limit=2048 resets=1" > "$PL/events.log"
         echo "boot_ms=12001 up_ms=9002 pid=455 start stage=2" > "$PL/events.log.1"
         echo "up_ms=1 supervisor-started pid=7" > "$PL/sup.log"
+        echo "td older" > "$PL/dio-teardown.log.1"; echo "2026-12-13 21:54:37.953 pid=50 teardown action=shutdown n=1" > "$PL/dio-teardown.log"
         echo "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" > "$MSD/owner"
         echo "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" > "$MSD/wired.session"
         echo "v=1 ready=1 pid=456 owner_gen=3 ring_gen=2 seq=10 frames=10 drops=0 overruns=0 latency_resets=0 age_ms=5 queue_pkts=0 queue_hi=9 reclaims=0 most_errno=0 up_ms=1000" > "$MSD/consumer"
@@ -2055,6 +2138,8 @@ PEOF
             && [ "$(sed -n '/^--- logs\/events.log.1 /,/^--- logs\/events.log /p' "$L56" | sed -n 2p)" = "boot_ms=12001 up_ms=9002 pid=455 start stage=2" ] \
             && ok "cp log: events.log.1 then events.log (rotated bridge events) before the bridge logs" || bad "cp log: events.log"
         grep -qx "up_ms=1 supervisor-started pid=7" "$L56" && ok "cp log: supervisor log" || bad "cp log: sup.log"
+        [ "$(sed -n '/^--- logs\/dio-teardown.log.1 /,/^--- logs\/dio-teardown.log /p' "$L56" | sed -n 2p)" = "td older" ] \
+            && grep -qx "2026-12-13 21:54:37.953 pid=50 teardown action=shutdown n=1" "$L56" && ok "cp log: dio-teardown.log.1 then dio-teardown.log" || bad "cp log: teardown log"
         grep -qx "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" "$L56" && grep -qx "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" "$L56" \
             && grep -q "^v=1 ready=1 pid=456 " "$L56" && [ "$(tail -1 "$L56")" = "--- end" ] && ok "cp log: owner, wired.session, consumer; complete" || bad "cp log: contract files"
         run status; expect_out "bridge status (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
