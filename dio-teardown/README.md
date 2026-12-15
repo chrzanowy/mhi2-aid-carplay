@@ -24,6 +24,12 @@ Then it kills the process (TIMEOUT_SHUTDOWN, black screen, `smartphone_integrato
 - `listen()` and `accept()` called **from core.so** record the returned socket in a small table (16 entries, one
   mutex). The caller is identified by `dladdr()` on the return address: the object's basename must be exactly
   `core.so`. Calls from anywhere else pass straight through.
+- Locking: under the table lock there are only non-blocking calls (`getsockname`, `shutdown`). The loopback wake
+  of a listener (below, up to 200 ms) runs after the lock is released, on the address read under the lock, so a
+  `close()` in another thread never waits for it. A `fork()` child gets a fresh lock and an empty table
+  (`pthread_atfork`). Known limit: a socket closed by a path that is not interposed (`close()` from inside libc,
+  close-on-exec) stays in the table; when core.so's `listen`/`accept` returns the same number again, the new socket
+  replaces that entry, otherwise a teardown may `shutdown()` a socket that reuses the number.
 - `close()` from any caller removes the fd from the table under the lock, then calls the real `close`. A socket that
   later gets the same number is never touched. When the table is empty there is no lock and no allocation.
 - `AirPlayReceiverSessionTearDown(session, request, reason, outDone)` (void; the same 4 arguments that `core.so`
@@ -53,7 +59,8 @@ layer and a different thread.
 - Create `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF`. The wrapper then does not preload the library at all
   (`teardown-shim=off` in `launcher.log`). The library also checks the same file at its first
   listen/accept/teardown and passes everything through (second layer).
-- No `pmcp-teardown.so` in `/mnt/app/carplaymaps`: the wrapper starts `dio_manager` exactly as before.
+- No `pmcp-teardown.so` in `/mnt/app/carplaymaps`, or an empty one: the wrapper starts `dio_manager` exactly as
+  before.
 - Experimental cards have two GEM buttons, "Teardown shim: off" and "Teardown shim: on" (`pmcp.sh teardown off|on`),
   that write or remove the flag file; from the next unit start. "Install all" and restore remove the flag with the
   rest of `/mnt/persist/pmcp`, so the shim is on again after them. Without the button: "Bridge: mathsls" (its wrapper
@@ -77,11 +84,11 @@ For tests, `PMCP_TEARDOWN_OFF_FILE` and `PMCP_TEARDOWN_LOG_DIR` override the two
 
 `installer/build_sd.py` takes `prebuilt/pmcp-teardown.so` only with this SHA-256 (manifest key `PMCP_TEARDOWN`,
 installed as `/mnt/app/carplaymaps/pmcp-teardown.so`, mode 644, with the pmcp-most bridge set), so `install.sh`
-needs no QNX toolchain.
+needs no QNX toolchain. **Experimental cards only** until it is confirmed in the car; release cards carry no file.
 
 | File | Built by | SHA-256 | Size |
 |---|---|---|---|
-| `pmcp-teardown.so` | `dio-teardown/build.sh OUTDIR` (2026-12-15, two identical builds; source as in commit 6a44999) | `6857c57e255492ee3549c7c73c9e8c2aad79e422c3092172efd8b12da3d50935` | 9472 |
+| `pmcp-teardown.so` | `dio-teardown/build.sh OUTDIR` (2026-12-16, two identical builds; review fixes: listener wake outside the table lock, fork child gets a fresh lock; was `6857c57e…`, 9472 B) | `997ca2cbe7d9eee77d03d90c943390d3701a93744a75aaf7bc04b2e06201c797` | 10156 |
 
 Not yet run in the car.
 

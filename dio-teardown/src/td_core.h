@@ -37,9 +37,12 @@ struct td_table {
 /* The functions the teardown needs; the interposition layer passes the real ones, the tests pass fakes. */
 struct td_ops {
     int (*shutdown_fn)(int fd, int how);
-    /* Optional (may be NULL): wake a listener whose select() did not return after shutdown() (the QNX io-pkt
-     * behaviour on a shut down listening socket is unverified). Connects to the listener's own port and closes. */
-    int (*wake_listener)(int listen_fd);
+    /* Optional pair (either NULL: no wake): wake a listener whose select() did not return after shutdown() (the QNX
+     * io-pkt behaviour on a shut down listening socket is unverified). listener_addr (getsockname, fast) runs under
+     * the table lock before the shutdown; wake_addr (a loopback connect of up to 200 ms, then close) runs after the
+     * lock is released, on the recorded address only, so close() in other threads never waits for it. */
+    int (*listener_addr)(int listen_fd, struct sockaddr_storage *ss, socklen_t *len);
+    int (*wake_addr)(const struct sockaddr_storage *ss, socklen_t len);
 };
 
 struct td_result {
@@ -81,7 +84,10 @@ void td_session_teardown(struct td_table *t, const struct td_ops *ops, td_teardo
  * port on loopback (unspecified address: 127.0.0.1, or ::1 then 127.0.0.1 for IPv6), waits at most wait_ms for the
  * connect and closes. If the listener is still alive, core.so accepts, reads end of file, closes and drops the
  * session; if shutdown() already killed it, the connect is refused. 0 when a connect completed. */
+int td_listener_addr(const struct td_sock *so, int listen_fd, struct sockaddr_storage *ss, socklen_t *len);
+int td_wake_addr(const struct td_sock *so, const struct sockaddr_storage *ss, socklen_t len, int wait_ms);
 int td_wake_listener(const struct td_sock *so, int listen_fd, int wait_ms);
+void td_after_fork_child(struct td_table *t);
 /* 1 when path names core.so (basename exactly "core.so"). */
 int td_is_core_path(const char *path);
 /* Formats one log line for a teardown (no trailing newline is needed by the caller: it is included). */
