@@ -168,6 +168,21 @@ the AA block packages into the same jar. Test: `rg/lanes/TestAa11.java` (`AA11_P
   his empty one; `TestArrow`/`TestRoad` with his v1.4.5 changes) and `TestPmcp146` for our differences (Android Auto
   U-turn sign, no placeholder for a known manoeuvre or with Android Auto, old lanes gone in a reroute).
 
+## Road name on AID: current or next road (2.2, issue #12)
+
+`rg/lanes/roadnext.py` (mode `-wl`, after `wl.py`) on the staged sources, with `RoadNameMode.java` and `TestRoadNext.java`:
+- The settings page row "Road name on AID" (package `ui`) writes `/mnt/persist/pmcp/ROAD_NAME_NEXT` for **Next road**
+  and removes it for **Current road** (the default). `RoadNameMode` looks at the file at most once per second (cached in
+  between, a clock reversal reads again); any error counts as "current".
+- Next road = the road of the upcoming (head) manoeuvre, iAP2 0x5202 key 4 (the field `passedRoad()` already reads for
+  passed manoeuvres), with the same route lease as the current road. If that manoeuvre has no road (or the route is
+  being recalculated) the field falls back to the current road as before (0x5201 key 3, else the road of a manoeuvre
+  proven passed), else it stays empty.
+- Without the file `RoadName.shown()` is exactly `RoadName.current()`, so the output is the same as before. Android
+  Auto (connection 3) always shows the current road and the flag is not read (its hook sends no manoeuvre road).
+- `adapter-status.txt` keeps `road_present` of the current road. Tests: `TestRoadNext` (model, flag errors, read rate,
+  the real patched factory stage), all earlier suites unchanged.
+
 ## iAP2 driver log gate (v1.4, `rg/driver/`)
 
 Tomasz's B2 hook logs every received route guidance message byte by byte to `/dev/shmem/iap2.log`, on the iAP2 receive

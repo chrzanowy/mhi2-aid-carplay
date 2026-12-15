@@ -165,6 +165,20 @@ do manewru zostają. Zmiana widoku wysyła te cztery funkcje ponownie przy nast�
   jego pustej; `TestArrow`/`TestRoad` z jego zmianami z v1.4.5) i `TestPmcp146` dla naszych różnic (znak zawracania
   Android Auto, brak strzałki zastępczej dla znanego manewru i przy Android Auto, stare pasy znikają przy przeliczaniu).
 
+## Nazwa drogi na AID: bieżąca lub następna (2.2, zgłoszenie #12)
+
+`rg/lanes/roadnext.py` (tryb `-wl`, po `wl.py`) na przygotowanych źródłach, z `RoadNameMode.java` i `TestRoadNext.java`:
+- Wiersz strony ustawień „Road name on AID” (pakiet `ui`) zapisuje `/mnt/persist/pmcp/ROAD_NAME_NEXT` dla **Next road**
+  i usuwa go dla **Current road** (domyślnie). `RoadNameMode` sprawdza plik najwyżej raz na sekundę (w międzyczasie
+  z pamięci, cofnięcie zegara czyta ponownie); każdy błąd znaczy „bieżąca”.
+- Następna droga = droga najbliższego manewru, iAP2 0x5202 klucz 4 (to pole, które `passedRoad()` czyta dla manewrów
+  minionych), z tą samą ważnością trasy co bieżąca droga. Gdy manewr nie ma drogi (albo trasa jest przeliczana), pole
+  wraca do bieżącej drogi jak dotąd (0x5201 klucz 3, inaczej droga manewru na pewno minionego), inaczej jest puste.
+- Bez pliku `RoadName.shown()` to dokładnie `RoadName.current()`, więc wynik jest taki jak wcześniej. Android Auto
+  (połączenie 3) zawsze pokazuje bieżącą drogę i flaga nie jest czytana (jego hook nie wysyła drogi manewru).
+- `adapter-status.txt` zostawia `road_present` bieżącej drogi. Testy: `TestRoadNext` (model, błędy flagi, częstość
+  odczytu, prawdziwy łatany etap fabryczny), wszystkie wcześniejsze zestawy bez zmian.
+
 ## Bramka logu w sterowniku iAP2 (v1.4, `rg/driver/`)
 
 Hook B2 Tomasza zapisuje każdy odebrany komunikat prowadzenia bajt po bajcie do `/dev/shmem/iap2.log`, w wątku odbioru

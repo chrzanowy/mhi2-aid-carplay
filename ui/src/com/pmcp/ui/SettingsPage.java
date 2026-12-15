@@ -82,6 +82,7 @@ final class SettingsPage {
     static final int PANEL_Y = 84;
     static final int PANEL_HEIGHT = 549;
     static final int SCROLL_HEIGHT = PANEL_HEIGHT - 120;   // list viewport with more than FIT_ROWS rows: note under it
+    static final int NOTE_HEIGHT = 100;     // the note under the rows (two lines)
 
     static final int ACTION_ROW = 1000;     // 1000 .. 1000+MAX_ROWS-1
     static final int ACTION_CHOICE = 2000;  // 2000 .. 2000+MAX_CHOICES-1
@@ -679,7 +680,9 @@ final class SettingsPage {
         geometry(panel, PANEL_X, PANEL_Y, width, PANEL_HEIGHT);
         boolean extMode = ext.open && ext.active();
         int shown = extMode ? ext.rowCount : settings.length;
-        boolean scrolling = shown > FIT_ROWS;
+        // our own page keeps its note (hints, "Saved.", reasons): when the note no longer fits under the rows (five
+        // rows since 2.2, issue #12) the rows scroll in SCROLL_HEIGHT; extension pages as before
+        boolean scrolling = shown > FIT_ROWS || !extMode && shown * ROW_PITCH + 20 + NOTE_HEIGHT > PANEL_HEIGHT;
         int listHeight = scrolling ? SCROLL_HEIGHT : Math.max(shown, 1) * ROW_PITCH;
         place(rowList, 0, 0, width, listHeight);
         for (int i = 0; i < rows.length; i++) {
@@ -736,8 +739,8 @@ final class SettingsPage {
         }
         scrollbarBox.set_visible(scrolling && scrollbar != null);
         int noteY = (scrolling ? SCROLL_HEIGHT : shown * ROW_PITCH) + 20;
-        geometry(note, 30, noteY, width - 60, 100);
-        note.set_visible(noteY + 100 <= PANEL_HEIGHT);
+        geometry(note, 30, noteY, width - 60, NOTE_HEIGHT);
+        note.set_visible(noteY + NOTE_HEIGHT <= PANEL_HEIGHT);
         note.set_alignmentHorizontal(AbstractTextModel.ALIGNMENTHORIZONTAL_LEFT);
         if (extMode) {
             noteText = ext.note;

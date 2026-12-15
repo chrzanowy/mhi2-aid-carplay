@@ -37,6 +37,8 @@
 # "lanes-uturn-asf-m-aa-r-wl" (A248): lanes-uturn-asf-m-aa-r + rg/lanes/wl.py (CarPlay over Wi-Fi: while a Wi-Fi session owns
 # the MOST map contract, /ramdisk/pmcp-wl-rg written by the WL receiver is read instead of the wired reader's directory;
 # rg/lanes/WlSource.java), tested with every -aa-r suite plus TestWl. Without -wl the build is unchanged.
+# Since 2.2 (issue #12) -wl also runs rg/lanes/roadnext.py (road name on AID: current or next road, RoadNameMode.java,
+# TestRoadNext).
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # do not write __pycache__ into upstream/tomasz (review 2)
 # defined before the first check that can fail (the profile and backup checks below use fail)
@@ -172,6 +174,11 @@ if [ "$MODE" != base ]; then
             python3 -I "$H/lanes/wl.py" "$LB" "$H/lanes" || fail "wl.py"
             EXTRA="$EXTRA $LB/WlSource.java"
             ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-1; WHAT="$WHAT + CarPlay over Wi-Fi (WL mailbox)"
+            # issue #12 (2.2): settings row "Road name on AID" = Next road (/mnt/persist/pmcp/ROAD_NAME_NEXT): the upcoming
+            # maneuver's road on the AID, fallback the current road; CarPlay only, without the flag the output is unchanged
+            python3 -I "$H/lanes/roadnext.py" "$LB" "$H/lanes" || fail "roadnext.py"
+            EXTRA="$EXTRA $LB/RoadNameMode.java"
+            ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-1; WHAT="$WHAT + road name current/next"
         fi
     fi
 fi
@@ -218,7 +225,7 @@ EOF
 java -cp "$W/patcher:$CP" RefCheck "$STOCK_JAR" "$W/pmcp-rg.jar"
 javac -nowarn -cp "$W/patched:$STOCK_JAR" -d "$W/tests" "$LB/TestLive.java" ${EXTRA:+"$TL"} \
     $([ $AA = yes ] && echo "$LB/TestAa.java") \
-    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
+    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
     $([ $MAN = yes ] && echo "$LB/TestManeuvers.java")
 java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestLive > "$W/tests/result.json" || { cat "$W/tests/result.json"; fail "TestLive"; }
 cat "$W/tests/result.json"; echo
@@ -262,7 +269,7 @@ if [ $R146 = yes ]; then
     # each in its own JVM (static evidence counters and LiveBridge.INSTANCE start fresh)
     for t in TestAa11:AA11_PASS TestReroute:REROUTE_PASS TestSourceName:SOURCE_NAME_PASS TestUturnSide:UTURN_SIDE_PASS TestPlaceholder:PLACEHOLDER_PASS \
              TestQuietQnx:QUIET_FACTORY_J9_PASS TestPmcp146:PMCP146_PASS TestComponent:COMPONENT_PASS \
-             $([ $WL = yes ] && echo TestWl:WL_PASS); do
+             $([ $WL = yes ] && echo TestWl:WL_PASS TestRoadNext:ROAD_NEXT_PASS); do
         c=${t%%:*}; m=${t#*:}
         java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.$c > "$W/tests/$c.txt" 2>&1 || { cat "$W/tests/$c.txt"; fail "$c"; }
         grep -q "^$m " "$W/tests/$c.txt" || fail "$c: no $m"; cat "$W/tests/$c.txt"

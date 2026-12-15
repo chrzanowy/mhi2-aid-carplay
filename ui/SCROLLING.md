@@ -71,6 +71,9 @@ Details:
   phones; more would lengthen `init` (see `ATTACH_MS` in the log) for little use. The extra slots are made only when an
   API 2 extension attaches; without one the page clones 6 rows and 6 popup items as before.
 - Our own page: the four rows are in the new list; behaviour unchanged (host tests: same values, popups, saves).
+  Since 2.2 (issue #12, row "Road name on AID") it has five rows: then the note line (hints, "Saved.", reasons) would
+  not fit under them (5 x 91 + 20 + 100 > 549), so our own page scrolls in `SCROLL_HEIGHT` with the note under it.
+  Extension pages keep the rule "scroll above 6 rows".
   `SettingsPage` takes up to 24 own rows and up to 16 choices per row now.
 
 ## Extension API 2
