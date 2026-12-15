@@ -118,7 +118,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # WL): issue #10, a new install and the first install without /mnt/persist/wlcp/MEDIA_DEFAULTS_2 switch sound and mic on
 # (AUDIO_ON, MIC_ON) once per unit; wlcpd.conf ident_dup_params = no (iAP2 identification without repeated transport
 # sub-parameters, iOS 27 "CarPlay Ultra" prompt, after luka-dev 5de7216). wl JAR unchanged (81583db6).
-WL_BUNDLE_PIN = ("build/wl-bundle-202612142223.tar", "85b9cb718c10f321e57b2327f3575dd259a2cad30fb8095ac04a64c86eaf15c2", 1597440)
+# RC (user 2026-12-15, not car-tested): WL bundle 202612152315 (WL ebe1101, local in WL) = 202612142223 + issue #11:
+# first pairing without bt-last-phone tries the only connected BT device as the iAP2 phone (bridge library 0784a856),
+# wlcp.sh action wl-forget-phone; the wl JAR is unchanged (81583db6).
+WL_BUNDLE_PIN = ("build/wl-bundle-202612152315.tar", "01165cdf71427a640b60e6373c003361755b08da0a1e6cb01454f907a4d0a993", 1597440)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
