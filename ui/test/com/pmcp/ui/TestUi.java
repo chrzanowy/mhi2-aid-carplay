@@ -45,6 +45,7 @@ public final class TestUi {
         trialSave();
         aaOutput();
         aidMap();
+        roadName();
         uiLogRules();
         extensionPoint();
         scrollingOwnPage();
@@ -173,9 +174,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its four rows
+            // our own page still has its five rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(3) && !page.rowVisible(4) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(4) && !page.rowVisible(5) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -345,8 +346,8 @@ public final class TestUi {
             showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             WidgetList list = page.rowList();
-            check(page.rowVisible(3) && !page.rowVisible(4) && list.get_height() == 4 * SettingsPage.ROW_PITCH
-                && list.getMaximum() == 0 && page.noteVisible(), "api 2: our own four rows unchanged, no scrolling");
+            check(page.rowVisible(4) && !page.rowVisible(5) && list.get_height() == SettingsPage.SCROLL_HEIGHT
+                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own five rows unchanged, scrolling, note shown");
             page.action(SettingsPage.ACTION_BACK);
 
             page.action(SettingsPage.ACTION_EXT_OPEN);
@@ -785,10 +786,11 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
-        check(page.rowSlots() == 6 && page.rowVisible(3) && !page.rowVisible(4) && page.rowList().get_itemCount() == 4
-            && page.rowList().get_height() == 4 * SettingsPage.ROW_PITCH && page.rowList().getMaximum() == 0 && page.noteVisible(),
-            "four rows: list as tall as its rows, no scrolling, note under it");
-        check(page.scrollbar() != null && !page.scrollbar().getParent().is_visible(), "four rows: no scroll bar shown");
+        check(page.rowSlots() == 6 && page.rowVisible(4) && !page.rowVisible(5) && page.rowList().get_itemCount() == 5
+            && page.rowList().get_height() == SettingsPage.SCROLL_HEIGHT && page.rowList().getMaximum() > 0 && page.noteVisible(),
+            "five rows (issue #12): the rows scroll so the note stays under them");
+        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "five rows: scroll bar shown");
+        check("Current road".equals(page.rowValue(3)), "row 4: road name, default Current road");
         page.action(SettingsPage.ACTION_ROW + 1);
         check(page.isPopupVisible(), "row opens the choices");
         page.action(SettingsPage.ACTION_CHOICE + 1);
@@ -1061,6 +1063,62 @@ public final class TestUi {
         check(readLog().contains("AID_MAP_OFF") && readLog().contains("AID_MAP_ON"), "switch logged");
     }
 
+    // ---------------------------------------------------------------- Road name on AID (ROAD_NAME_NEXT, issue #12)
+
+    static void roadName() throws Exception {
+        Path root = unit("roadname");
+        Path flag = root.resolve("mnt/persist/pmcp/ROAD_NAME_NEXT");
+        Path staged = root.resolve("mnt/persist/pmcp/ROAD_NAME_NEXT.pmcp-new");
+        Path boot = root.resolve("mnt/app/carplaymaps/HMI_BOOT");
+        RoadNameSetting r = new RoadNameSetting(root.toString());
+        check("Road name on AID".equals(r.label()) && r.count() == 2 && "Current road".equals(r.choice(0))
+                && "Next road".equals(r.choice(1)), "row texts");
+        check(r.current() == 0 && "Current road".equals(r.valueText()), "no flag: Current road (default)");
+        check(r.blocked(0) == null, "Current road is always allowed while pmcp is installed");
+        check(r.blocked(1) != null, "no Java set: Next road blocked");
+        Files.write(boot, "np-8b4ce2fa+sl-37b5d948 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null && !Files.exists(flag), "set without rg: blocked, nothing written");
+        Files.write(boot, "np-202611291603+rg-202611291603+sl-202611041257 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null && r.blocked(1).indexOf("2.2") >= 0 && error1(r) != null && !Files.exists(flag),
+                "rg older than 202612152307 (no flag reader): Next road blocked, nothing written");
+        check(r.blocked(0) == null, "old rg: Current road still allowed");
+        Files.write(boot, "np-8b4ce2fa+rg-ed550636+sl-37b5d948 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null, "rg with a hash id (old set): blocked");
+        check(!RoadNameSetting.rgReads("rg-20261215230") && !RoadNameSetting.rgReads("rg-2026121523O7")
+                && !RoadNameSetting.rgReads("rgx-202701010000") && RoadNameSetting.rgReads("nai-202610241919+rg-202612152307")
+                && RoadNameSetting.rgReads("rg-202701010000") && !RoadNameSetting.rgReads(""), "rg date parsing");
+        Files.write(boot, "np-202611291603+rg-202612152307+sl-202611041257 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "set with rg 202612152307: free");
+        Files.write(boot, "np-202611291603+rg-202701010000 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "set with a newer rg: free");
+        Files.write(staged, "junk".getBytes(StandardCharsets.US_ASCII));
+        check(r.select(1).startsWith("Saved") && Files.isRegularFile(flag) && r.current() == 1
+                && "Next road".equals(r.valueText()), "Next road saved: flag file");
+        check("next\n".equals(new String(Files.readAllBytes(flag), StandardCharsets.US_ASCII)) && !Files.exists(staged),
+                "flag content read back, old staged file gone");
+        check(r.select(1).startsWith("Saved") && Files.isRegularFile(flag) && !Files.exists(staged), "Next twice: one flag");
+        check(r.select(0).startsWith("Saved") && !Files.exists(flag) && r.current() == 0, "Current road saved: flag removed");
+        check(r.select(0).startsWith("Saved"), "Current twice: fine");
+        Files.createDirectories(flag);
+        check(r.current() == -1 && "Unknown (current road)".equals(r.valueText()), "flag path is a directory: unknown");
+        check(error(r) != null, "directory flag: not saved");
+        Files.delete(flag);
+        boolean threw = false;
+        try {
+            r.select(2);
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        check(threw, "unknown choice rejected");
+        Path bare = tmp.resolve("roadname-bare");
+        Files.createDirectories(bare.resolve("mnt/app/carplaymaps"));
+        Files.write(bare.resolve("mnt/app/carplaymaps/HMI_BOOT"), "rg-202612152307 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        RoadNameSetting b = new RoadNameSetting(bare.toString());
+        check(b.blocked(0) != null && b.blocked(1) != null && error(b) != null
+                && !Files.exists(bare.resolve("mnt/persist/pmcp")), "no pmcp persist dir: blocked, nothing made");
+        check(readLog().contains("ROAD_NAME_NEXT") && readLog().contains("ROAD_NAME_CURRENT"), "switch logged");
+    }
+
     // ---------------------------------------------------------------- Android Auto output (aa-extra.conf)
 
     static void aaOutput() throws Exception {
@@ -1115,6 +1173,15 @@ public final class TestUi {
     static String error(Setting s) {
         try {
             s.select(0);
+            return null;
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+    }
+
+    static String error1(Setting s) {
+        try {
+            s.select(1);
             return null;
         } catch (Exception e) {
             return e.getMessage();

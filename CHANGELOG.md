@@ -9,6 +9,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   by "1. Install all" like the other Java packages) and never run WL's installer: Install all, Remove everything,
   Delete saved logs and Status leave WL alone, and the WL diagnostics buttons are gone from the experimental screen. On
   test units WL is installed, updated and removed by the WL project's own test card. Release cards are unchanged.
+- **"Road name on AID" on the settings page** (issue #12): *Current road* (default, as before) or *Next road*. Next
+  road shows the road of the upcoming manoeuvre in the AID turn-to field, as on the CarPlay screen; when the phone sends
+  none for that manoeuvre, the current road as before, else nothing. Applies within a second, no card. CarPlay only
+  (Android Auto keeps the current road). The page now has five rows and scrolls so its note line stays visible.
+  `pmcp-rg` and `pmcp-ui` 202612152319.
 
 ## v2.1.1 (2026-12-14)
 

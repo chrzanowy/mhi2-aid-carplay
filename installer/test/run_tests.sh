@@ -1781,6 +1781,10 @@ PEOF
     rm -rf "$SLL"
     run java-off sl; rc_is 0
     [ ! -e "$SLM" ] && ok "sl off clears the mode, ui stays" || bad "mode left after sl off"
+    # issue #12: the page's road-name switch (ROAD_NAME_NEXT): log-clear keeps it, restore removes it with /mnt/persist/pmcp
+    printf 'next\n' > "$W/unit/mnt/persist/pmcp/ROAD_NAME_NEXT"
+    run log-clear; rc_is 0
+    [ -f "$W/unit/mnt/persist/pmcp/ROAD_NAME_NEXT" ] && ok "log-clear keeps the road-name switch" || bad "log-clear removed ROAD_NAME_NEXT"
     run restore; rc_is 0
     [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore after rg+sl+ui: exact factory tree" || bad "tree after restore"
     P="$W/unit/mnt/persist/pmcp"; RDK="$W/unit/ramdisk"; SF=$(sed -n 's/^AA_FEEDER \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")
