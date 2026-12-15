@@ -54,6 +54,10 @@ layer and a different thread.
   (`teardown-shim=off` in `launcher.log`). The library also checks the same file at its first
   listen/accept/teardown and passes everything through (second layer).
 - No `pmcp-teardown.so` in `/mnt/app/carplaymaps`: the wrapper starts `dio_manager` exactly as before.
+- Experimental cards have two GEM buttons, "Teardown shim: off" and "Teardown shim: on" (`pmcp.sh teardown off|on`),
+  that write or remove the flag file; from the next unit start. "Install all" and restore remove the flag with the
+  rest of `/mnt/persist/pmcp`, so the shim is on again after them. Without the button: "Bridge: mathsls" (its wrapper
+  never loads the shim) or restore.
 
 ## Log
 
@@ -68,6 +72,18 @@ effort: errno is preserved and a failure never reaches the caller. Example:
 everything), `nothing-tracked`, `next-missing`.
 
 For tests, `PMCP_TEARDOWN_OFF_FILE` and `PMCP_TEARDOWN_LOG_DIR` override the two paths.
+
+## Prebuilt (what the cards carry)
+
+`installer/build_sd.py` takes `prebuilt/pmcp-teardown.so` only with this SHA-256 (manifest key `PMCP_TEARDOWN`,
+installed as `/mnt/app/carplaymaps/pmcp-teardown.so`, mode 644, with the pmcp-most bridge set), so `install.sh`
+needs no QNX toolchain.
+
+| File | Built by | SHA-256 | Size |
+|---|---|---|---|
+| `pmcp-teardown.so` | `dio-teardown/build.sh OUTDIR` (2026-12-15, two identical builds; source as in commit 6a44999) | `6857c57e255492ee3549c7c73c9e8c2aad79e422c3092172efd8b12da3d50935` | 9472 |
+
+Not yet run in the car.
 
 ## Build
 

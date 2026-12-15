@@ -3,7 +3,8 @@
 # pmcp experimental cards only (GEM "Bridge: use pmcp-most"): mathsls's dio_manager.wrapper.sh (GPL-3.0,
 # upstream/mathsls/MU1161/791_AID12.3/payload/common, sha256 8c12f697...) unchanged, plus one block before the exec:
 # the MOST contract owner for the wired CarPlay stream (docs/en/07-installer.md, "Experimental: own MOST bridge"),
-# and the launcher log moved from /ramdisk to the log root (block "pmcp: launcher log" below).
+# and the launcher log moved from /ramdisk to the log root (block "pmcp: launcher log" below), the dio exit watcher
+# and the teardown shim preload (block "pmcp: teardown shim").
 
 ROOT=/mnt/app/carplaymaps
 REAL="$ROOT/stock_first/dio_manager.real"
@@ -80,6 +81,20 @@ if test -r "$ROOT/libcardshim.so"; then
     log_line "cardshim=preloaded"
 fi
 
+# pmcp: teardown shim (dio-teardown/README.md, built from dio-teardown/src): on the final AirPlay session teardown it
+# shuts down core.so's AID map socket (stream 111), so that core.so's reader thread lets the session go and
+# dio_manager ends within the factory stopTimeout after the cable is unplugged. It must be the FIRST preload (its
+# AirPlayReceiverSessionTearDown wraps core.so's). Missing file = start as before. The flag file switches it off here
+# (not preloaded at all) and inside the library (pass-through) as a second layer.
+if test -r "$ROOT/pmcp-teardown.so"; then
+    if test -e /mnt/persist/pmcp/TEARDOWN_SHIM_OFF; then
+        log_line "teardown-shim=off"
+    else
+        PRELOAD="$ROOT/pmcp-teardown.so:$PRELOAD"
+        log_line "teardown-shim=preloaded"
+    fi
+fi
+
 # pmcp: MOST contract v1.1 (bridge/contract/pmcp_most_contract.h, 2.1 owner, 2.2 session). This wrapper holds the
 # owner of the wired CarPlay stream on behalf of core.so (src=wired kind=proxy). Its pid stays the pid of dio_manager
 # after the exec below, so the owner lives exactly as long as the process that writes the ring. Taken when there is no
@@ -119,6 +134,7 @@ fi
 # away it writes the thread states of this pid (pidin -p, one line "tid:STATE:blocked ...", at most 600 characters)
 # once a second for at most 20 s, only when they change, then the exit. At most 60 lines per run.
 # Log: dio-exit.log in the log root, 16 KB + .1 (moved at the start of this run), only when the launcher log is on.
+# Time stamps: plain date output, as pmcp.sh and the log card use it (date +%T printed nothing on the unit, 2026-12-13).
 if test "$LOG" != /dev/null; then
     (
         unset LD_PRELOAD
@@ -127,18 +143,18 @@ if test "$LOG" != /dev/null; then
         S=$(awk '{ n += length($0) + 1 } END { print n + 0 }' "$DL" 2>/dev/null)
         case $S in ""|*[!0-9]*) S=0 ;; esac
         if test "$S" -gt 15360; then mv -f "$DL" "$DL.1"; fi
-        T=$(date +%T 2>/dev/null)
+        T=$(date 2>/dev/null)
         echo "$T start pid=$P" >> "$DL"
         SEEN=0; GONE=0; N=0; LAST=; TOT=0; I=2
         while kill -0 $P 2>/dev/null; do
             if ifconfig carplay0 >/dev/null 2>&1; then
                 if test $TOT -lt 60 && { test $SEEN = 0 || test $GONE = 1; }; then
-                    echo "$(date +%T 2>/dev/null) carplay0 up" >> "$DL"; TOT=$((TOT + 1))
+                    echo "$(date 2>/dev/null) carplay0 up" >> "$DL"; TOT=$((TOT + 1))
                 fi
                 SEEN=1; GONE=0; I=2
             elif test $SEEN = 1; then
                 if test $GONE = 0; then
-                    test $TOT -lt 60 && echo "$(date +%T 2>/dev/null) carplay0 gone" >> "$DL"
+                    test $TOT -lt 60 && echo "$(date 2>/dev/null) carplay0 gone" >> "$DL"
                     TOT=$((TOT + 1)); GONE=1; N=0; LAST=; I=1
                 fi
                 if test $N -lt 20 && test $TOT -lt 60; then
@@ -146,14 +162,14 @@ if test "$LOG" != /dev/null; then
                         b = ""; if ($5 ~ /^(REPLY|SEND|RECEIVE|CONDVAR|MUTEX|JOIN|SEM)$/) b = $6
                         o = o " " $2 ":" $5 (b == "" ? "" : ":" b) } END { print substr(o, 2, 600) }')
                     if test -n "$L" && test "$L" != "$LAST"; then
-                        echo "$(date +%T 2>/dev/null) +$N $L" >> "$DL"; LAST=$L; TOT=$((TOT + 1))
+                        echo "$(date 2>/dev/null) +$N $L" >> "$DL"; LAST=$L; TOT=$((TOT + 1))
                     fi
                     N=$((N + 1))
                 fi
             fi
             sleep $I
         done
-        echo "$(date +%T 2>/dev/null) exit pid=$P" >> "$DL"
+        echo "$(date 2>/dev/null) exit pid=$P" >> "$DL"
     ) </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
 fi
 
