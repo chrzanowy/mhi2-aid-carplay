@@ -42,10 +42,14 @@ static int sock_connect(int fd, const struct sockaddr *a, socklen_t l) { return 
 static int sock_getsockname(int fd, struct sockaddr *a, socklen_t *l) { return getsockname(fd, a, l); }
 static int sock_getsockopt(int fd, int lv, int n, void *v, socklen_t *l) { return getsockopt(fd, lv, n, v, l); }
 static const struct td_sock SOCK = { socket, sock_connect, sock_getsockname, sock_getsockopt, real_close };
-static int wake(int lfd) { return td_wake_listener(&SOCK, lfd, 200); }
+static int laddr(int lfd, struct sockaddr_storage *ss, socklen_t *l) { return td_listener_addr(&SOCK, lfd, ss, l); }
+static int waddr(const struct sockaddr_storage *ss, socklen_t l) { return td_wake_addr(&SOCK, ss, l, 200); }
+static volatile int slow_wake_started;
+static int slow_waddr(const struct sockaddr_storage *ss, socklen_t l) { slow_wake_started = 1; usleep(600000); return waddr(ss, l); }
 
-static const struct td_ops OPS = { counting_shutdown, wake };
-static const struct td_ops OPS_NOWAKE = { counting_shutdown, NULL };
+static const struct td_ops OPS = { counting_shutdown, laddr, waddr };
+static const struct td_ops OPS_NOWAKE = { counting_shutdown, NULL, NULL };
+static const struct td_ops OPS_SLOW = { counting_shutdown, laddr, slow_waddr };
 
 /* ---- fake "core" session and reader thread ---- */
 struct session { volatile int ref; pthread_mutex_t mu; };
@@ -389,6 +393,60 @@ static void test_h(const char *dir)
     CHECK(td_log_append(path, "x.log", line, TD_LOG_CAP, real_close) == -1, "h: a regular file is not a log directory");
 }
 
+/* k. close() in another thread while a teardown wakes a listener (slow wake of 600 ms) does not wait for the wake */
+struct closer { int fd; volatile long ms; };
+static void *closer_thread(void *arg)
+{
+    struct closer *c = arg;
+    long t0;
+    while (!slow_wake_started)
+        usleep(1000);
+    t0 = now_ms();
+    td_close(&T, c->fd, real_close);
+    c->ms = now_ms() - t0;
+    return NULL;
+}
+
+static void test_k(void)
+{
+    int port, lfd = make_listener(AF_INET, &port), sv[2];
+    unsigned char done = 0;
+    struct td_result res;
+    struct closer c;
+    pthread_t th;
+    long t0, dt;
+    td_init(&T);
+    socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    td_track(&T, lfd, TD_LISTEN);
+    td_track(&T, sv[0], TD_CONN);
+    slow_wake_started = 0;
+    c.fd = sv[1]; c.ms = -1;           /* an unrelated close while the table is in use: takes the lock */
+    pthread_create(&th, NULL, closer_thread, &c);
+    t0 = now_ms();
+    td_session_teardown(&T, &OPS_SLOW, fake_next, (void *)1, NULL, 0, &done, &res);
+    dt = now_ms() - t0;
+    pthread_join(th, NULL);
+    CHECK(dt >= 550 && c.ms >= 0 && c.ms < 100, "k: close() during a %ld ms listener wake took %ld ms (<100)", dt, c.ms);
+    CHECK(res.listen_shut == 1 && res.conn_shut == 1, "k: the teardown still shut both sockets");
+    td_close(&T, lfd, real_close);
+    td_close(&T, sv[0], real_close);
+}
+
+/* l. fork child: a lock held at the fork (by a thread the child does not have) is replaced, the table is empty */
+static void test_l(void)
+{
+    int sv[2];
+    td_init(&T);
+    socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    td_track(&T, sv[0], TD_CONN);
+    pthread_mutex_lock(&T.mu);
+    td_after_fork_child(&T);
+    CHECK(pthread_mutex_trylock(&T.mu) == 0 && T.count == 0, "l: after fork the child has a free lock and an empty table");
+    pthread_mutex_unlock(&T.mu);
+    close(sv[0]);
+    close(sv[1]);
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
@@ -402,6 +460,8 @@ int main(int argc, char **argv)
     test_d();
     test_e();
     test_f();
+    test_k();
+    test_l();
     test_table();
     test_h(dir);
     printf("UNIT TESTS: %d ok, %d failed\n", n_ok, n_fail);

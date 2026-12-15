@@ -14,12 +14,14 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   none for that manoeuvre, the current road as before, else nothing. Applies within a second, no card. CarPlay only
   (Android Auto keeps the current road). The page now has five rows and scrolls so its note line stays visible.
   `pmcp-rg` and `pmcp-ui` 202612152319.
-- **No black screen after unplugging the cable** (dio_manager stop timeout). A small preload, `pmcp-teardown.so`
-  (source in `dio-teardown/`), wakes `core.so`'s AID map stream reader when the CarPlay session ends, so `dio_manager`
-  ends within the factory 3 s instead of being killed. Installed with the pmcp-most bridge set to
-  `/mnt/app/carplaymaps/pmcp-teardown.so`; the pmcp-most wrapper loads it first. Switch it off with the file
-  `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF`. Its log `dio-teardown.log` is in the CarPlay log. Idea from
-  luka-dev/mib2q-carplay-rgi (`shutdown()` without `close()` on teardown); no code copied.
+- **Experimental cards: dio_manager teardown shim (not yet car-tested).** A small preload, `pmcp-teardown.so`
+  (source in `dio-teardown/`), is meant to wake `core.so`'s AID map stream reader when the CarPlay session ends, so
+  `dio_manager` ends within the factory 3 s after the cable is unplugged instead of being killed (black screen).
+  Experimental cards install it with the pmcp-most bridge set to `/mnt/app/carplaymaps/pmcp-teardown.so`; the pmcp-most
+  wrapper loads it first. "Teardown shim: off" / "on" on the experimental screen switch it (file
+  `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF`, from the next unit start). Release cards do not carry it. Its log
+  `dio-teardown.log` is in the CarPlay log. Idea from luka-dev/mib2q-carplay-rgi (`shutdown()` without `close()` on
+  teardown); no code copied.
 
 ## v2.1.1 (2026-12-14)
 

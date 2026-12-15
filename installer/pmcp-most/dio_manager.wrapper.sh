@@ -84,9 +84,9 @@ fi
 # pmcp: teardown shim (dio-teardown/README.md, built from dio-teardown/src): on the final AirPlay session teardown it
 # shuts down core.so's AID map socket (stream 111), so that core.so's reader thread lets the session go and
 # dio_manager ends within the factory stopTimeout after the cable is unplugged. It must be the FIRST preload (its
-# AirPlayReceiverSessionTearDown wraps core.so's). Missing file = start as before. The flag file switches it off here
+# AirPlayReceiverSessionTearDown wraps core.so's). Missing or empty file = start as before. The flag file switches it off here
 # (not preloaded at all) and inside the library (pass-through) as a second layer.
-if test -r "$ROOT/pmcp-teardown.so"; then
+if test -s "$ROOT/pmcp-teardown.so"; then
     if test -e /mnt/persist/pmcp/TEARDOWN_SHIM_OFF; then
         log_line "teardown-shim=off"
     else

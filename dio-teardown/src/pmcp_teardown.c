@@ -82,19 +82,42 @@ static int real_shutdown(int fd, int how)
     return f(fd, how);
 }
 
-/* The loopback fallback for listeners (td_wake_listener in td_core.c) with the real socket functions. */
-static int wake_listener(int lfd)
+/* The loopback fallback for listeners (td_listener_addr / td_wake_addr in td_core.c) with the real socket functions. */
+static void sock_ops(struct td_sock *so)
 {
-    struct td_sock so;
-    so.socket_fn = (int (*)(int, int, int))sym(&p_socket, "socket", 0);
-    so.connect_fn = (int (*)(int, const struct sockaddr *, socklen_t))sym(&p_connect, "connect", 0);
-    so.getsockname_fn = (int (*)(int, struct sockaddr *, socklen_t *))sym(&p_getsockname, "getsockname", 0);
-    so.getsockopt_fn = (int (*)(int, int, int, void *, socklen_t *))sym(&p_getsockopt, "getsockopt", 0);
-    so.close_fn = real_close;
-    return td_wake_listener(&so, lfd, TD_WAKE_WAIT_MS);
+    so->socket_fn = (int (*)(int, int, int))sym(&p_socket, "socket", 0);
+    so->connect_fn = (int (*)(int, const struct sockaddr *, socklen_t))sym(&p_connect, "connect", 0);
+    so->getsockname_fn = (int (*)(int, struct sockaddr *, socklen_t *))sym(&p_getsockname, "getsockname", 0);
+    so->getsockopt_fn = (int (*)(int, int, int, void *, socklen_t *))sym(&p_getsockopt, "getsockopt", 0);
+    so->close_fn = real_close;
 }
 
-static const struct td_ops g_ops = { real_shutdown, wake_listener };
+static int listener_addr(int lfd, struct sockaddr_storage *ss, socklen_t *len)
+{
+    struct td_sock so;
+    sock_ops(&so);
+    return td_listener_addr(&so, lfd, ss, len);
+}
+
+static int wake_addr(const struct sockaddr_storage *ss, socklen_t len)
+{
+    struct td_sock so;
+    sock_ops(&so);
+    return td_wake_addr(&so, ss, len, TD_WAKE_WAIT_MS);
+}
+
+static const struct td_ops g_ops = { real_shutdown, listener_addr, wake_addr };
+
+/* fork(): the child starts with a fresh table lock (td_after_fork_child) */
+static void fork_child(void)
+{
+    td_after_fork_child(&g_t);
+}
+
+__attribute__((constructor)) static void td_ctor(void)
+{
+    pthread_atfork(NULL, NULL, fork_child);
+}
 
 static void init_once(void)
 {

@@ -283,7 +283,7 @@ PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "9459148f171e56e6b1940
 # also have pmcp.sh most-sup pmcp|mathsls on its own
 # 2026-12-09: AID_MAP_OFF (settings page "Navigation map on AID"): no takeover / immediate giveback while the file exists
 # pmcp-teardown.so (dio-teardown/build.sh OUTDIR, then dio-teardown/prebuilt; idea: luka-dev/mib2q-carplay-rgi 04148b8)
-PMCP_TEARDOWN_PIN = ("dio-teardown/prebuilt/pmcp-teardown.so", "6857c57e255492ee3549c7c73c9e8c2aad79e422c3092172efd8b12da3d50935", 9472)
+PMCP_TEARDOWN_PIN = ("dio-teardown/prebuilt/pmcp-teardown.so", "997ca2cbe7d9eee77d03d90c943390d3701a93744a75aaf7bc04b2e06201c797", 10156)
 PMCP_MOST_SUP_PIN = ("bridge/prebuilt/pmcp-most-sup", "687711e3ff012bd85287b4badb03846e303aadbb54c46b7822587ffe7476d021", 28856)
 if PROFILE_ID == "MU1161":
     PAYLOAD_BY_PROFILE["MU1161"].update({
@@ -292,16 +292,19 @@ if PROFILE_ID == "MU1161":
         # mathsls's WRAPPER + the contract owner block (src=wired kind=proxy, wired.session): live with pmcp-most only;
         # 2026-11-28: launcher.log in the log root /mnt/ota/pmcp/logs (16 KB + .1), no longer in /ramdisk
         # 2026-12-12: dio exit watcher, dio-exit.log in the log root (16 KB + .1): thread states after carplay0 goes
-        # 2026-12-15: preloads pmcp-teardown.so first when it is in carplaymaps (TEARDOWN_SHIM_OFF: not preloaded);
+        # 2026-12-15: preloads pmcp-teardown.so first when it is in carplaymaps and not empty (TEARDOWN_SHIM_OFF: not preloaded);
         # dio-exit.log time stamps with plain date (date +%T printed nothing on the unit)
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "90926ca689798489ab8f3c7b82349f31bbaee54b9a2cdc69cc2f1caa2f3813f2", 8751,
+                              "9836bb7487e1328d91765a29f0bdca7dbf57236f68e97d8b8180db195ca1075e", 8760,
                               "pmcp-most/dio_manager.wrapper.sh"),
-        # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after
-        # the cable is unplugged; goes with the pmcp-most set to carplaymaps/pmcp-teardown.so (644)
-        "PMCP_TEARDOWN": (PROJ / PMCP_TEARDOWN_PIN[0], PMCP_TEARDOWN_PIN[1], PMCP_TEARDOWN_PIN[2],
-                          "pmcp-most/pmcp-teardown.so"),
     })
+    # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the
+    # cable is unplugged; goes with the pmcp-most set to carplaymaps/pmcp-teardown.so (644). Experimental cards only
+    # until it is confirmed in the car (they have the "Teardown shim: off/on" buttons); a release card has no file and
+    # the wrapper starts dio_manager without it.
+    if IS_EXP:
+        PAYLOAD_BY_PROFILE["MU1161"]["PMCP_TEARDOWN"] = (PROJ / PMCP_TEARDOWN_PIN[0], PMCP_TEARDOWN_PIN[1],
+                                                        PMCP_TEARDOWN_PIN[2], "pmcp-most/pmcp-teardown.so")
 # WL_INSTALLER: this card carries WL's sub-installer (manifest key WL_SH) and runs it in Install all, Remove everything,
 # log-clear and Status. Release cards only (user 2026-12-14): the experimental card takes just the wl JAR from the bundle
 # and never touches WL itself; the WLTEST card (WL project) installs, updates and removes WL.

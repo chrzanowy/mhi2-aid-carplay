@@ -83,11 +83,16 @@ int td_close(struct td_table *t, int fd, int (*close_fn)(int))
 void td_shutdown_all(struct td_table *t, const struct td_ops *ops, struct td_result *r)
 {
     struct td_result dummy;
-    int i;
+    struct { struct sockaddr_storage ss; socklen_t len; } w[TD_MAX];
+    int i, nw = 0;
     if (r == NULL) {
         memset(&dummy, 0, sizeof dummy);
         r = &dummy;
     }
+    /* Under the lock only non-blocking calls: getsockname and shutdown. shutdown stays under the lock so that a
+     * concurrent close() cannot free the number first (a socket that gets the number later is never shut down).
+     * The loopback wake (connect, up to 200 ms per listener) runs after the lock is released, on the address read
+     * here, never on the fd number. */
     pthread_mutex_lock(&t->mu);
     for (i = 0; i < TD_MAX; i++) {
         struct td_entry *e = &t->e[i];
@@ -97,19 +102,39 @@ void td_shutdown_all(struct td_table *t, const struct td_ops *ops, struct td_res
             r->already++;
             continue;
         }
+        if (e->kind == TD_LISTEN && ops->listener_addr != NULL && ops->wake_addr != NULL) {
+            memset(&w[nw].ss, 0, sizeof w[nw].ss);
+            w[nw].len = sizeof w[nw].ss;
+            if (ops->listener_addr(e->fd, &w[nw].ss, &w[nw].len) == 0)
+                nw++;
+        }
         if (ops->shutdown_fn == NULL || ops->shutdown_fn(e->fd, SHUT_RDWR) != 0)
             r->errors++;
-        if (e->kind == TD_LISTEN) {
+        if (e->kind == TD_LISTEN)
             r->listen_shut++;
-            if (ops->wake_listener != NULL && ops->wake_listener(e->fd) == 0)
-                r->woken++;
-        } else {
+        else
             r->conn_shut++;
-        }
         e->done = 1;
     }
     r->tracked = t->count;
     pthread_mutex_unlock(&t->mu);
+    for (i = 0; i < nw; i++)
+        if (ops->wake_addr(&w[i].ss, w[i].len) == 0)
+            r->woken++;
+}
+
+/* A child of fork() has only the forking thread: a lock held by another thread at the fork would never be released,
+ * and the parent's sockets are not the child's business. Fresh lock, empty table. */
+void td_after_fork_child(struct td_table *t)
+{
+    int i;
+    pthread_mutex_init(&t->mu, NULL);
+    for (i = 0; i < TD_MAX; i++) {
+        t->e[i].fd = -1;
+        t->e[i].kind = TD_FREE;
+        t->e[i].done = 0;
+    }
+    t->count = 0;
 }
 
 void td_session_teardown(struct td_table *t, const struct td_ops *ops, td_teardown_fn next, void *session,
@@ -162,17 +187,29 @@ static int td_poke(const struct td_sock *so, const struct sockaddr *addr, sockle
     return rc;
 }
 
-int td_wake_listener(const struct td_sock *so, int lfd, int wait_ms)
+int td_listener_addr(const struct td_sock *so, int lfd, struct sockaddr_storage *ss, socklen_t *len)
+{
+    int saved = errno, rc = -1;
+    if (so != NULL && so->getsockname_fn != NULL && ss != NULL && len != NULL) {
+        memset(ss, 0, sizeof *ss);
+        *len = sizeof *ss;
+        if (so->getsockname_fn(lfd, (struct sockaddr *)ss, len) == 0
+            && (ss->ss_family == AF_INET || ss->ss_family == AF_INET6))
+            rc = 0;
+    }
+    errno = saved;
+    return rc;
+}
+
+int td_wake_addr(const struct td_sock *so, const struct sockaddr_storage *in, socklen_t len, int wait_ms)
 {
     struct sockaddr_storage ss;
-    socklen_t sl = sizeof ss;
     int saved = errno, rc = -1;
-    if (so == NULL || so->socket_fn == NULL || so->connect_fn == NULL || so->getsockname_fn == NULL
-        || so->getsockopt_fn == NULL || so->close_fn == NULL)
+    (void)len;
+    if (so == NULL || in == NULL || so->socket_fn == NULL || so->connect_fn == NULL || so->getsockopt_fn == NULL
+        || so->close_fn == NULL)
         return -1;
-    memset(&ss, 0, sizeof ss);
-    if (so->getsockname_fn(lfd, (struct sockaddr *)&ss, &sl) != 0)
-        goto out;
+    memcpy(&ss, in, sizeof ss);
     if (ss.ss_family == AF_INET) {
         struct sockaddr_in *a = (struct sockaddr_in *)&ss;
         if (a->sin_addr.s_addr == htonl(INADDR_ANY))
@@ -201,9 +238,17 @@ int td_wake_listener(const struct td_sock *so, int lfd, int wait_ms)
             }
         }
     }
-out:
     errno = saved;
     return rc;
+}
+
+int td_wake_listener(const struct td_sock *so, int lfd, int wait_ms)
+{
+    struct sockaddr_storage ss;
+    socklen_t sl;
+    if (td_listener_addr(so, lfd, &ss, &sl) != 0)
+        return -1;
+    return td_wake_addr(so, &ss, sl, wait_ms);
 }
 
 int td_is_core_path(const char *path)
