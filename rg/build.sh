@@ -39,6 +39,7 @@
 # rg/lanes/WlSource.java), tested with every -aa-r suite plus TestWl. Without -wl the build is unchanged.
 # Since 2.2 (issue #12) -wl also runs rg/lanes/roadnext.py (road name on AID: current or next road, RoadNameMode.java,
 # TestRoadNext).
+# Since 2.2 -wl also runs rg/lanes/rglog.py (persistent change log /mnt/ota/pmcp/logs/pmcp-rg.log, RgLog.java, TestRgLog).
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # do not write __pycache__ into upstream/tomasz (review 2)
 # defined before the first check that can fail (the profile and backup checks below use fail)
@@ -179,6 +180,11 @@ if [ "$MODE" != base ]; then
             python3 -I "$H/lanes/roadnext.py" "$LB" "$H/lanes" || fail "roadnext.py"
             EXTRA="$EXTRA $LB/RoadNameMode.java"
             ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-1; WHAT="$WHAT + road name current/next"
+            # 2.2 (user 2026-12-16): the bridge's state changes also go to /mnt/ota/pmcp/logs/pmcp-rg.log (RgLog, 16 KB + .1,
+            # states and counts only); the RAM status files stay as they are
+            python3 -I "$H/lanes/rglog.py" "$LB" "$H/lanes" || fail "rglog.py"
+            EXTRA="$EXTRA $LB/RgLog.java"
+            ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-log-1; WHAT="$WHAT + persistent change log"
         fi
     fi
 fi
@@ -225,7 +231,7 @@ EOF
 java -cp "$W/patcher:$CP" RefCheck "$STOCK_JAR" "$W/pmcp-rg.jar"
 javac -nowarn -cp "$W/patched:$STOCK_JAR" -d "$W/tests" "$LB/TestLive.java" ${EXTRA:+"$TL"} \
     $([ $AA = yes ] && echo "$LB/TestAa.java") \
-    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
+    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java $LB/TestRgLog.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
     $([ $MAN = yes ] && echo "$LB/TestManeuvers.java")
 java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestLive > "$W/tests/result.json" || { cat "$W/tests/result.json"; fail "TestLive"; }
 cat "$W/tests/result.json"; echo
@@ -274,6 +280,13 @@ if [ $R146 = yes ]; then
         java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.$c > "$W/tests/$c.txt" 2>&1 || { cat "$W/tests/$c.txt"; fail "$c"; }
         grep -q "^$m " "$W/tests/$c.txt" || fail "$c: no $m"; cat "$W/tests/$c.txt"
     done
+    if [ $WL = yes ]; then
+        # the persistent change log, in its own JVM with its own scratch directory
+        rm -rf "$W/tests/rglog"; mkdir -p "$W/tests/rglog"
+        java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestRgLog "$W/tests/rglog" > "$W/tests/TestRgLog.txt" 2>&1 \
+            || { cat "$W/tests/TestRgLog.txt"; fail "TestRgLog"; }
+        grep -q "^RG_LOG_PASS " "$W/tests/TestRgLog.txt" || fail "TestRgLog: no RG_LOG_PASS"; cat "$W/tests/TestRgLog.txt"
+    fi
 fi
 for c in $CLASSES; do
     norm() { sed -E "s/#[0-9]+(, *[0-9]+)?//; s#$NAV/$c\\.##g; s/^ *[0-9]+: //; s/[[:space:]]+/ /g"; }

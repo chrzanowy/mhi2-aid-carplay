@@ -3,6 +3,14 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **Route guidance keeps a persistent change log.** `pmcp-rg` also writes its state changes (source wired/wireless/AA,
+  guiding on/off, lanes and road present, reader errors and recoveries, rejected messages) to
+  `/mnt/ota/pmcp/logs/pmcp-rg.log` (16 KB + one older file; at most a line a second; states and counts only, no road
+  names), so they survive a restart and reach the log card without "CP save log". The RAM status files stay as they
+  are. `pmcp-rg` 202612162356.
+
 ## v2.2.0-rc.1 (pre-release, 2026-12-16)
 
 Release candidate: not yet tested in the car.

@@ -181,6 +181,18 @@ do manewru zostają. Zmiana widoku wysyła te cztery funkcje ponownie przy nast�
 - `adapter-status.txt` zostawia `road_present` bieżącej drogi. Testy: `TestRoadNext` (model, błędy flagi, częstość
   odczytu, prawdziwy łatany etap fabryczny), wszystkie wcześniejsze zestawy bez zmian.
 
+## Trwały log zmian (2.2)
+
+`rg/lanes/rglog.py` (tryb `-wl`, po `roadnext.py`) z `RgLog.java` i `TestRgLog.java`: raz na sekundę
+`LiveBridge.status()` (własny wątek mostu) nadal zapisuje `adapter-status.txt` i `guidance-evidence.txt` w RAM, a potem
+przekazuje stany (tryb, kontekst, telefon, źródło kabel/wl/aa, błąd, błąd trwały czytnika, prowadzenie, pasy, nazwa
+drogi jest/nie ma) i liczniki (porażki, błędy i powroty czytnika, odrzucone, niezastosowane, zmiany źródła, czyszczenia
+trasy) do `RgLog`. Zmiana stanu to jedna linia w `/mnt/ota/pmcp/logs/pmcp-rg.log` najwyżej raz na sekundę, same liczniki
+najwyżej raz na minutę (scalane), 16 KB, potem jeden starszy `.1`, tylko gdy katalog logów istnieje (jak
+`pmcp-kombi-view.log`). Tylko stany i liczby, nigdy nazwa drogi, cel ani inny tekst z telefonu. Każdy błąd jest
+połykany. `cp-log-save` dołącza go do logu CarPlay, karta logów kopiuje katalog, „Delete saved logs” go czyści, restore
+usuwa.
+
 ## Bramka logu w sterowniku iAP2 (v1.4, `rg/driver/`)
 
 Hook B2 Tomasza zapisuje każdy odebrany komunikat prowadzenia bajt po bajcie do `/dev/shmem/iap2.log`, w wątku odbioru

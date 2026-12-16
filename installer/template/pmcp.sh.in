@@ -176,7 +176,7 @@ RAMDISK="$MMX/ramdisk"
 # logs (/mnt/ota, mounted read-write by the factory startup.sh), at most 512 KB, nothing in /ramdisk. The installer makes
 # OTA_P at install (only when /mnt/ota exists) and removes it at restore; the bridge, the supervisor and the wrapper make
 # logs/ in it themselves and stop writing below 1 MB free. The HMI's Java logs (2026-11-29: rg pmcp-kombi-view.log, np
-# pmcp-aa-np.log, ui pmcp-ui.log, 16 KB + .1 each) also live in logs/ and also make it only when OTA_P exists; J9 has
+# pmcp-aa-np.log, ui pmcp-ui.log; 2.2: rg's change log pmcp-rg.log; 16 KB + .1 each) also live in logs/ and also make it only when OTA_P exists; J9 has
 # no free-space call, so they keep to their 32 KB cap instead of the 1 MB check. log-clear empties logs/ for all of them.
 OTA_P="$MMX/mnt/ota/pmcp"
 PLOGS="$OTA_P/logs"
@@ -1895,7 +1895,7 @@ do_cp_log_save() {
            done
            # which view the AID showed and when (rg's KombiView, A166): shows a cockpit that leaves the map during a route;
            # the settings page's log (ui). Both in the log root, 16 KB + .1 each (2026-11-29)
-           for _l_x in pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-ui.log.1 pmcp-ui.log; do
+           for _l_x in pmcp-kombi-view.log.1 pmcp-kombi-view.log pmcp-rg.log.1 pmcp-rg.log pmcp-ui.log.1 pmcp-ui.log; do
                [ -s "$PLOGS/$_l_x" ] || continue
                echo "--- logs/$_l_x"; cat "$PLOGS/$_l_x" 2>/dev/null
            done
