@@ -188,7 +188,7 @@ do manewru zostają. Zmiana widoku wysyła te cztery funkcje ponownie przy nast�
 przekazuje stany (tryb, kontekst, telefon, źródło kabel/wl/aa, błąd, błąd trwały czytnika, prowadzenie, pasy, nazwa
 drogi jest/nie ma) i liczniki (porażki, błędy i powroty czytnika, odrzucone, niezastosowane, zmiany źródła, czyszczenia
 trasy) do `RgLog`. Zmiana stanu to jedna linia w `/mnt/ota/pmcp/logs/pmcp-rg.log` najwyżej raz na sekundę, same liczniki
-najwyżej raz na minutę (scalane), 16 KB, potem jeden starszy `.1`, tylko gdy katalog logów istnieje (jak
+najwyżej raz na minutę (scalane), najwyżej 6 linii stanu na minutę (ciągle przełączający się stan liczony jako `flaps=N` w linii następnej minuty), 16 KB, potem jeden starszy `.1`, tylko gdy katalog logów istnieje (jak
 `pmcp-kombi-view.log`). Tylko stany i liczby, nigdy nazwa drogi, cel ani inny tekst z telefonu. Każdy błąd jest
 połykany. `cp-log-save` dołącza go do logu CarPlay, karta logów kopiuje katalog, „Delete saved logs” go czyści, restore
 usuwa.

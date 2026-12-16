@@ -8,7 +8,8 @@ package com.cpmap.rgi;
  *  - key: states (mode, context, phone, source wired/wl/aa, error, feed fatal, guiding, lanes present, road present);
  *  - counters: failures, feed errors/recoveries, evidence rejects, not applied, source changes, route clears.
  * A changed key is one line at most every MIN_GAP_MS; counters alone at most every COUNTER_GAP_MS; in between the
- * newest state waits for the next call (coalesced). Ids, states and counts only: never a road name, destination or
+ * newest state waits for the next call (coalesced). Flash wear: at most STATE_LINES state lines per WINDOW_MS; a key
+ * that keeps flipping beyond that waits for the next window, whose line carries "flaps=N" (changes not written). Ids, states and counts only: never a road name, destination or
  * any other text the phone sent.
  * File /mnt/ota/pmcp/logs/pmcp-rg.log, MAX_BYTES then one older .1 (as pmcp-kombi-view.log, rg/kv KombiView): written
  * only while the log directory exists (one mkdir only when /mnt/ota/pmcp, the installer's directory, exists; checked
@@ -20,8 +21,11 @@ public final class RgLog {
     static final long GUARD_MS = 10000L;
     static final long MIN_GAP_MS = 1000L;
     static final long COUNTER_GAP_MS = 60000L;
+    static final int STATE_LINES = 6;        // state lines per window
+    static final long WINDOW_MS = 60000L;
     static String logPath = LOG;   // tests
-    private static String lastKey, lastCounters;
+    private static String lastKey, lastCounters, seenKey;
+    private static long windowAt = -1L, windowLines, flaps;
     private static long lastAt = -1L, t0, size = -1L, guardUntil;
     private static boolean guardOk;
     private static String guardPath;
@@ -34,18 +38,30 @@ public final class RgLog {
         try {
             if (key == null) key = "";
             if (counters == null) counters = "";
+            boolean seenChange = !key.equals(seenKey);
+            seenKey = key;
+            // every change while the window's budget is spent counts, also one back to the last written state
+            if (seenChange && windowLines >= STATE_LINES && windowAt >= 0L && time >= windowAt && time - windowAt < WINDOW_MS) flaps++;
             boolean keyChanged = !key.equals(lastKey);
             if (!keyChanged && counters.equals(lastCounters)) return;
             if (lastAt >= 0L && time >= lastAt && time - lastAt < (keyChanged ? MIN_GAP_MS : COUNTER_GAP_MS)) return;
+            if (keyChanged) {
+                if (windowAt < 0L || time < windowAt || time - windowAt >= WINDOW_MS) { windowAt = time; windowLines = 0L; }
+                if (windowLines >= STATE_LINES) return;
+                windowLines++;
+            }
             lastKey = key; lastCounters = counters; lastAt = time;
-            write(new StringBuffer(key.length() + counters.length() + 4).append(key).append(" | ").append(counters).toString());
+            StringBuffer b = new StringBuffer(key.length() + counters.length() + 20).append(key).append(" | ").append(counters);
+            if (flaps > 0L) { b.append(" flaps=").append(flaps); flaps = 0L; }
+            write(b.toString());
         } catch (Throwable x) {
         }
     }
 
     /** Host tests only. */
     static synchronized void reset(String path) {
-        logPath = path; lastKey = null; lastCounters = null; lastAt = -1L; t0 = 0L; size = -1L;
+        logPath = path; lastKey = null; lastCounters = null; seenKey = null; lastAt = -1L; t0 = 0L; size = -1L;
+        windowAt = -1L; windowLines = 0L; flaps = 0L;
         guardUntil = 0L; guardOk = false; guardPath = null; lines = 0L;
     }
 

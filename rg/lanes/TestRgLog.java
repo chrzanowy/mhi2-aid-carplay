@@ -55,11 +55,27 @@ public final class TestRgLog {
         // cap: 16 KB, then one older .1; never more than 32 KB together
         log=fresh(base,"cap");RgLog.reset(log.getPath());
         StringBuffer pad=new StringBuffer();for(int i=0;i<150;i++)pad.append('x');
-        for(int i=0;i<600;i++)RgLog.update(i*RgLog.MIN_GAP_MS,"n="+i+" "+pad,"c=0");
+        long step=RgLog.WINDOW_MS/RgLog.STATE_LINES;   // within the state-line budget
+        for(int i=0;i<600;i++)RgLog.update(i*step,"n="+i+" "+pad,"c=0");
         File old=new File(log.getPath()+".1");
         check(log.length()<=RgLog.MAX_BYTES && old.isFile() && old.length()<=RgLog.MAX_BYTES,"rotation: file and .1 each at most 16 KB");
         check(read(log).indexOf("n=599 ")>0 && read(old).indexOf("n=599 ")<0,"newest line in the current file");
         check(RgLog.lines==600,"every change written across rotations");
+
+        // flash wear: a key flipping every second writes at most STATE_LINES lines per window, then one line per window
+        // with the number of changes not written
+        log=fresh(base,"flaps");RgLog.reset(log.getPath());
+        for(int i=0;i<=180;i++)RgLog.update(1000+i*RgLog.MIN_GAP_MS,(i%2==0)?"error=0":"error=1","c=0");
+        s=read(log);
+        check(RgLog.lines>=RgLog.STATE_LINES && RgLog.lines<=3*(RgLog.STATE_LINES+1),"flapping key: lines within the budget ("+RgLog.lines+")");
+        check(count(s,"\n")==RgLog.lines && s.indexOf(" flaps=")>0,"suppressed changes counted in flaps=");
+        int at=s.indexOf(" flaps=");int end=s.indexOf('\n',at);
+        long n=Long.parseLong(s.substring(at+7,end).trim());
+        check(n>=RgLog.WINDOW_MS/RgLog.MIN_GAP_MS-2*RgLog.STATE_LINES,"flaps= counts the changes of a window ("+n+")");
+        RgLog.update(1000+200*RgLog.MIN_GAP_MS,"error=2","c=0");
+        check(read(log).endsWith("error=2 | c=0\n"),"flaps reported once, then plain lines again");
+        RgLog.update(1000+300*RgLog.MIN_GAP_MS,"error=3","c=0");
+        check(read(log).endsWith("error=3 | c=0\n") && RgLog.lines>0,"steady changes after flapping: plain line");
 
         // no log directory and no parent: nothing written, nothing made
         File none=new File(new File(base,"absent-"+System.currentTimeMillis()),"logs/pmcp-rg.log");
@@ -74,30 +90,47 @@ public final class TestRgLog {
         RgLog.update(3000,"mode=2","c=0");
         check(RgLog.lines==0,"I/O error swallowed");
 
-        // the bridge: status() logs states and counts, never the phone's text (road names)
+        // the bridge: status() on its normal path (the RAM status file is written) logs states and counts, never the
+        // phone's text; road=1 follows the road field
         log=fresh(base,"bridge");RgLog.reset(log.getPath());
         TestLive.installMocks();
+        File ram=new File(base,"ram-"+System.currentTimeMillis());ram.mkdirs();
+        LiveBridge b=LiveBridge.INSTANCE;b.root=ram.getPath();
         LiveBridge.phone=2;
         TestLanes.Feed feed=new TestLanes.Feed();
         feed.add(0x5201,TestRoadNext.route(new int[]{10,20},"Main Street"));feed.add(0x5202,TestRoadNext.maneuver(10,"Next Avenue"));
         LiveModel.Frame f=feed.read();
         TestLive.clock=f.laneAt;            // the bridge clock: the frame is fresh
-        LiveBridge.INSTANCE.incoming=f;
-        LiveBridge.INSTANCE.status(0,0);
+        b.incoming=f;
+        b.status(0,0);
+        String st=read(new File(ram,"adapter-status.txt"));
+        check(st.indexOf(" road_present=1 ")>0,"normal path: RAM status file written ("+st.length()+" B)");
         s=read(log);
-        check(RgLog.lines==1 && s.indexOf(" phone=2 ")>0 && s.indexOf(" src=wired ")>0 && s.indexOf(" guiding=1 ")>0,"bridge line: states");
+        check(RgLog.lines==1 && s.indexOf(" phone=2 ")>0 && s.indexOf(" src=other ")>0 && s.indexOf(" guiding=1 ")>0 && s.indexOf(" road=1 ")>0,"bridge line: states, road=1");
         check(s.indexOf("feed_errors=")>0 && s.indexOf("route_clears=")>0,"bridge line: counters");
         check(s.indexOf("Main Street")<0 && s.indexOf("Next Avenue")<0 && s.indexOf("Street")<0 && s.indexOf("Avenue")<0,"no road names");
-        LiveBridge.INSTANCE.status(0,0);
+        b.status(0,0);
         check(RgLog.lines==1,"unchanged bridge state: no second line");
-        LiveBridge.INSTANCE.incoming=null;
-        TestLive.clock+=200;
-        LiveBridge.INSTANCE.status(0,0);
-        check(RgLog.lines==1,"guiding off within a second: waits");
-        TestLive.clock+=1000;
-        LiveBridge.INSTANCE.status(0,0);
+        // the same route without the road field: road=0 (after the one-second gap)
+        TestLanes.Feed bare=new TestLanes.Feed();
+        bare.add(0x5201,TestRoadNext.route(new int[]{10,20},null));bare.add(0x5202,TestRoadNext.maneuver(10,null));
+        LiveModel.Frame g=bare.read();
+        b.incoming=g;TestLive.clock=Math.max(g.laneAt,TestLive.clock+RgLog.MIN_GAP_MS);
+        check(RoadName.current(g,TestLive.clock).length()==0,"fixture: no road in the second frame");
+        b.status(0,0);
         s=read(log);
-        check(RgLog.lines==2 && s.indexOf(" guiding=0 ")>0,"guiding off: next line");
+        check(RgLog.lines==2 && s.endsWith("\n") && s.substring(s.lastIndexOf('\n',s.length()-2)).indexOf(" road=0 ")>0,"road field gone: road=0");
+        check(read(new File(ram,"adapter-status.txt")).indexOf(" road_present=0 ")>0,"RAM status file follows (road_present=0)");
+        b.incoming=null;
+        TestLive.clock+=200;
+        b.status(0,0);
+        check(RgLog.lines==2,"guiding off within a second: waits");
+        TestLive.clock+=1000;
+        b.status(0,0);
+        s=read(log);
+        check(RgLog.lines==3 && s.indexOf(" guiding=0 ")>0,"guiding off: next line");
+        check(s.indexOf("Street")<0 && s.indexOf("Avenue")<0,"still no road names");
+        b.root=LiveBridge.ROOT;
         System.out.println("RG_LOG_PASS checks="+checks);
     }
 }

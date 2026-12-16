@@ -7,9 +7,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 - **Route guidance keeps a persistent change log.** `pmcp-rg` also writes its state changes (source wired/wireless/AA,
   guiding on/off, lanes and road present, reader errors and recoveries, rejected messages) to
-  `/mnt/ota/pmcp/logs/pmcp-rg.log` (16 KB + one older file; at most a line a second; states and counts only, no road
+  `/mnt/ota/pmcp/logs/pmcp-rg.log` (16 KB + one older file; at most a line a second and six state lines a minute, then a count of further changes; states and counts only, no road
   names), so they survive a restart and reach the log card without "CP save log". The RAM status files stay as they
-  are. `pmcp-rg` 202612162356.
+  are. `pmcp-rg` 202612170017.
 
 ## v2.2.0-rc.1 (pre-release, 2026-12-16)
 

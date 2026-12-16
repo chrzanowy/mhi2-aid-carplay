@@ -192,7 +192,7 @@ the AA block packages into the same jar. Test: `rg/lanes/TestAa11.java` (`AA11_P
 then hands its states (mode, context, phone, source wired/wl/aa, error, feed fatal, guiding, lanes present, road
 present) and counters (failures, feed errors/recoveries, evidence rejects, not applied, source changes, route clears)
 to `RgLog`. A changed state is one line in `/mnt/ota/pmcp/logs/pmcp-rg.log` at most once a second, counters alone at
-most once a minute (coalesced), 16 KB then one older `.1`, only while the log directory exists (as
+most once a minute (coalesced), at most 6 state lines a minute (a key that keeps flipping is counted as `flaps=N` on the next window's line), 16 KB then one older `.1`, only while the log directory exists (as
 `pmcp-kombi-view.log`). States and counts only: never a road name, destination or other text from the phone. Every
 error is swallowed. `cp-log-save` adds it to the CarPlay log; the log card copies the directory; "Delete saved logs"
 empties it; restore removes it.
