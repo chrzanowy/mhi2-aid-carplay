@@ -296,7 +296,7 @@ if PROFILE_ID == "MU1161":
         # dio-exit.log time stamps with plain date (date +%T printed nothing on the unit)
         # 2026-12-16: automatic CarPlay snapshot cp-auto.txt (+ .1, .2) in the log root, written by the dio exit watcher
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "8eb85232d32cedc8ab55483461f0ca089afc8a149cf74960e2001c1ab5c1297e", 11186,
+                              "9950cebad9e9fa0d46e953c244ebd17a16dd0f071aa649fefe16f0bd8ec283b5", 11814,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the

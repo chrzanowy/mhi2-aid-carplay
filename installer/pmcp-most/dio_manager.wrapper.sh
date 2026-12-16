@@ -137,11 +137,12 @@ fi
 # Time stamps: plain date output, as pmcp.sh and the log card use it (date +%T printed nothing on the unit, 2026-12-13).
 # Automatic CarPlay snapshot (user 2026-12-16: testers need no "CP save log"): the /ramdisk files that cp-log-save
 # collects and that are gone at the next start (route guidance status, MOST contract, supervisor diagnostics, speed
-# limit state) go to cp-auto.txt in the log root: 60 s after carplay0 first came up, then every 300 s, when carplay0
-# goes away and when dio_manager exits; only in runs that saw carplay0. One file per run, written as cp-auto.txt.new
-# and renamed; the first write of a run moves the earlier files to .1 and .2 (3 runs kept). At most 24 KB a file (the
-# rest is dropped, marked), at most 100 writes a run. The log card copies the log root, the one log-clear button
-# empties it, restore removes it.
+# limit state) go to cp-auto.txt in the log root: 60 s after carplay0 first came up, then every 300 s, 4 s after
+# carplay0 went away (after the factory 3 s stop window and the first thread samples; logged in dio-exit.log) and when
+# dio_manager exits; only in runs that saw carplay0. One file per run, written as cp-auto.txt.new.PID and renamed; the
+# first write of a run moves the earlier files to .1 and .2 (3 runs kept). At most 24 KB a file (the rest is dropped,
+# marked); at most 99 periodic and gone writes a run, the exit write always. The log card copies the log root, the one
+# log-clear button empties it, restore removes it.
 if test "$LOG" != /dev/null; then
     (
         unset LD_PRELOAD
@@ -153,12 +154,15 @@ if test "$LOG" != /dev/null; then
         T=$(date 2>/dev/null)
         echo "$T start pid=$P" >> "$DL"
         SEEN=0; GONE=0; N=0; LAST=; TOT=0; I=2
-        CA="$LOGROOT/cp-auto.txt"; ROT=0; E=0; NEXT=60; K=0
+        CA="$LOGROOT/cp-auto.txt"; ROT=0; E=0; NEXT=60; K=0; PEND=0; G=0
         snap() {
-            test $K -lt 100 || return 0
+            if test "$1" != exit; then
+                test $K -lt 99 || return 0
+            fi
             K=$((K + 1))
             if test $ROT = 0; then
                 ROT=1
+                rm -f "$CA".new.* 2>/dev/null
                 if test -s "$CA"; then
                     mv -f "$CA.1" "$CA.2" 2>/dev/null
                     mv -f "$CA" "$CA.1" 2>/dev/null
@@ -173,23 +177,22 @@ if test "$LOG" != /dev/null; then
                     carplay-cluster-supervisor.log; do
                     test -s "/ramdisk/$F" || continue
                     echo "--- /ramdisk/$F (first 200 lines)"
-                    sed -n '1,200p' "/ramdisk/$F" 2>/dev/null
+                    sed '200q' "/ramdisk/$F" 2>/dev/null
                 done
                 echo "--- end"
             } 2>/dev/null | awk -v m=24576 '{ n += length($0) + 1; if (n > m) { print "--- truncated at " m " bytes"; exit } print }' \
-                > "$CA.new" 2>/dev/null && mv -f "$CA.new" "$CA" 2>/dev/null
+                > "$CA.new.$P" 2>/dev/null && mv -f "$CA.new.$P" "$CA" 2>/dev/null
         }
         while kill -0 $P 2>/dev/null; do
             if ifconfig carplay0 >/dev/null 2>&1; then
                 if test $TOT -lt 60 && { test $SEEN = 0 || test $GONE = 1; }; then
                     echo "$(date 2>/dev/null) carplay0 up" >> "$DL"; TOT=$((TOT + 1))
                 fi
-                SEEN=1; GONE=0; I=2
+                SEEN=1; GONE=0; I=2; PEND=0
             elif test $SEEN = 1; then
                 if test $GONE = 0; then
                     test $TOT -lt 60 && echo "$(date 2>/dev/null) carplay0 gone" >> "$DL"
-                    TOT=$((TOT + 1)); GONE=1; N=0; LAST=; I=1
-                    snap gone
+                    TOT=$((TOT + 1)); GONE=1; N=0; LAST=; I=1; PEND=1; G=0
                 fi
                 if test $N -lt 20 && test $TOT -lt 60; then
                     L=$(pidin -p $P 2>/dev/null | awk -v p=$P '$1 == p {
@@ -199,6 +202,14 @@ if test "$LOG" != /dev/null; then
                         echo "$(date 2>/dev/null) +$N $L" >> "$DL"; LAST=$L; TOT=$((TOT + 1))
                     fi
                     N=$((N + 1))
+                fi
+                # the gone snapshot only after the stop window and the first thread samples
+                G=$((G + 1))
+                if test $PEND = 1 && test $G -ge 5; then
+                    PEND=0
+                    test $TOT -lt 60 && echo "$(date 2>/dev/null) cp-auto gone" >> "$DL"
+                    TOT=$((TOT + 1))
+                    snap gone
                 fi
             fi
             sleep $I

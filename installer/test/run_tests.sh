@@ -2048,6 +2048,7 @@ PEOF
             sed -e "s#/mnt/app/carplaymaps#$U/carplaymaps#g" -e "s#/ramdisk/#$W/unit/ramdisk/#g" -e "s#/mnt/persist/pmcp/#$W/unit/mnt/persist/pmcp/#g" \
                 -e 's#^        "$SUPERVISOR" >/dev/null 2>&1$#        :#' -e 's#^            "$PAIR_HELPER" --server >/dev/null 2>&1$#            :#' \
                 -e "s#ifconfig carplay0 >/dev/null 2>&1#test -e $W/cp0#" -e 's#NEXT=60#NEXT=2#' -e 's#NEXT=300#NEXT=4#' \
+                -e 's#pidin -p $P 2>/dev/null#echo "$P 1 a b READY"#' -e "s#test \$K -lt 99#test \$K -lt ${CA_CAP:-99}#" \
                 -e "s#^exec \"\$REAL\" \"\$@\"#echo \"exec pid=\$\$\"; while test -e $W/cpalive; do sleep 1; done; exit 0#" "$LDIO" > "$W/dio-ca.sh"
             env -u LD_PRELOAD PMCP_LOG_ROOT="$1" $SH "$W/dio-ca.sh" > "$W/ca-out" 2>&1 &
         }
@@ -2058,12 +2059,16 @@ PEOF
         rm -rf "$CAL" "$RG"; mkdir -p "$CAL" "$RG"; echo "adapter status A" > "$RG/adapter-status.txt"
         : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"
         i=0; while ! grep -q 'why=periodic' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
-        grep -q 'why=periodic' "$CA" && grep -q '^adapter status A$' "$CA" && grep -q '^--- .*/ramdisk/most-src/owner (first 200 lines)$' "$CA" \
-            && ok "snapshot while carplay0 is up: route guidance status and MOST owner" || bad "periodic snapshot: $(cat "$CA" 2>&1)"
+        cp "$CA" "$W/ca-copy" 2>/dev/null
+        grep -q 'why=periodic' "$W/ca-copy" && grep -q '^adapter status A$' "$W/ca-copy" && grep -q '^--- .*/ramdisk/most-src/owner (first 200 lines)$' "$W/ca-copy" \
+            && ok "snapshot while carplay0 is up: route guidance status and MOST owner" || bad "periodic snapshot: $(cat "$W/ca-copy" 2>&1)"
         grep -q "^exec pid=" "$W/ca-out" && ok "snapshot run: dio_manager started as before" || bad "wrapper output: $(cat "$W/ca-out")"
         rm -f "$W/cp0"
         i=0; while ! grep -q 'why=gone' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
-        grep -q 'why=gone' "$CA" && ok "snapshot when carplay0 goes away" || bad "no gone snapshot: $(head -1 "$CA" 2>&1)"
+        grep -q 'why=gone' "$CA" && ok "snapshot after carplay0 went away" || bad "no gone snapshot: $(head -1 "$CA" 2>&1)"
+        # the thread sample +0 (the stop window) comes before the gone snapshot, which waits >= 4 s
+        a=$(grep -n ' +0 1:READY$' "$CAL/dio-exit.log" | head -1 | cut -d: -f1); b=$(grep -n ' cp-auto gone$' "$CAL/dio-exit.log" | head -1 | cut -d: -f1)
+        [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && ok "gone snapshot after the +0 thread sample (dio-exit.log order)" || bad "order: $(cat "$CAL/dio-exit.log")"
         echo "adapter status B" > "$RG/adapter-status.txt"; rm -f "$W/cpalive"; ca_wait_exit 1
         head -1 "$CA" | grep -q 'why=exit' && grep -q '^adapter status B$' "$CA" && [ ! -e "$CA.new" ] && [ ! -e "$CA.1" ] \
             && ok "snapshot at the dio_manager exit, renamed, one file for one run" || bad "exit snapshot: $(ls "$CAL"; head -1 "$CA" 2>&1)"
@@ -2085,11 +2090,21 @@ PEOF
         sz=$(wc -c < "$CA" | tr -d ' ')
         [ "$sz" -le 24700 ] && grep -q '^--- truncated at 24576 bytes$' "$CA" && ok "snapshot capped at 24 KB ($sz B), marked" || bad "cap: $sz B"
         rm -f "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
-        # a snapshot that cannot be written (cp-auto.txt.new is a directory): dio_manager starts and ends as before
-        rm -rf "$CAL"; mkdir -p "$CAL/cp-auto.txt.new"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 3
+        # the write cap (99 periodic and gone writes; here 1): the exit snapshot is still written
+        rm -rf "$CAL"; mkdir -p "$CAL"; : > "$W/cp0"; : > "$W/cpalive"; CA_CAP=1 ca_run "$CAL"
+        i=0; while ! grep -q 'why=periodic' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+        sleep 5; head -1 "$CA" | grep -q 'why=periodic n=1 ' && ok "cap reached: no more periodic writes" || bad "cap: $(head -1 "$CA")"
+        rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 1
+        head -1 "$CA" | grep -q 'why=exit n=2 ' && ok "cap reached: the exit snapshot is still written" || bad "cap exit: $(head -1 "$CA")"
+        # leftovers of an interrupted write are cleared at the first write of the next run
+        echo old > "$CA.new.123"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 3; rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 2
+        [ -z "$(ls "$CAL" | grep '\.new')" ] && ok "temp files: per-run name, leftovers cleared" || bad "temp leftovers: $(ls "$CAL")"
+        # a snapshot that cannot be written (the log root not writable for new files): dio_manager starts and ends as before
+        rm -rf "$CAL"; mkdir -p "$CAL"; : > "$CAL/dio-exit.log"; chmod 555 "$CAL"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 3
         grep -q "^exec pid=" "$W/ca-out" && ok "unwritable snapshot: dio_manager still starts" || bad "unwritable: $(cat "$W/ca-out")"
         rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 1
         grep -q 'exit pid=' "$CAL/dio-exit.log" && [ ! -f "$CA" ] && ok "unwritable snapshot: the watcher still ends, no file" || bad "unwritable: $(ls "$CAL")"
+        chmod 755 "$CAL"
         # no log root (its parent missing): no watcher, no snapshot, dio_manager starts
         rm -rf "$W/ca-none"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$W/ca-none/logs"; sleep 3; rm -f "$W/cp0" "$W/cpalive"; sleep 2
         grep -q "^exec pid=" "$W/ca-out" && [ ! -e "$W/ca-none" ] && ok "no log root: no snapshot, nothing made, dio_manager starts" || bad "no log root: $(cat "$W/ca-out")"
