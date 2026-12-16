@@ -22,34 +22,38 @@ fi
 # <<< pmcp
 """
 
-README = """CARD 3 - LOGS: copy the saved Android Auto and CarPlay logs to this card (VW MHI2 %(id)s, M.I.B. 3.6.0)
-======================================================================================================
+README = """LOG CARD: copy pmcp's CarPlay, Android Auto and wireless CarPlay logs to this card (VW MHI2 %(id)s, M.I.B. 3.6.0)
+=====================================================================================================
 
-Before: in GEM -> pmcp_stream_map_aid -> pmcp_advanced -> aa_advanced, "AA save log: copy this start's AA log to the
-unit (for the log card)", and/or -> diagnostics, "CP save log: copy this start's CarPlay log to the unit (for the
-log card)", in the same start as the problem (the logs live in RAM until the next start). The unit keeps up to 5 saved
-logs of each kind in /mnt/app/carplaymaps/logs.
+It only READS pmcp's files. To run, it starts M.I.B. 3.6.0 in update mode, as the M.I.B. install did: the unit
+re-installs M.I.B. 3.6.0 on the way and M.I.B. writes its backup of the unit to this card (folder backup/).
 
-What it does: insert it in slot SD1 and wait up to 60 s. The unit enters update mode by itself (answer Continue if
-asked; do NOT pull the card while it updates). At the end it copies to PMCP_LOGS/ on this card, for CarPlay,
-Android Auto and wireless CarPlay (WL) at once:
-  - the saved AA logs (aa-log-1.txt ...) and CarPlay logs (cp-log-1.txt ...), pmcp's boot and GEM logs,
-  - the whole log directory /mnt/ota/pmcp/logs (bridge, supervisor, launcher, dio-exit, AA) -> ota-pmcp-logs/,
-  - the newest 10 SmartPhoneIntegrator dumps -> si-dumps/,
-  - WL's logs and state files -> ota-wlcp-logs/, app-wlcp-logs/, persist-wlcp/, ramdisk-wlcp/ ..., and only the
-    names in its directories (wlcp-names.txt). Never WL's pairing keys, car identity or Wi-Fi settings.
-A second run never overwrites: new directories get -2, -3 ...
-It changes NOTHING on pmcp's files (it only reads them). To get there it runs the full M.I.B. 3.6.0 stuff.sh in update
-mode (SWDL), as when M.I.B. was installed: the unit re-installs M.I.B. 3.6.0 on the way.
+1. Right after the problem, in the SAME start (no restart, the logs live in RAM): insert your pmcp install card
+   (card 1) in SD1, open GEM -> =>M.I.B.<= -> pmcp_advanced -> diagnostics and press
+   "CP save log: copy this start's CarPlay log to the unit (for the log card)".
+   Android Auto: pmcp_advanced -> aa_advanced -> "AA save log: copy this start's AA log to the unit (for the log card)".
+   Then take card 1 out.
+2. Insert THIS card in SD1 (no other card in the car) and wait up to 60 s. The unit enters update mode by itself:
+   answer Continue if asked, and do NOT pull the card while it updates.
+3. When the normal screen is back, remove the card. On a computer, PMCP_LOGS/PMCP_LOGS_RESULT.txt ends with
+   "RESULT=OK" ("RESULT=NO_LOGS": step 1 was missed).
+4. Send ONLY the PMCP_LOGS folder (zipped), never the backup/ folder. The logs are NOT masked: they hold Bluetooth and
+   Wi-Fi addresses, device names and serial numbers. Do not attach them to a public issue.
+   See the release notes for how to share logs privately.
 
-When the normal screen is back: remove the card. PMCP_LOGS/PMCP_LOGS_RESULT.txt ends with "RESULT=OK".
-After the copies are checked on a computer: GEM -> pmcp_stream_map_aid, "9. Delete saved logs: CarPlay and Android Auto
-(after the log card copied them)".
+What it copies: the saved CarPlay and AA logs, pmcp's boot and GEM logs, /mnt/ota/pmcp/logs, the newest 10
+SmartPhoneIntegrator dumps and wireless CarPlay's (WL) logs and state files. Never WL's pairing keys, car identity or
+Wi-Fi settings. A second run never overwrites (new folders get -2, -3 ...).
 
-After each use M.I.B. disarms the card (Swdlautorun.txt -> _Swdlautorun.txt). To use it again, rename
-_Swdlautorun.txt back to Swdlautorun.txt on a computer.
+Again: M.I.B. disarms the card after each use (Swdlautorun.txt -> _Swdlautorun.txt). Rename _Swdlautorun.txt back to
+Swdlautorun.txt on a computer to use it again.
 
-This must be a SEPARATE card: not the pmcp card (card 1), not the rescue card (card 2). Keep it out of the car until needed.
+USB stick (optional, not yet tested): copy the same files to a FAT32 stick of at most 32 GB, with no card in either SD
+slot. If the update does not start by itself, start it from the unit's software update menu. Please tell us whether it
+worked.
+
+After the logs were sent: GEM main screen (card 1 in SD1),
+"4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 """
 
 

@@ -80,6 +80,10 @@ them)”**.
 
 ### Karta 3 (logi)
 
+Wydania mogą mieć gotową kartę logów (`mhi2-aid-carplay-logcard-<data>.zip`): rozpakuj na pustą kartę FAT32 i postępuj
+według `PMCP_LOGS_README.txt` (zapis logu w GEM z kartą 1, potem ta karta w SD1; wysyłasz tylko `PMCP_LOGS/`, prywatnie).
+Pendrive FAT32 (do 32 GB, bez kart w slotach SD) jeszcze nie testowany.
+
 `install.sh` jej nie buduje. Na komputerze, w repozytorium (potrzebny ten sam zip M.I.B. 3.6.0 w `mib/downloads/` co dla
 karty ratunkowej):
 

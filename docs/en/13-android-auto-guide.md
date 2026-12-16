@@ -78,6 +78,10 @@ them)"**.
 
 ### Card 3 (logs)
 
+Releases can carry a ready-made log card (`mhi2-aid-carplay-logcard-<date>.zip`): unzip it to an empty FAT32 card and
+follow `PMCP_LOGS_README.txt` (save the log in GEM with card 1, then this card in SD1; send only `PMCP_LOGS/`, privately).
+A FAT32 USB stick (at most 32 GB, no card in either SD slot) is untested.
+
 `install.sh` does not build it. On the computer, from the repository (needs the same M.I.B. 3.6.0 zip in
 `mib/downloads/` as the rescue card):
 
