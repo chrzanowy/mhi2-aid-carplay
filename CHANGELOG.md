@@ -3,6 +3,15 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **CarPlay logs are saved by themselves.** During every cable CarPlay session the pmcp-most dio_manager wrapper writes
+  the short-lived state that only "CP save log" kept before (route guidance status, MOST contract files, supervisor
+  diagnostics, speed limit state) to `cp-auto.txt` in the log root `/mnt/ota/pmcp/logs`: a minute after the session
+  starts, then every 5 minutes, when it ends and when dio_manager exits. The last 3 sessions are kept (`cp-auto.txt`,
+  `.1`, `.2`), at most 24 KB each. The log card copies them with the rest of the log root; "Delete saved logs" deletes
+  them. "CP save log" still works.
+
 ## v2.2.0-rc.1 (pre-release, 2026-12-16)
 
 Release candidate: not yet tested in the car.

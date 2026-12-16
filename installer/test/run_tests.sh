@@ -2041,6 +2041,64 @@ PEOF
         o=$(dio_start); case "$o" in "exec pid="[0-9]*) ok "most-src not creatable: dio_manager still starts" ;; *) bad "wrapper stopped: $o" ;; esac
         rm -f "$MSD"
 
+        echo "  - wrapper: automatic CarPlay snapshot (cp-auto.txt, no CP save log needed)"
+        CAL="$W/ca-logs"; CA="$CAL/cp-auto.txt"; RG="$W/unit/ramdisk/carplay-route-guidance"
+        # the wrapper with a fake carplay0 (file cp0), dio_manager alive while the file cpalive exists, intervals 2 s / 4 s
+        ca_run() { # ca_run LOGROOT: one wrapper run in the background; returns when the watcher wrote its exit line
+            sed -e "s#/mnt/app/carplaymaps#$U/carplaymaps#g" -e "s#/ramdisk/#$W/unit/ramdisk/#g" -e "s#/mnt/persist/pmcp/#$W/unit/mnt/persist/pmcp/#g" \
+                -e 's#^        "$SUPERVISOR" >/dev/null 2>&1$#        :#' -e 's#^            "$PAIR_HELPER" --server >/dev/null 2>&1$#            :#' \
+                -e "s#ifconfig carplay0 >/dev/null 2>&1#test -e $W/cp0#" -e 's#NEXT=60#NEXT=2#' -e 's#NEXT=300#NEXT=4#' \
+                -e "s#^exec \"\$REAL\" \"\$@\"#echo \"exec pid=\$\$\"; while test -e $W/cpalive; do sleep 1; done; exit 0#" "$LDIO" > "$W/dio-ca.sh"
+            env -u LD_PRELOAD PMCP_LOG_ROOT="$1" $SH "$W/dio-ca.sh" > "$W/ca-out" 2>&1 &
+        }
+        ca_wait_exit() { # wait (max 20 s) for the n-th "exit pid" line in dio-exit.log
+            i=0; while [ "$(grep -c 'exit pid=' "$CAL/dio-exit.log" 2>/dev/null)" != "$1" ] && [ $i -lt 40 ]; do sleep 0.5; i=$((i + 1)); done
+        }
+        grep -q 'cp-auto.txt' "$LDIO" && ok "live wrapper has the automatic snapshot" || bad "live wrapper without cp-auto"
+        rm -rf "$CAL" "$RG"; mkdir -p "$CAL" "$RG"; echo "adapter status A" > "$RG/adapter-status.txt"
+        : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"
+        i=0; while ! grep -q 'why=periodic' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+        grep -q 'why=periodic' "$CA" && grep -q '^adapter status A$' "$CA" && grep -q '^--- .*/ramdisk/most-src/owner (first 200 lines)$' "$CA" \
+            && ok "snapshot while carplay0 is up: route guidance status and MOST owner" || bad "periodic snapshot: $(cat "$CA" 2>&1)"
+        grep -q "^exec pid=" "$W/ca-out" && ok "snapshot run: dio_manager started as before" || bad "wrapper output: $(cat "$W/ca-out")"
+        rm -f "$W/cp0"
+        i=0; while ! grep -q 'why=gone' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+        grep -q 'why=gone' "$CA" && ok "snapshot when carplay0 goes away" || bad "no gone snapshot: $(head -1 "$CA" 2>&1)"
+        echo "adapter status B" > "$RG/adapter-status.txt"; rm -f "$W/cpalive"; ca_wait_exit 1
+        head -1 "$CA" | grep -q 'why=exit' && grep -q '^adapter status B$' "$CA" && [ ! -e "$CA.new" ] && [ ! -e "$CA.1" ] \
+            && ok "snapshot at the dio_manager exit, renamed, one file for one run" || bad "exit snapshot: $(ls "$CAL"; head -1 "$CA" 2>&1)"
+        # three more runs with a session: the ring keeps 3 runs (cp-auto.txt, .1, .2)
+        for r in 2 3 4; do
+            echo "adapter status run $r" > "$RG/adapter-status.txt"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"
+            i=0; while ! grep -q "^adapter status run $r\$" "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+            rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit $r
+        done
+        grep -q '^adapter status run 4$' "$CA" && grep -q '^adapter status run 3$' "$CA.1" && grep -q '^adapter status run 2$' "$CA.2" \
+            && [ ! -e "$CA.3" ] && ok "ring: newest run in cp-auto.txt, then .1 and .2, no more" || bad "ring: $(ls "$CAL")"
+        # a run that never saw carplay0 (no session): the files stay as they are
+        before=$(cat "$CA" "$CA.1" "$CA.2" | shasum); : > "$W/cpalive"; ca_run "$CAL"; sleep 1; rm -f "$W/cpalive"; ca_wait_exit 5
+        [ "$before" = "$(cat "$CA" "$CA.1" "$CA.2" | shasum)" ] && ok "run without carplay0: no snapshot, ring unchanged" || bad "ring changed without a session"
+        # size cap: a big diagnostics file is cut at 24 KB, marked
+        mkdir -p "$W/unit/ramdisk/carplaymaps-diagnostics"
+        awk 'BEGIN { for (i = 0; i < 400; i++) { s = ""; for (j = 0; j < 20; j++) s = s "0123456789"; print i, s } }' > "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
+        : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 1; rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 6
+        sz=$(wc -c < "$CA" | tr -d ' ')
+        [ "$sz" -le 24700 ] && grep -q '^--- truncated at 24576 bytes$' "$CA" && ok "snapshot capped at 24 KB ($sz B), marked" || bad "cap: $sz B"
+        rm -f "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
+        # a snapshot that cannot be written (cp-auto.txt.new is a directory): dio_manager starts and ends as before
+        rm -rf "$CAL"; mkdir -p "$CAL/cp-auto.txt.new"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 3
+        grep -q "^exec pid=" "$W/ca-out" && ok "unwritable snapshot: dio_manager still starts" || bad "unwritable: $(cat "$W/ca-out")"
+        rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 1
+        grep -q 'exit pid=' "$CAL/dio-exit.log" && [ ! -f "$CA" ] && ok "unwritable snapshot: the watcher still ends, no file" || bad "unwritable: $(ls "$CAL")"
+        # no log root (its parent missing): no watcher, no snapshot, dio_manager starts
+        rm -rf "$W/ca-none"; : > "$W/cp0"; : > "$W/cpalive"; ca_run "$W/ca-none/logs"; sleep 3; rm -f "$W/cp0" "$W/cpalive"; sleep 2
+        grep -q "^exec pid=" "$W/ca-out" && [ ! -e "$W/ca-none" ] && ok "no log root: no snapshot, nothing made, dio_manager starts" || bad "no log root: $(cat "$W/ca-out")"
+        # the unit's log root: log-clear empties the snapshots, restore removes them (exact factory tree below)
+        PL="$W/unit/mnt/ota/pmcp/logs"; mkdir -p "$PL"; echo s > "$PL/cp-auto.txt"; echo s > "$PL/cp-auto.txt.1"; echo s > "$PL/cp-auto.txt.2"
+        run log-clear; rc_is 0
+        ls "$PL" 2>/dev/null | grep -q '^cp-auto' && bad "log-clear left cp-auto files: $(ls "$PL")" || ok "log-clear deletes cp-auto.txt, .1, .2"
+        echo s > "$PL/cp-auto.txt"; echo s > "$PL/cp-auto.txt.1"
+
         echo "  - teardown shim (pmcp-teardown.so, dio-teardown/)"
         TD="$U/carplaymaps/pmcp-teardown.so"; TD_P=$(msha PMCP_TEARDOWN); TOFF="$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF"
         if [ -n "$TD_P" ]; then

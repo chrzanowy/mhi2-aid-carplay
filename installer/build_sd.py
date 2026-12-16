@@ -294,8 +294,9 @@ if PROFILE_ID == "MU1161":
         # 2026-12-12: dio exit watcher, dio-exit.log in the log root (16 KB + .1): thread states after carplay0 goes
         # 2026-12-15: preloads pmcp-teardown.so first when it is in carplaymaps and not empty (TEARDOWN_SHIM_OFF: not preloaded);
         # dio-exit.log time stamps with plain date (date +%T printed nothing on the unit)
+        # 2026-12-16: automatic CarPlay snapshot cp-auto.txt (+ .1, .2) in the log root, written by the dio exit watcher
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "9836bb7487e1328d91765a29f0bdca7dbf57236f68e97d8b8180db195ca1075e", 8760,
+                              "8eb85232d32cedc8ab55483461f0ca089afc8a149cf74960e2001c1ab5c1297e", 11186,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the
