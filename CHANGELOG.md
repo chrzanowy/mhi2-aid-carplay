@@ -3,7 +3,9 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## v2.2.0-rc.1 (pre-release, 2026-12-16)
+
+Release candidate: not yet tested in the car.
 
 - **Experimental cards no longer install wireless CarPlay.** They carry only the `wl` JAR from the WL bundle (installed
   by "1. Install all" like the other Java packages) and never run WL's installer: Install all, Remove everything,
