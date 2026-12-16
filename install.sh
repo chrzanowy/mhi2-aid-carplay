@@ -474,7 +474,7 @@ if has_pkg np; then
     run_long "pmcp-np.jar (track title and artist, CarPlay and Android Auto)" bash "$PROJ/nowplaying/build.sh" "$PROFILE" "$LSD_JAR" "$BUILD/np-$PROFILE_LC-aa12"
 fi
 if has_pkg zoom || has_pkg dn; then
-    run_long "pmcp-zoom.jar and pmcp-dn.jar (zoom, day/night)" bash "$PROJ/hmiextras/build.sh" "$PROFILE" "$LSD_JAR" "$BUILD/extras-$PROFILE_LC-v2"
+    run_long "pmcp-zoom.jar and pmcp-dn.jar (zoom, day/night)" bash "$PROJ/hmiextras/build.sh" "$PROFILE" "$LSD_JAR" "$BUILD/extras-$PROFILE_LC-v2-202612162358"
 fi
 if has_pkg rg; then
     run_long "route guidance (pmcp-rg.jar with lanes, distance bar, street, maneuver fallbacks, Android Auto arrows, road, lanes and destination, reroute, CarPlay over Wi-Fi; iAP2 driver, iap2.cfg, reader)" \

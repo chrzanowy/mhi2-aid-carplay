@@ -3,6 +3,12 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **Steering-wheel zoom also over wireless CarPlay** (#13): each zoom key press also sends `zoom in` / `zoom out` to the
+  wireless CarPlay daemon (127.0.0.1:57344), besides the existing wired command. Needs a WL bundle that knows
+  "zoom in/out". `pmcp-zoom` 202612162358.
+
 ## v2.2.0-rc.1 (pre-release, 2026-12-16)
 
 Release candidate: not yet tested in the car.

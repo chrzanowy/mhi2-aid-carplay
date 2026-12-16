@@ -69,6 +69,9 @@ java -cp "$CP:$W/pbin" RefCheck "$STOCK_JAR" "$W/pmcp-zoom.jar" "$W/pmcp-dn.jar"
 javac -nowarn -cp "$W/pmcp-zoom.jar:$W/pmcp-dn.jar:$STOCK_JAR" -d "$W/test" "$H/test/TestExtras.java"
 java -Xverify:all -cp "$W/test:$W/pmcp-zoom.jar:$W/pmcp-dn.jar:$STOCK_JAR" com.pmcp.dn.TestExtras > "$W/test/result.txt" || { cat "$W/test/result.txt"; fail "host test"; }
 tail -1 "$W/test/result.txt"
+javac -nowarn -cp "$W/pmcp-zoom.jar" -d "$W/test" "$H/test/TestZoomWl.java"
+java -Xverify:all -cp "$W/test:$W/pmcp-zoom.jar:$STOCK_JAR" com.pmcp.zoom.TestZoomWl > "$W/test/wl.txt" || { cat "$W/test/wl.txt"; fail "zoom WL test"; }
+tail -1 "$W/test/wl.txt"
 # guard: the patched key dispatcher with the helper classes missing must not throw a LinkageError
 mkdir -p "$W/test/noguard" && (cd "$W/test/noguard" && unzip -q "$W/pmcp-zoom.jar" && rm -r com/pmcp/zoom)
 javac -nowarn -d "$W/test" "$H/test/TestZoomGuard.java"
