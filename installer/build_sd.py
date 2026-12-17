@@ -66,7 +66,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
-JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612170017", "zoom": "202610241919",
+JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612170017", "zoom": "202612162358",
              "dn": "202610241919", "sl": "202611041257", "ui": "202612152319", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
@@ -226,9 +226,10 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # files unchanged); driver and iap2.cfg unchanged; was b6edbe0e.
     "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612170017/pmcp-rg.jar",
                "050aa9af93ded924d5762ca347f83b9098b1c271c482c09c84d7b1e9215e41f9", 70585, "jars/pmcp-rg-202612170017.jar"),
-    "JAR_zoom": (PROJ / "build/extras-mu1161-v2/pmcp-zoom.jar",
-                 "046f48210dbee3177fbaa2a25f69154b56055f59b074fced1a0202700dd78d7b", 4740, "jars/pmcp-zoom-202610241919.jar"),
-    "JAR_dn": (PROJ / "build/extras-mu1161-v2/pmcp-dn.jar",
+    # 202612162358 (#13): also "zoom in"/"zoom out" to the wireless CarPlay daemon, 127.0.0.1:57344; folder dated; was 046f4821.
+    "JAR_zoom": (PROJ / "build/extras-mu1161-v2-202612162358/pmcp-zoom.jar",
+                 "acb6f777c2ad7484f2dfbba6823897d352380d4746ea360bba38fe030deff3bb", 4992, "jars/pmcp-zoom-202612162358.jar"),
+    "JAR_dn": (PROJ / "build/extras-mu1161-v2-202612162358/pmcp-dn.jar",
                "aabe871e87510177a333f1a76d69015f8bdeb994fba4ad1251e1b7f2b5afbd70", 11421, "jars/pmcp-dn-202610241919.jar"),
     # Optional native-map limit reader, output is enabled separately after confirming the Java set.
     # (amjad-alarori's PR #3; since v1.4.1 without TurnToInfo, which rg owns: rg asks sl for the prefix by name). v1.4.1-v1.7.x

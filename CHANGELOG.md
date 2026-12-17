@@ -5,6 +5,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Steering-wheel zoom also over wireless CarPlay** (#13): each zoom key press also sends `zoom in` / `zoom out` to the
+  wireless CarPlay daemon (127.0.0.1:57344), besides the existing wired command. Needs a WL bundle that knows
+  "zoom in/out". `pmcp-zoom` 202612162358.
+
 - **Route guidance keeps a persistent change log.** `pmcp-rg` also writes its state changes (source wired/wireless/AA,
   guiding on/off, lanes and road present, reader errors and recoveries, rejected messages) to
   `/mnt/ota/pmcp/logs/pmcp-rg.log` (16 KB + one older file; at most a line a second and six state lines a minute, then a count of further changes; states and counts only, no road
