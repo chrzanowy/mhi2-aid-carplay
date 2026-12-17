@@ -1805,8 +1805,8 @@ PEOF
     run aa-output direct; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_aa-output" "no AA output choice (user 2026-12-17)"
     run map-install map-square-fps40; feat; run aa-install; rc_is 0; S=$(cat "$U/carplaymaps/aa/AA_BOOT")
     case "$S" in gamma-*-"$(echo "$SF" | cut -c1-8)"-*) ok "3: the set id carries the AA 1.0 feeder: $S" ;; *) bad "set $S" ;; esac
-    [ "$(h "$U/carplaymaps/aa/aa-most-feeder")" = "$SF" ] && grep -qx 'PMCP_AA_OUTPUT=direct' "$U/carplaymaps/aa/feeder.conf" \
-        && ok "3: AA 1.0 feeder, its feeder.conf says direct" || bad "3: feeder or feeder.conf"
+    [ "$(h "$U/carplaymaps/aa/aa-most-feeder")" = "$SF" ] && ! grep -q 'PMCP_AA_OUTPUT' "$U/carplaymaps/aa/feeder.conf" \
+        && ok "3: the set's feeder (v24, direct only), its feeder.conf has no output key" || bad "3: feeder or feeder.conf"
     [ ! -e "$P/aa-extra.conf" ] && ok "3: no switch file" || bad "3 wrote aa-extra.conf: $(cat "$P/aa-extra.conf")"
     new_start; o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "first connection: trial" || bad "AA: $o"
     run confirm; rc_is 0; expect_out "PMCP_AA_CONFIRM_OK set=$S" "5 confirms"
@@ -1852,17 +1852,18 @@ PEOF
     run aa-install; rc_is 0; expect_out "PMCP_AA_INSTALL_OK (already installed" "3 again: nothing to do"
     [ "$before" = "$(aaf)" ] && ok "3 again: no marker or set file changed" || bad "3 again changed: $(aaf)"
     run aa-remove; rc_is 0; run aa-install; rc_is 0; [ ! -e "$P/aa-extra.conf" ] && ok "3 after AA remove: no switch file, the set's default" || bad "aa-extra.conf left"
-    # (b) an earlier card's switch file with the AA output choice (gone 2026-12-17) and a recording switch: 3 drops the
-    # output line and keeps the recording switch (the feeder writes to MOST itself, direct only)
+    # (b) an earlier card's switch file with the AA output choice (gone 2026-12-17) and a recording switch: 3 (the stable
+    # set) drops the output line and, as before, every experimental switch (a release card has no button to turn one off)
     run aa-remove; rc_is 0
     printf '# AA switches
 PMCP_AA_OUTPUT=ring
 PMCP_AA_CAPTURE_S=60
 ' > "$P/aa-extra.conf"
     run aa-install; rc_is 0; expect_out "AA output: pmcp's MOST writer (the only one now; the earlier output choice was dropped)" "(b) 3 says the output choice is gone"
-    ! grep -q 'PMCP_AA_OUTPUT' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_CAPTURE_S=60' "$P/aa-extra.conf" && [ ! -e "$P/aa-extra.conf.pmcp-new" ] \
-        && ok "(b) 3: PMCP_AA_OUTPUT=ring gone, PMCP_AA_CAPTURE_S=60 kept" || bad "(b) aa-extra.conf: $(cat "$P/aa-extra.conf" 2>&1)"
-    grep -qx 'PMCP_AA_OUTPUT=direct' "$U/carplaymaps/aa/feeder.conf" && ok "(b) feeder.conf of the set untouched (direct)" || bad "(b) feeder.conf"
+    [ ! -e "$P/aa-extra.conf" ] && [ ! -e "$P/aa-extra.conf.pmcp-new" ] \
+        && ok "(b) 3: the switch file with PMCP_AA_OUTPUT=ring and the recording switch is gone" || bad "(b) aa-extra.conf: $(cat "$P/aa-extra.conf" 2>&1)"
+    ! grep -q 'PMCP_AA_OUTPUT' "$U/carplaymaps/aa/feeder.conf" && grep -qx 'PMCP_AA_MODE=most' "$U/carplaymaps/aa/feeder.conf" \
+        && ok "(b) the set's feeder.conf (v24) has no output key" || bad "(b) feeder.conf"
     # only the output line: the file goes
     run aa-remove; rc_is 0; echo "PMCP_AA_OUTPUT=direct" > "$P/aa-extra.conf"
     run aa-install; rc_is 0; [ ! -e "$P/aa-extra.conf" ] && ok "(b) 3: a file with only the output line is removed" || bad "(b) left: $(cat "$P/aa-extra.conf")"

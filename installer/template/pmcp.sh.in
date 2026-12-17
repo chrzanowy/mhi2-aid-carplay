@@ -882,12 +882,16 @@ do_aa_on() {
     if [ -e "$PERSIST/aa-ok.$SET" ]; then _o_kept=yes
     else _o_kept=no; rm -f "$PERSIST/aa-trial.$SET" 2>/dev/null; fi
     rm -f "$PERSIST/aa-capture" 2>/dev/null
-    # the stable set: the old recordings go (the recording switch itself stays a switch, below)
-    [ "$ARG" = gamma ] && rm -f "$PERSIST"/aa-stream.h264* 2>/dev/null
     # AA switches (user 2026-12-17): the AA output choice is gone (the feeder writes to MOST itself, direct only), so a
-    # PMCP_AA_OUTPUT line of an earlier card (direct or ring) is dropped; the other switches stay as aa_extra_set keeps
-    # them. A file that cannot be rewritten is removed (every switch at its default) rather than left with the old line.
-    if [ -e "$PERSIST/aa-extra.conf" ] || [ -e "$PERSIST/aa-extra.conf.pmcp-new" ]; then
+    # PMCP_AA_OUTPUT line of an earlier card (direct or ring) is dropped. The stable set: every switch goes with the
+    # recordings, as before 2.2.2 (the switches are experimental-card buttons; a release card could not turn an inherited
+    # one off). The experimental set keeps the other switches as aa_extra_set keeps them; a file that cannot be rewritten
+    # is removed (every switch at its default) rather than left with the old line.
+    if [ "$ARG" = gamma ]; then
+        grep -q '^PMCP_AA_OUTPUT=' "$PERSIST/aa-extra.conf" 2>/dev/null \
+            && say "  AA output: pmcp's MOST writer (the only one now; the earlier output choice was dropped)"
+        rm -f "$PERSIST/aa-extra.conf" "$PERSIST"/aa-extra.conf.pmcp-new "$PERSIST"/aa-stream.h264* 2>/dev/null
+    elif [ -e "$PERSIST/aa-extra.conf" ] || [ -e "$PERSIST/aa-extra.conf.pmcp-new" ]; then
         grep -q '^PMCP_AA_OUTPUT=' "$PERSIST/aa-extra.conf" 2>/dev/null \
             && say "  AA output: pmcp's MOST writer (the only one now; the earlier output choice was dropped)"
         if ! aa_extra_write; then
