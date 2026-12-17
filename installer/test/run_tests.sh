@@ -786,8 +786,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.2.1-rc.1-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.2.1-rc.1-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.2.1-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.2.1-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in
@@ -2120,7 +2120,7 @@ PEOF
         echo "  - teardown shim (pmcp-teardown.so, dio-teardown/)"
         TD="$U/carplaymaps/pmcp-teardown.so"; TD_P=$(msha PMCP_TEARDOWN); TOFF="$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF"
         if [ -n "$TD_P" ]; then
-        [ $EXP57 = yes ] || bad "release card carries pmcp-teardown.so (experimental only until car-confirmed)"
+        # 2.2.1: every card carries the shim (car-confirmed 2026-12-17); the teardown action and buttons stay experimental
             # the wrapper with the flag path in the fake unit, a test log root, and the exec printing LD_PRELOAD
             dio_preload() {
                 rm -rf "$W/td-logs"; mkdir -p "$W/td-logs"
@@ -2199,11 +2199,7 @@ PEOF
             fi
             rm -rf "$W/td-logs" "$W/td.bak" "$W/dio-preload.sh" "$W/td-pay.bak" "$W/wr-211"
         else
-        [ $EXP57 = no ] || bad "experimental card without pmcp-teardown.so"
-        [ ! -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && [ ! -e "$TD" ] && ok "release card: no teardown shim on the card or the unit" || bad "release card: teardown shim present"
-        run status; grep -q "teardown shim" "$W/out" && bad "release card: status has a teardown line" || ok "release card: no teardown status line"
-        run teardown off; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_teardown" "release card: no teardown action"
-        ls "$SDB/pmcp/menu" | grep -q '^teardown-' && bad "release card has teardown buttons" || ok "release card: no teardown buttons"
+        bad "card without pmcp-teardown.so (every card carries it since 2.2.1)"
         fi
 
         echo "  - CarPlay log with the bridge files"

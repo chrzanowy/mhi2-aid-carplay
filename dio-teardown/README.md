@@ -61,7 +61,7 @@ layer and a different thread.
   listen/accept/teardown and passes everything through (second layer).
 - No `pmcp-teardown.so` in `/mnt/app/carplaymaps`, or an empty one: the wrapper starts `dio_manager` exactly as
   before.
-- Experimental cards have two GEM buttons, "Teardown shim: off" and "Teardown shim: on" (`pmcp.sh teardown off|on`),
+- Every card since 2.2.1 installs the shim (confirmed in the car 2026-12-17). Experimental cards also have two GEM buttons, "Teardown shim: off" and "Teardown shim: on" (`pmcp.sh teardown off|on`),
   that write or remove the flag file; from the next unit start. "Install all" and restore remove the flag with the
   rest of `/mnt/persist/pmcp`, so the shim is on again after them. Without the button: "Bridge: mathsls" (its wrapper
   never loads the shim) or restore.

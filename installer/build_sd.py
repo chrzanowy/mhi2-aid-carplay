@@ -42,11 +42,11 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.1-rc.1-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.1-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.1-rc.1-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.1-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
@@ -127,7 +127,12 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # RC (local, user 2026-12-17 via WL, not car-tested): WL bundle 202612171439 (WL 03efafb, local in WL) = 202612170035 +
 # wl JAR a7acaa47 (Java review fixes: touch latency, audio grant, day/night retry); release wlcp tree: guard switches
 # the radio's Wi-Fi client off while WL runs, media/display/metadata switches removed (always on); airplayd unchanged.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612172000.tar", "050d531ec9128539a3d2d58950d4e1b29401ecc96e75b32ca431629c78c834f5", 1607680)
+# 2.2.1 (user 2026-12-17, car-tested 2026-12-17 except the btstack restart path): WL bundle 202612172109 (WL c82fd1c,
+# tag wl-stable-candidate-202612172109) = 202612171439 + wl JAR fb6fe9bc (#11: the session phone's Bluetooth audio
+# (A2DP) dropped while a wireless session lives; day/night from the car's DisplayDayNightDesign), airplayd sends the
+# appearance update on a night change in a session, guard reads the time-stamped wpa_cli output, btstack wrapper
+# allows up to 3 hooked starts per unit start.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612172109.tar", "f6cfcba7ebb353fe13199f541004e205535ad2408aad6a507c306e6e8a83c809", 1607680)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
@@ -312,12 +317,12 @@ if PROFILE_ID == "MU1161":
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the
-    # cable is unplugged; goes with the pmcp-most set to carplaymaps/pmcp-teardown.so (644). Experimental cards only
-    # until it is confirmed in the car (they have the "Teardown shim: off/on" buttons); a release card has no file and
-    # the wrapper starts dio_manager without it.
-    if IS_EXP:
-        PAYLOAD_BY_PROFILE["MU1161"]["PMCP_TEARDOWN"] = (PROJ / PMCP_TEARDOWN_PIN[0], PMCP_TEARDOWN_PIN[1],
-                                                        PMCP_TEARDOWN_PIN[2], "pmcp-most/pmcp-teardown.so")
+    # cable is unplugged; goes with the pmcp-most set to carplaymaps/pmcp-teardown.so (644). Every card since 2.2.1
+    # (confirmed in the car 2026-12-17: three unplugs, action=shutdown, clean exit; user: on release cards too). The
+    # "Teardown shim: off/on" buttons stay on experimental cards only; the flag TEARDOWN_SHIM_OFF is honoured by the
+    # wrapper on every card, and restore removes the file with the rest of carplaymaps.
+    PAYLOAD_BY_PROFILE["MU1161"]["PMCP_TEARDOWN"] = (PROJ / PMCP_TEARDOWN_PIN[0], PMCP_TEARDOWN_PIN[1],
+                                                    PMCP_TEARDOWN_PIN[2], "pmcp-most/pmcp-teardown.so")
 # WL_INSTALLER: this card carries WL's sub-installer (manifest key WL_SH) and runs it in Install all, Remove everything,
 # log-clear and Status. Release cards only (user 2026-12-14): the experimental card takes just the wl JAR from the bundle
 # and never touches WL itself; the WLTEST card (WL project) installs, updates and removes WL.

@@ -3,14 +3,31 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## v2.2.1 (2026-12-17)
 
+Tested by the author in the car on the same content (experimental card, 2026-12-17): cable unplug, wireless reconnect
+with music, steering-wheel zoom wired and wireless, Next road, day/night over wireless, automatic logs. Not yet
+exercised in the car: the Bluetooth restart path of WL (only after a Bluetooth crash).
+
+- **Unplugging the CarPlay cable no longer leaves a black screen or a slow disconnect.** A small library
+  (`pmcp-teardown.so`, `dio-teardown/`) is preloaded into the factory `dio_manager` by our wrapper: when the cable goes,
+  it wakes the CarPlay map socket that `dio_manager` was waiting on, so `dio_manager` ends by itself within the factory
+  stop time instead of being killed. Confirmed in the car (three unplugs, clean exit each time). Experimental cards
+  keep the "Teardown shim: off/on" buttons; on every card the flag `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF` switches it
+  off from the next start, and restore removes it.
+- **Wireless CarPlay (WL bundle `202612172109`):**
+  - music no longer goes silent when the car reconnects the phone's Bluetooth audio during a wireless session: the
+    phone's Bluetooth audio (A2DP) is dropped while the wireless session lives (#11);
+  - day/night follows the car's light sensor during the session and switches live with the lights (before, the
+    radio's fixed setting could keep CarPlay in day mode);
+  - **the radio's own Wi-Fi client is switched off while wireless CarPlay runs** (the radio's hotspot is used for the
+    phone; a Wi-Fi network the radio itself joined is disconnected meanwhile);
+  - if the radio's Bluetooth stack crashes, WL starts again with it (up to 3 times per radio start) instead of
+    staying off until the next restart.
 - **Settings page: "Android Auto output" row removed.** The choice still works through `pmcp.sh aa-output`; a saved
   value keeps applying. `pmcp-ui` 202612172049.
 
-## v2.2.1-rc.1 (pre-release, 2026-12-17)
-
-Release candidate: not yet tested in the car.
+Also in this release (first published as v2.2.1-rc.1):
 
 - **Wireless CarPlay (WL bundle `202612170035`):** the event channel no longer stalls behind stale commands and a lost
   channel ends the session so the phone reconnects (touch and AID map freezing, #11); media sound is asked for again
