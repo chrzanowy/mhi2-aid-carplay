@@ -176,7 +176,7 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
    - „5. Remove everything (back to factory files)” → `restore`;
    - „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)” (`log-clear`), jedyny przycisk
      kasowania: logi AA i CarPlay, nagrane wideo z telefonu, niedokończony plik przełącznika AA, `boot.log` i `boot.log.1`,
-     starsza połowa `gem.log`; wybrane wyjście AA i wszystkie znaczniki instalacji zostają;
+     starsza połowa `gem.log`; przełączniki AA i wszystkie znaczniki instalacji zostają;
    - podekran `pmcp_advanced` („Advanced” na ekranie, pod 6) z trzema podekranami:
      `diagnostics` (tylko odczyt i logi): „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
@@ -193,7 +193,7 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
      `aa_advanced` (szczegóły Android Auto): „AA Confirm: AA works (only in the start of the AA trial; 2 does the same)”, „AA Try again: the next
      AA connection is a new trial”, „AA status and stream analysis (read-only)”, „AA save log: …”, „AA remove (factory Android Auto back)”. Karty eksperymentalne (nie wydania) dodają swoje
      eksperymentalne oprogramowanie Android Auto tylko na tym ekranie.
-     Zapasowy most mathsls jest w `diagnostics` (zob. „Własny most MOST” niżej). Karty eksperymentalne zachowują stare
+     `diagnostics` kończą „Bridge status (read-only)” i „Teardown shim: off/on” (zob. „Własny most MOST” niżej). Karty eksperymentalne zachowują stare
      przyciski części (Check, Install CarPlay, Install Android Auto, Install additional features, Reinstall) na ekranie głównym.
    Żadna akcja nie wymaga pliku odblokowania (do v1.1.0 akcje Java i systemu prowadzenia wymagały `pmcp/ODBLOKUJ_ETAP_B`).
 3. Wynik jest na ekranie GEM. Karta SD jest w GEM tylko do odczytu (nawet `mount -uw` się nie udaje), więc logu nie da się
@@ -229,33 +229,37 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   więc `install.sh` nie potrzebuje narzędzi QNX) oraz `PMCP_MOST_WRAPPER` = `installer/pmcp-most/dio_manager.wrapper.sh`,
   czyli `dio_manager.wrapper.sh` mathsls bez zmian plus jeden blok przed `exec`: zapisuje właściciela kontraktu MOST
   `v=1 src=wired pid=<swój pid> gen=<poprzedni+1, bez 0> since_ms=0 kind=proxy` i `wired.session` do
-  `/ramdisk/most-src/` (tmp + rename). Most, nadzorca i wrapper mathsls zostają na karcie jako zapas.
+  `/ramdisk/most-src/` (tmp + rename). Od wydania po 2.2.1 pmcp-most jest jedynym mostem: mostu, nadzorcy i wrappera
+  mathsls nie ma już na karcie (jego pliki parowania CarPlay zostają).
 - „1. Install all” na fabrycznym radiu instaluje pmcp-most, jego wrapper i naszego nadzorcę (pod ścieżkami, których
-  używają wrappery), ze sprawdzonymi kopiami wszystkich pięciu plików w `carplaymaps/bridge/`. Na instalacji wcześniejszej
-  karty (mathsls, bez wyboru) wstawia zestaw pmcp-most i to wypisuje; potem restart (wrapper czytany raz na start radia).
-- GEM `pmcp_advanced` → `diagnostics`: „Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)”,
-  „Bridge: mathsls (fallback; from the next phone connection)” (`pmcp.sh bridge pmcp-most|mathsls`) i „Bridge status
-  (read-only)” (`pmcp.sh bridge-status`). Przycisk Bridge wstawia most, jego wrapper i pasującego nadzorcę (pmcp-most →
-  nasz, mathsls → mathsls), każdy jednym sprawdzonym przemianowaniem; zatrzymuje działającego nadzorcę, którego plik się
-  zmienił (oddaje kanał MOST). Bez próby i bez Confirm; od następnego podłączenia telefonu, wrapper od następnego startu.
-- Wybór: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` albo `mathsls`; brak = domyślny karty, pmcp-most). „1. Install all”
-  startuje od domyślnego karty, więc wybór mathsls robi się ponownie w `pmcp_advanced` po instalacji. „4. Status” pokazuje aktywny most z
-  sha8, wrapper, nadzorcę, co jest wybrane i stan mostu w tym starcie (`/ramdisk/most-src/consumer`).
+  używają wrappery), ze sprawdzonymi kopiami tych trzech plików w `carplaymaps/bridge/`.
+- Instalacja wcześniejszej karty z mostem mathsls (każda karta do 2.2.1, z wyborem „Bridge: mathsls” albo bez) jest dalej
+  rozpoznawana (`pmcp.sh` zna trzy pliki mathsls tylko po hashu, stałe `OLD_MATHSLS_*`): część mapy liczy się jako
+  zainstalowana, „4. Status” i „Bridge status (read-only)” nazywają pliki mathsls, a przycisk 2 (karty eksperymentalne)
+  albo „1. Install all” wstawia zestaw pmcp-most, pisze, że mostu mathsls nie ma już na tej karcie, i usuwa resztki
+  (`carplaymaps/dio_manager.wrapper.sh`, `carplaymaps/bridge/mathsls`, `carplaymaps/bridge/carplay-cluster-supervisor.mathsls`,
+  znaczniki wyboru `/mnt/persist/pmcp/most-bridge` i `most-sup`). Kto wybrał mathsls, dostaje pmcp-most. Potem restart
+  (wrapper czytany raz na start radia).
+- GEM `pmcp_advanced` → `diagnostics`: „Bridge status (read-only)” (`pmcp.sh bridge-status`): aktywny most z sha8,
+  wrapper, shim teardown, nadzorca, resztki mostu mathsls i stan mostu w tym starcie (`/ramdisk/most-src/consumer`).
+  Przełącznika mostu już nie ma; zestaw, który nie jest tej karty, naprawia „1. Install all” (albo 2 na kartach
+  eksperymentalnych).
+- Shim teardown (`pmcp-teardown.so`, każda karta od 2.2.1): „Teardown shim: off (dio_manager without pmcp-teardown.so;
+  from the next unit start)” i „Teardown shim: on (default; from the next unit start)” na ekranie `diagnostics` każdej
+  karty, także wydania (`pmcp.sh teardown off|on`, flaga `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF`).
 - Enkoder VW zostaje przy fabrycznej ścieżce MOST: nadzorca zabiera mu kanał i oddaje przez `dmdt`. Ścieżka enkodera
   przez nasze dowiązanie (`dm-path`) zostaje tylko na kartach eksperymentalnych (A226).
-- Karty eksperymentalne mają też osobno „MOST supervisor: pmcp|mathsls” (`pmcp.sh most-sup`, zapis w
-  `/mnt/persist/pmcp/most-sup`); przycisk Bridge znów ustawia pasującego nadzorcę.
 - Logi CarPlay leżą w `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), najwyżej
   512 KB, a przy wolnym miejscu poniżej 1 MB nic się nie zapisuje; w `/ramdisk` nie ma logów. „CP save log” je kopiuje
   (razem z plikami `most-src/`: `owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); „6. Delete saved logs” je czyści.
-- Wyjście Android Auto „CarPlay bridge” (ring) uruchamia most, który leży pod `carplaymaps/altscreen-most-bridge`;
-  pmcp-most przyjmuje strażnika AA jako rodzica (tryb ring) i ustępuje żywemu właścicielowi kanału AA.
+- Android Auto sam pisze do MOST (feeder, „direct”); wyboru wyjścia przez most CarPlay już nie ma, a przycisk 3 usuwa
+  linię `PMCP_AA_OUTPUT` zostawioną przez wcześniejszą kartę w `/mnt/persist/pmcp/aa-extra.conf`.
 - „5. Remove everything” usuwa wszystko (carplaymaps, znaczniki); drzewo jest znowu fabryczne.
-- Zanik zasilania w trakcie przełączenia albo 2: pod ścieżką nadzorcy zawsze jeden z dwóch sprawdzonych mostów,
-  `carplay-cluster-supervisor` jeden z dwóch sprawdzonych nadzorców, dio_manager jeden z dwóch wrapperów
-  (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); ten sam przycisk jeszcze raz kończy przełączenie.
-- Testy: `run_tests.sh` sekcja [57] (domyślna instalacja, przełączenie w obie strony, instalacja wcześniejszej karty,
-  linie wrappera, log CP, dokładny powrót do fabryki; eksperymentalnie: most-sup).
+- Zanik zasilania w trakcie 2 albo 1 na instalacji wcześniejszej karty z mathsls: pod ścieżką nadzorcy zawsze jeden z dwóch
+  sprawdzonych mostów, `carplay-cluster-supervisor` jeden z dwóch sprawdzonych nadzorców, dio_manager jeden z dwóch
+  wrapperów (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); ten sam przycisk jeszcze raz kończy.
+- Testy: `run_tests.sh` sekcja [57] (domyślna instalacja, instalacja wcześniejszej karty z mathsls z wyborem i bez,
+  resztki, przyciski teardown, linie wrappera, log CP, dokładny powrót do fabryki).
 
 ## Testy na hoście
 

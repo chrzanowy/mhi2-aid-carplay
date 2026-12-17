@@ -15,7 +15,9 @@ CarPlay działa dokładnie tak jak bez niego.
 
 ## Jak to działa
 
-Obraz idzie tą samą drogą co nasza mapa CarPlay. Radio niczego nie dekoduje ani nie koduje:
+Do AA 1.0 obraz szedł tą samą drogą co nasza mapa CarPlay (dziś feeder sam pisze do MOST, bez bridge'a CarPlay; od
+2.2.x nie da się już wybrać drogi przez bridge, a przycisk 3 usuwa linię `PMCP_AA_OUTPUT` zostawioną przez wcześniejszą
+kartę w `/mnt/persist/pmcp/aa-extra.conf`). Radio niczego nie dekoduje ani nie koduje:
 
 ```
 telefon AA -> gal (odbiornik AA radia) + hook -> aa-most-feeder -> ring /ramdisk/carplay-alt-ring.bin

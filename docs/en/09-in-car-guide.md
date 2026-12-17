@@ -22,10 +22,11 @@ There is no trial start and nothing to confirm. What you install stays installed
 (Experimental cards, whose version contains "-exp-", still use the old trial start with Confirm. This guide is for release cards.)
 
 Below them is `pmcp_advanced` (diagnostics including "Check card and unit (read-only)", saving logs, single features on/off
-including the optional `sl` package, the bridge fallback mathsls, Android Auto details).
+including the optional `sl` package, "Bridge status (read-only)", "Teardown shim: off/on", Android Auto details).
 Since 2.2.1 the install also adds a small library to the factory `dio_manager` so unplugging the CarPlay cable ends
-cleanly (no black screen). If CarPlay misbehaves after unplugging: "3. Remove everything (back to factory files)", then
-install the previous release's card 1 if needed.
+cleanly (no black screen). If CarPlay misbehaves after unplugging: `pmcp_advanced` → `diagnostics` → "Teardown shim: off
+(dio_manager without pmcp-teardown.so; from the next unit start)", then restart; "Teardown shim: on (default; from the
+next unit start)" brings it back. "3. Remove everything (back to factory files)" also removes it.
 
 ## Cards
 

@@ -29,7 +29,7 @@ bundle `202612121212`, tag `wl-202612121212`). Tested in one car (MU1161, AID 79
 | Feature | Status |
 |---|---|
 | CarPlay map video on the AID (Apple Maps, Google Maps), big and small dial layouts | works |
-| Own MOST bridge pmcp-most with its MOST supervisor (default from v2.0; mathsls's bridge stays as the fallback: pmcp_advanced, diagnostics, "Bridge: mathsls") | in the car since 2026-11-22 (cable and wireless); cold start still to be tried ([details](docs/en/07-installer.md#own-most-bridge-pmcp-most-default-since-v20)) |
+| Own MOST bridge pmcp-most with its MOST supervisor (default from v2.0, the only bridge since the next release after 2.2.1; mathsls's bridge is no longer on the card) | in the car since 2026-11-22 (cable and wireless); cold start still to be tried ([details](docs/en/07-installer.md#own-most-bridge-pmcp-most-default-since-v20)) |
 | NavActiveIgnore: the head unit no longer stops or blocks phone navigation | works |
 | Native VW guidance from the iPhone: distance and time to destination on the VW bar and in the left dial | works |
 | Native turn arrow and distance to the manoeuvre (appears once the car moves) | works |
@@ -135,7 +135,7 @@ before v1.4 do not restore the v1.4 iAP2 driver.
 The other main buttons of the release card: "2. Status (read-only)", "3. Remove everything (back to factory files)",
 "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)".
 Below them is `pmcp_advanced`: diagnostics (including "Check card and unit (read-only)"), saving logs, single features on/off
-(including the optional `sl` package), the bridge fallback mathsls and Android Auto details.
+(including the optional `sl` package), "Bridge status (read-only)", "Teardown shim: off/on" and Android Auto details.
 
 Before you start you need [M.I.B. installed on the unit and a backup](docs/en/01-mib-install-backup.md). The installer
 on the card checks every file of your head unit first. On any other firmware it stops and changes nothing.
@@ -257,9 +257,8 @@ What works (tested in the car, Samsung Galaxy A16 with Android 16):
 
 *The song from Android Auto on the AID (1.1), with the time and distance to the destination in the left dial.*
 
-Output: "AA output: pmcp MOST writer (default, from the next connection)" or "AA output: CarPlay bridge (fallback, from
-the next connection)" in `aa_advanced` (also on the settings page). It applies at the next phone connection, with no
-restart and no 5.
+Output: the feeder writes the map to MOST itself (pmcp's MOST writer). The fallback through the CarPlay bridge of
+earlier releases is gone, and so is its switch; "1. Install all" drops a choice an earlier card saved.
 
 Limits:
 - the v1.8.0 known issue (the AID lost the Android Auto map after the phone sent no picture for about 15-18 s, for

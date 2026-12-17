@@ -128,9 +128,9 @@ EMERGENCY - CARD 2 (RESCUE)
   Optional: you can test CARD 2 once on a working unit before step 1. It changes nothing on a
   unit without our files. Re-arm it afterwards with the copy helper, option 3.
 
-  Diagnostics (including the read-only check), saving logs, single features on/off (including
-  the optional sl package), the bridge fallback mathsls and Android Auto details are in the
-  submenu  pmcp_advanced  (screens diagnostics, features, aa_advanced;
+  Diagnostics (including the read-only check, the bridge status and "Teardown shim: off/on"),
+  saving logs, single features on/off (including the optional sl package) and Android Auto
+  details are in the submenu  pmcp_advanced  (screens diagnostics, features, aa_advanced;
   explained in docs/in-car-guide.md).
 
 ------------------------------------------------------------------------------------------

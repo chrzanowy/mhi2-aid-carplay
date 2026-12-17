@@ -12,8 +12,9 @@ Status (2026-11-07, car-tested on a Passat B8, MU1161 / AID 791, Samsung Galaxy 
 
 **Android Auto 1.0 (feeder v14, audit A152/A153):** the default output is pmcp's own MOST writer (`most/`, "direct"):
 the feeder muxes the stream to TS and writes it to `/dev/mlb/isoTX2` itself, with no frame pacing and no CarPlay bridge
-in between; the CarPlay bridge path below stays as the fallback output ("AA output: CarPlay bridge", or
-`PMCP_AA_OUTPUT=ring` in `/mnt/persist/pmcp/aa-extra.conf`, no trial). Known issue: after leaving Android Auto on the main
+in between. Since 2.2.x this is the only output: the earlier fallback through the CarPlay bridge (the path described
+below) can no longer be chosen; main menu 3 drops a `PMCP_AA_OUTPUT` line an earlier card left in
+`/mnt/persist/pmcp/aa-extra.conf`. Known issue: after leaving Android Auto on the main
 screen and coming back, the phone may slow down the cluster stream and, rarely, stop it; plugging the phone in again
 brings it back.
 
@@ -22,7 +23,8 @@ CarPlay works exactly as without it.
 
 ## How it works
 
-The picture takes the same path as our CarPlay map. The unit neither decodes nor encodes video:
+Up to AA 1.0 the picture took the same path as our CarPlay map (today the feeder writes to MOST itself, see above). The
+unit neither decodes nor encodes video:
 
 ```
 AA phone -> gal (the unit's AA receiver) + hook -> aa-most-feeder -> ring /ramdisk/carplay-alt-ring.bin

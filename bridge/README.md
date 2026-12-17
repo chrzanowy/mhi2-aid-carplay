@@ -256,11 +256,9 @@ grows. This is the same for upstream and does not exist on the unit.
 
 ## Not done yet
 
-- Installer and card integration:
-  - a profile file plus the `build_sd.py` pin;
-  - a GEM switch (default mathsls);
-  - `cp-log-save` collecting `bridge.log*`;
-  - the log-clear button (main 9) covering the log root `/mnt/ota/pmcp/logs`.
+- (Done since this list was written: installer and card integration with the `build_sd.py` pin, `cp-log-save` and the
+  log-clear button; pmcp-most became the default in v2.0 and, after 2.2.1, the only bridge: no GEM switch, mathsls's
+  bridge is no longer on the card. See `docs/en/07-installer.md`.)
 - Car test: cold starts (does the flicker of A184 disappear?), the ENOMEM/reclaim hypothesis on MU1161, and force-IDR
   after a phone reconnect (stage0 risk 2).
 - The unit's own `libc.so.3` was not available offline. Six imports are proven only against the QNX 6.5.0 SDK libc and

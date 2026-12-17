@@ -383,7 +383,7 @@ clone_pinned() {    # NAME URL COMMIT DEST SPARSE_PATH...
 }
 clone_pinned "M.I.B. (base core.so)" https://github.com/Mr-MIBonk/M.I.B._More-Incredible-Bash \
     3a2526a386f54ec7f49bbc32984ef7edb1106d33 "$WS/upstream/mib" "$(dirname "$CORE_BASE")"
-clone_pinned "mathsls ($PROFILE/$(pget cluster) binaries)" https://github.com/mathsls/MHI2-Carplay-Maps \
+clone_pinned "mathsls ($PROFILE/$(pget cluster) CarPlay pairing files)" https://github.com/mathsls/MHI2-Carplay-Maps \
     "$(pget mathsls_commit)" "$WS/upstream/mathsls" "$(pget mathsls_payload)"
 clone_pinned "tomasz-twardzicki (route guidance)" https://github.com/tomasz-twardzicki/MHI2-Carplay-Maps \
     024dd159c4d99890c9b17ea500325e4d2b5dcbde "$WS/upstream/tomasz" MU1427/route-guidance \
