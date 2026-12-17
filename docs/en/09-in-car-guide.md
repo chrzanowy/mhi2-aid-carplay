@@ -23,6 +23,9 @@ There is no trial start and nothing to confirm. What you install stays installed
 
 Below them is `pmcp_advanced` (diagnostics including "Check card and unit (read-only)", saving logs, single features on/off
 including the optional `sl` package, the bridge fallback mathsls, Android Auto details).
+Since 2.2.1 the install also adds a small library to the factory `dio_manager` so unplugging the CarPlay cable ends
+cleanly (no black screen). If CarPlay misbehaves after unplugging: "Bridge: mathsls (fallback; from the next phone
+connection)" in `pmcp_advanced` → `diagnostics`, then restart the unit (mathsls never loads the library).
 
 ## Cards
 

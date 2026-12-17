@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# pmcp experimental cards only (GEM "Bridge: use pmcp-most"): mathsls's dio_manager.wrapper.sh (GPL-3.0,
+# pmcp-most set (default bridge since v2.0; GEM "Bridge: pmcp-most"): mathsls's dio_manager.wrapper.sh (GPL-3.0,
 # upstream/mathsls/MU1161/791_AID12.3/payload/common, sha256 8c12f697...) unchanged, plus one block before the exec:
 # the MOST contract owner for the wired CarPlay stream (docs/en/07-installer.md, "Experimental: own MOST bridge"),
 # and the launcher log moved from /ramdisk to the log root (block "pmcp: launcher log" below), the dio exit watcher

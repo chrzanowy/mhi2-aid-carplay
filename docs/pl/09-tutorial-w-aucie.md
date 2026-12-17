@@ -23,6 +23,9 @@ Nie ma startu próbnego i nie ma nic do potwierdzania. Co zainstalujesz, zostaje
 
 Niżej jest `pmcp_advanced` (diagnostyka z „Check card and unit (read-only)”, zapis logów, pojedyncze funkcje włącz/wyłącz
 z opcjonalną paczką `sl`, zapasowy most mathsls, szczegóły Android Auto).
+Od 2.2.1 instalacja dodaje też małą bibliotekę do fabrycznego `dio_manager`, dzięki czemu odpięcie kabla CarPlay kończy
+sesję czysto (bez czarnego ekranu). Gdyby po odpięciu CarPlay działał źle: „Bridge: mathsls (fallback; from the next phone
+connection)” w `pmcp_advanced` → `diagnostics`, potem restart radia (mathsls nigdy nie ładuje tej biblioteki).
 
 ## Karty
 

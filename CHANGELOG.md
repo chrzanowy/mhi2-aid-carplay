@@ -12,9 +12,10 @@ exercised in the car: the Bluetooth restart path of WL (only after a Bluetooth c
 - **Unplugging the CarPlay cable no longer leaves a black screen or a slow disconnect.** A small library
   (`pmcp-teardown.so`, `dio-teardown/`) is preloaded into the factory `dio_manager` by our wrapper: when the cable goes,
   it wakes the CarPlay map socket that `dio_manager` was waiting on, so `dio_manager` ends by itself within the factory
-  stop time instead of being killed. Confirmed in the car (three unplugs, clean exit each time). Experimental cards
-  keep the "Teardown shim: off/on" buttons; on every card the flag `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF` switches it
-  off from the next start, and restore removes it.
+  stop time instead of being killed. Confirmed in the car (three unplugs, clean exit each time). If it ever causes
+  trouble: GEM `pmcp_advanced` → `diagnostics` → "Bridge: mathsls (fallback; from the next phone connection)" and then
+  restart the unit (the mathsls wrapper never loads the library), or "3. Remove everything (back to factory files)".
+  Experimental cards also have "Teardown shim: off/on" buttons.
 - **Wireless CarPlay (WL bundle `202612172109`):**
   - music no longer goes silent when the car reconnects the phone's Bluetooth audio during a wireless session: the
     phone's Bluetooth audio (A2DP) is dropped while the wireless session lives (#11);
