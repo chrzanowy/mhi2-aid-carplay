@@ -3,7 +3,9 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## v2.2.1-rc.1 (pre-release, 2026-12-17)
+
+Release candidate: not yet tested in the car.
 
 - **Wireless CarPlay (WL bundle `202612170035`):** the event channel no longer stalls behind stale commands and a lost
   channel ends the session so the phone reconnects (touch and AID map freezing, #11); media sound is asked for again

@@ -42,11 +42,11 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.0-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.1-rc.1-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.0-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.1-rc.1-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
