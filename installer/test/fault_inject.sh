@@ -8,7 +8,8 @@
 #   - state is STOCK/VIDEO/JAVA/PARTIAL (never UNKNOWN), and restore (or nothing, for STOCK) gives the factory tree.
 #   fault_inject.sh SD_BUILD_DIR SHELL
 #   PMCP_FAULT_SCOPE=speedlimit runs native-limit actions with one retained companion package.
-#   PMCP_FAULT_SCOPE=bridge (experimental cards with pmcp-most): only the MOST bridge switch chain.
+#   PMCP_FAULT_SCOPE=bridge: only the MOST bridge chain (main menu 2 over an earlier card's mathsls bridge; needs
+#   upstream/mathsls for its files).
 #   PMCP_PROFILE=MU1161 (default): firmware profile (profiles/<ID>/) whose backup folder and lsd.jxe size the unit copy uses.
 #   PMCP_FAULT_QUICK=1: own chain only, no replay cross-check (daily); PMCP_FAULT_JOBS=N parallel workers (default 6).
 set -u
@@ -84,11 +85,15 @@ fx() {
                   for _m in ok trial; do [ -e "$W/unit/mnt/persist/pmcp/$_m.$_s" ] && mv "$W/unit/mnt/persist/pmcp/$_m.$_s" "$W/unit/mnt/persist/pmcp/$_m.$_ns"; done ;;
         rg-unknown) printf 'Z' >> "$U/carplaymaps/rg/rgi-observer" ;;
         dio-mixed) echo junk > "$U/eso/bin/apps/dio_manager" ;;
-        # v2.0 (A227): an install of an earlier card (v1.9.0): mathsls's bridge, wrapper and supervisor, no bridge choice
-        bridge-earlier) cp "$U/carplaymaps/bridge/mathsls" "$U/carplaymaps/altscreen-most-bridge"
-                        cp "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls" "$U/carplaymaps/carplay-cluster-supervisor"
-                        cp "$U/carplaymaps/dio_manager.wrapper.sh" "$U/eso/bin/apps/dio_manager"
-                        rm -f "$W/unit/mnt/persist/pmcp/most-bridge" "$W/unit/mnt/persist/pmcp/most-sup" ;;
+        # an install of an earlier card (up to 2.2.1) with mathsls's bridge in use: its bridge, wrapper and supervisor
+        # live, its copies in carplaymaps and the choice markers (the files from upstream/mathsls; pmcp.sh only
+        # recognises them by hash since 2026-12-17)
+        bridge-earlier) cat "$MS_BR" > "$U/carplaymaps/altscreen-most-bridge"; cat "$MS_SU" > "$U/carplaymaps/carplay-cluster-supervisor"
+                        cat "$MS_WR" > "$U/eso/bin/apps/dio_manager"; mkdir -p "$U/carplaymaps/bridge" "$W/unit/mnt/persist/pmcp"
+                        cp "$MS_WR" "$U/carplaymaps/dio_manager.wrapper.sh"; cp "$MS_BR" "$U/carplaymaps/bridge/mathsls"
+                        cp "$MS_SU" "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls"
+                        chmod 755 "$U/carplaymaps/dio_manager.wrapper.sh" "$U/carplaymaps/bridge/mathsls" "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls"
+                        echo mathsls > "$W/unit/mnt/persist/pmcp/most-bridge"; echo mathsls > "$W/unit/mnt/persist/pmcp/most-sup" ;;
         *) echo "PMCP_FAIL=FX_$1"; return 1 ;;
     esac
     echo "PMCP_FX_OK $1"
@@ -138,24 +143,33 @@ MAIN=("map-install map-square-fps40" "aa-install" "fx:aa-unknown" "aa-install" "
       "fx:java-unknown" "fx:rg-unknown" "rg-update" "features-reset" "java-on np" "fx:dio-mixed" "map-install map-square-fps40" "restore")
 # A251: a reader that is not this card's (fx:rg-unknown) is overwritten in place by rg-update (4), not reset
 OWN+=("${MAIN[@]}")
-# AA 1.0 (A153): the output switch (no trial), and main menu 3 over a Java part this card does not support (left as
-# it is); experimental cards also record. An experimental AA set (AAX_FEEDER) would be swapped in and out as well.
-XAA=("map-install map-square-fps40" "java-on nai" "aa-install" "aa-output ring" "aa-output direct" "aa-remove" \
-     "fx:java-unknown" "aa-install" "aa-output ring" "restore")
+# AA 1.0 (A153): main menu 3 over a Java part this card does not support (left as it is); experimental cards also
+# record. An experimental AA set (AAX_FEEDER) would be swapped in and out as well.
+XAA=("map-install map-square-fps40" "java-on nai" "aa-install" "aa-remove" \
+     "fx:java-unknown" "aa-install" "restore")
 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) XAA+=("map-install map-square-fps40" "aa-install" "aa-capture 60" "aa-capture off" "aa-regrant on" "aa-regrant off" "aa-keepalive off" "aa-keepalive on" "restore") ;; esac
 grep -q '^AAX_FEEDER ' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && \
-    XAA+=("map-install map-square-fps40" "aa-install" "aa-on-exp" "aa-output direct" "aa-install" "aa-on-exp" "aa-remove" "aa-on-exp" "restore")
+    XAA+=("map-install map-square-fps40" "aa-install" "aa-on-exp" "aa-install" "aa-on-exp" "aa-remove" "aa-on-exp" "restore")
 OWN+=("${XAA[@]}")
-# every card with pmcp-most (v2.0, A227): the MOST bridge switch (bridge pmcp-most|mathsls) and main menu 2 bringing an
-# earlier card's install (mathsls, no choice) to pmcp-most; the supervisor's path must always hold one of the two verified
-# bridges, carplay-cluster-supervisor one of the two verified supervisors and dio_manager one of the two verified wrappers
+# pmcp-most is the only MOST bridge (user 2026-12-17): main menu 2 brings an earlier card's install with mathsls's bridge
+# to pmcp-most; while it runs, the supervisor's path must always hold one of the two verified bridges,
+# carplay-cluster-supervisor one of the two verified supervisors and dio_manager one of the two verified wrappers
 MAN=$(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh")
 msha() { echo "$MAN" | sed -n "s/^$1 \([0-9a-f]*\) .*/\1/p"; }
-BR_M=$(msha BRIDGE); BR_P=$(msha PMCP_MOST); WR_M=$(msha WRAPPER); WR_P=$(msha PMCP_MOST_WRAPPER)
-SU_M=$(msha SUPERVISOR); SU_P=$(msha PMCP_MOST_SUP)
+oldc() { sed -n "s/^.*OLD_MATHSLS_$1_SHA=\"\([0-9a-f]*\)\".*/\1/p" "$SDB/pmcp/pmcp.sh"; }
+BR_P=$(msha PMCP_MOST); WR_P=$(msha PMCP_MOST_WRAPPER); SU_P=$(msha PMCP_MOST_SUP)
+BR_M=$(oldc BRIDGE); WR_M=$(oldc WRAPPER); SU_M=$(oldc SUP)
+MS_UP="$REPO/upstream/mathsls/$(pf mathsls_payload)"
+MS_BR="$MS_UP/profiles/$(pf id)/$(pf cluster)/altscreen-most-bridge"; MS_SU="$MS_UP/common/carplay-cluster-supervisor"
+MS_WR="$MS_UP/common/dio_manager.wrapper.sh"
+h256() { shasum -a 256 < "$1" 2>/dev/null | cut -d' ' -f1; }
 XBR=()
-[ -n "$BR_P" ] && XBR=("map-install map-square-fps40" "aa-install" "bridge mathsls" "bridge pmcp-most" "bridge mathsls" \
-    "java-on nai" "bridge pmcp-most" "fx:bridge-earlier" "map-install map-square-fps40" "bridge mathsls" "restore")
+if [ -n "$BR_P" ] && [ "$(h256 "$MS_BR")" = "$BR_M" ] && [ "$(h256 "$MS_SU")" = "$SU_M" ] && [ "$(h256 "$MS_WR")" = "$WR_M" ]; then
+    XBR=("map-install map-square-fps40" "aa-install" "java-on nai" "fx:bridge-earlier" "map-install map-square-fps40" \
+         "fx:bridge-earlier" "restore")
+else
+    echo "(no mathsls bridge files in $MS_UP: the earlier-card bridge chain is skipped)"
+fi
 [ ${#XBR[@]} -gt 0 ] && OWN+=("${XBR[@]}")   # bash 3.2 (macOS): an empty array is unbound under set -u
 # earlier versions made from this card (A188): java-update and 4 over an earlier np and a renamed rg, 3 over an earlier
 # AA set (fx:aa-unknown is "old" now: our wrapper, the factory gal copy, a well-formed AA_BOOT)
@@ -165,7 +179,7 @@ CHAIN=("${OWN[@]}" "${OLDV[@]}")
 # quick mode (daily work): the card's own actions only; the full run (earlier cards, replay cross-check) before RC
 [ "${PMCP_FAULT_QUICK:-0}" = 1 ] && CHAIN=("${OWN[@]}")
 if [ "${PMCP_FAULT_SCOPE:-all}" = bridge ]; then
-    [ -n "$BR_P" ] || { echo "PMCP_FAULT_SCOPE=bridge: this card has no pmcp-most"; exit 99; }
+    [ ${#XBR[@]} -gt 0 ] || { echo "PMCP_FAULT_SCOPE=bridge: no pmcp-most on this card or no mathsls files"; exit 99; }
     CHAIN=("${XBR[@]}")
 fi
 if [ "${PMCP_FAULT_SCOPE:-all}" = speedlimit ]; then
@@ -280,27 +294,31 @@ one_target() {
                 rm -rf "$W/unit"; mv "$W/unit.k" "$W/unit" ;;
         esac
         case "$target" in
-            "bridge "*)
-                # the supervisor's path holds a complete verified bridge and dio_manager a verified executable wrapper,
-                # whatever the moment of the power loss; the same button pressed again finishes the switch
-                _ab=$(shasum -a 256 < "$U/carplaymaps/altscreen-most-bridge" 2>/dev/null | cut -d' ' -f1)
+            "map-install "*)
+                # over an earlier card's mathsls bridge: the supervisor's path holds a complete verified bridge and
+                # dio_manager a verified executable wrapper, whatever the moment of the power loss; pressing 2 again
+                # brings the pmcp-most set
+                if [ -n "$BR_M" ] && [ "$(h256 "$W/tpl/mnt/app/carplaymaps/altscreen-most-bridge")" = "$BR_M" ]; then
+                _ab=$(h256 "$U/carplaymaps/altscreen-most-bridge")
                 { [ "$_ab" = "$BR_M" ] || [ "$_ab" = "$BR_P" ]; } && [ -x "$U/carplaymaps/altscreen-most-bridge" ] \
                     || bad "[$target] kill@$n ($killed): bridge at the supervisor's path missing or of another hash (${_ab:-none})"
-                _dw=$(shasum -a 256 < "$U/eso/bin/apps/dio_manager" | cut -d' ' -f1)
+                _dw=$(h256 "$U/eso/bin/apps/dio_manager")
                 { [ "$_dw" = "$WR_M" ] || [ "$_dw" = "$WR_P" ]; } && [ -x "$U/eso/bin/apps/dio_manager" ] \
                     || bad "[$target] kill@$n ($killed): dio_manager is not one of the two wrappers ($_dw)"
-                _sw=$(shasum -a 256 < "$U/carplaymaps/carplay-cluster-supervisor" 2>/dev/null | cut -d' ' -f1)
+                _sw=$(h256 "$U/carplaymaps/carplay-cluster-supervisor")
                 { [ "$_sw" = "$SU_M" ] || [ "$_sw" = "$SU_P" ]; } && [ -x "$U/carplaymaps/carplay-cluster-supervisor" ] \
                     || bad "[$target] kill@$n ($killed): supervisor missing or of another hash (${_sw:-none})"
                 rm -rf "$W/rerun"; cp -Rp "$W/unit" "$W/rerun"; mv "$W/unit" "$W/unit.k"; mv "$W/rerun" "$W/unit"
-                run $target; _again=$(grep "PMCP_BRIDGE_OK\|PMCP_FAIL" "$W/out")
-                _ab=$(shasum -a 256 < "$U/carplaymaps/altscreen-most-bridge" | cut -d' ' -f1)
-                case "$target" in *pmcp-most) _want=$BR_P ;; *) _want=$BR_M ;; esac
+                run $target; _again=$(grep "PMCP_MAP_INSTALL_OK\|PMCP_FAIL" "$W/out")
+                _ab=$(h256 "$U/carplaymaps/altscreen-most-bridge"); _dw=$(h256 "$U/eso/bin/apps/dio_manager")
+                _sw=$(h256 "$U/carplaymaps/carplay-cluster-supervisor")
                 run status
-                case "$_again" in PMCP_BRIDGE_OK*) ;; *) _ab="not finished: $_again" ;; esac
-                [ "$_ab" = "$_want" ] && ! grep -q interrupted "$W/out" \
-                    || bad "[$target] kill@$n ($killed): pressing it again did not finish ($_ab)"
-                rm -rf "$W/unit"; mv "$W/unit.k" "$W/unit" ;;
+                case "$_again" in PMCP_MAP_INSTALL_OK*) ;; *) _ab="not finished: $_again" ;; esac
+                [ "$_ab" = "$BR_P" ] && [ "$_dw" = "$WR_P" ] && [ "$_sw" = "$SU_P" ] && ! grep -q "mathsls\|not this card's MOST bridge set" "$W/out" \
+                    && [ ! -e "$U/carplaymaps/bridge/mathsls" ] && [ ! -e "$W/unit/mnt/persist/pmcp/most-bridge" ] \
+                    || bad "[$target] kill@$n ($killed): pressing 2 again did not bring the pmcp-most set ($_ab)"
+                rm -rf "$W/unit"; mv "$W/unit.k" "$W/unit"
+                fi ;;
         esac
         # Android Auto must never be left dead: gal is the factory file, or a wrapper with a verified factory copy
         GALH=$(shasum -a 256 < "$U/eso/bin/apps/gal" | cut -d' ' -f1)

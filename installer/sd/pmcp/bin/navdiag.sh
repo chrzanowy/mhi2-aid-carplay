@@ -38,7 +38,7 @@ echo "--- system log: cluster map (kombi / MOST stream sink / display management
 if type sloginfo >/dev/null 2>&1; then
     sloginfo 2>/dev/null | grep -iE 'kombi|komo|mapview|streamsink|gfxstream|kombidisplay|displaymanagement|most.?kombi|altscreen' 2>/dev/null | tail -20
 fi
-echo "--- our CarPlay cluster path (supervisor log, last lines)"
-tail -8 /ramdisk/carplay-cluster-supervisor.log 2>/dev/null || echo "no supervisor log this start"
+echo "--- our CarPlay cluster path (MOST supervisor log, last lines)"
+tail -8 /mnt/ota/pmcp/logs/sup.log 2>/dev/null || echo "no MOST supervisor log"
 ls -l /ramdisk/carplay-altstream.ready 2>/dev/null
 echo "PMCP_NAVDIAG_DONE"

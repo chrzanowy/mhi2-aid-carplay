@@ -3,6 +3,21 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **pmcp-most is the only MOST bridge.** mathsls's bridge, its supervisor and its `dio_manager` wrapper are no longer
+  on the card, and the "Bridge: pmcp-most" / "Bridge: mathsls" buttons are gone ("Bridge status (read-only)" stays;
+  the experimental "MOST supervisor" buttons are gone too). An install of an earlier card with mathsls's bridge is
+  still recognised: "1. Install all" puts pmcp-most in place, says so, and removes mathsls's leftover copies and the
+  bridge choice. If you had chosen "Bridge: mathsls", you get pmcp-most. mathsls's CarPlay pairing files stay; credit
+  for them and for the wrapper that ours is based on is unchanged.
+- **No Android Auto output choice.** The feeder writes the map to MOST itself; the fallback through the CarPlay bridge
+  ("AA output" buttons, `pmcp.sh aa-output`) is gone. A saved `PMCP_AA_OUTPUT` line is dropped when Android Auto is
+  installed; the other AA switches are kept.
+- **"Teardown shim: off/on" on every card**, release cards too (`pmcp_advanced` → `diagnostics`), so the
+  `dio_manager` teardown shim of 2.2.1 can be switched off without removing everything.
+- The unused "Android Auto output" setting class is removed from `pmcp-ui`.
+
 ## v2.2.1 (2026-12-17)
 
 Tested by the author in the car on the same content (experimental card, 2026-12-17): cable unplug, wireless reconnect
