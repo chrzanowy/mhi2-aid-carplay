@@ -18,7 +18,7 @@ final class AidTimeSetting extends Setting {
     static final String[] LABELS = {"Remaining time", "Arrival time"};
     static final byte[] DATA = {'a', 'r', 'r', 'i', 'v', 'a', 'l', '\n'};
     /** The first rg (JAR date, set id part "rg-DATE") that reads AID_TIME_ARRIVAL (rg/lanes/AidTimeMode.java). */
-    static final String RG_MIN_DATE = "202612172314";
+    static final String RG_MIN_DATE = "202612172334";
 
     private final String persist;
     private final String flag;

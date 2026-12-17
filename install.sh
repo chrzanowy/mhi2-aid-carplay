@@ -465,7 +465,7 @@ step 7 "Building the components" \
 run "core.so map layout variants (from the pinned omonob base)" python3 -I "$PROJ/patches/mu1161/build_core.py" \
     "$WS/upstream/mib/$CORE_BASE" "$BUILD/$VERSION_TAG/tuning"
 # one build per package of the profile; the build scripts take the profile id first
-RG_DIR="$BUILD/rg-$PROFILE_LC-lanes-uturn-asf-m-aa-r-aa11-wl-202612172314"   # the folder build_sd.py pins (rg date since 2.2)
+RG_DIR="$BUILD/rg-$PROFILE_LC-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334"   # the folder build_sd.py pins (rg date since 2.2)
 SL_DIR="$BUILD/sl-$PROFILE_LC"
 if has_pkg nai; then
     run_long "NavActiveIgnore.jar" bash "$PROJ/navactiveignore/build.sh" "$PROFILE" "$LSD_JAR" "$BUILD/nai-$PROFILE_LC-v2"

@@ -9,6 +9,7 @@ after rglog.py), on the staged copies only.
              cluster gets timeInfoType 1 (arrival) with the arrival hour/minute in car time and the stock 12/24 h flag.
              Otherwise, and always for Android Auto (phone 3), the remaining time exactly as before. Without the flag
              the output is the same as before.
+  LiveBridge tick(): refreshes TimeToDestination when the shown arrival changes (car clock minute, flag on/off).
 Each replacement must match exactly once.
 """
 import pathlib
@@ -46,4 +47,17 @@ s = patch(s, """        int minutes=valid?(f.remainingSeconds+59)/60:0;
         out.timeInfo.hour=minutes/60; out.timeInfo.minute=minutes%60;
         }
 """, "destinationTime")
+# LiveBridge.tick re-sends a function only on frame/view/road changes; the arrival also moves with the car clock and the
+# flag (also at a standstill with an unchanged frame): track the shown arrival like publishedRoad and refresh
+# TimeToDestination (bit 32) when it changes. Without the flag the key stays -1 = no extra refresh, output unchanged.
+s = patch(s, """    String publishedRoad="";
+""", """    String publishedRoad="";
+    int publishedArrival=-1;
+""", "publishedArrival field")
+s = patch(s, """            if(!road.equals(publishedRoad)){publishedRoad=road;refreshPending|=64;}
+""", """            if(!road.equals(publishedRoad)){publishedRoad=road;refreshPending|=64;}
+            int arrival=AidTimeMode.key(frame.active && frame.remainingSeconds>=0 && hide==0 && phone!=3
+                ?AidTimeMode.arrivalTime(frame.remainingSeconds,time):null);
+            if(arrival!=publishedArrival){publishedArrival=arrival;refreshPending|=32;}
+""", "tick arrival refresh")
 p.write_text(s)

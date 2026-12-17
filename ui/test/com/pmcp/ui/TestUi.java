@@ -1164,8 +1164,8 @@ public final class TestUi {
             threw = true;
         }
         check(threw, "time: unknown choice rejected");
-        check(RoadNameSetting.rgReads("rg-202612152307") && RoadNameSetting.rgAtLeast("rg-202612172314", "202612172314")
-                && !RoadNameSetting.rgAtLeast("rg-202612172313", "202612172314"), "time: shared rg date check");
+        check(RoadNameSetting.rgReads("rg-202612152307") && RoadNameSetting.rgAtLeast("rg-202612172334", "202612172334")
+                && !RoadNameSetting.rgAtLeast("rg-202612172333", "202612172334"), "time: shared rg date check");
         Path bare = tmp.resolve("aidtime-bare");
         Files.createDirectories(bare.resolve("mnt/app/carplaymaps"));
         Files.write(bare.resolve("mnt/app/carplaymaps/HMI_BOOT"), ("rg-" + AidTimeSetting.RG_MIN_DATE + " use=yes\n")

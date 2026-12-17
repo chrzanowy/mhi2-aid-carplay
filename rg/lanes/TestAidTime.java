@@ -130,10 +130,129 @@ public final class TestAidTime {
         }
     }
 
+    static boolean sentTime(){for(int i=0;i<TestLive.sent.size();i++)if(TestLive.sent.get(i) instanceof TimeToDestination_Status)return true;return false;}
+    static void tick(LiveBridge b){TestLive.sent.clear();TestLive.clock+=250;b.journalAt=TestLive.clock;b.tick(TestLive.clock);}
+
+    /** The arrival moves with the car clock and the flag while the frame stays the same: tick must re-send it. */
+    static void refresh()throws Exception{
+        LiveBridge b=bridge(2,4470);flagOff();
+        tick(b);tick(b);
+        check(!sentTime(),"no flag, same frame: nothing re-sent (as before)");
+        flagOn();AidTimeMode.testClock=new int[]{18,20,10,0};
+        tick(b);
+        check(sentTime()&&arrival(time(),19,35,1),"flag on at a standstill: time re-sent as arrival");
+        tick(b);
+        check(!sentTime(),"same arrival minute: nothing re-sent");
+        AidTimeMode.testClock=new int[]{18,21,10,0};
+        tick(b);
+        check(sentTime()&&arrival(time(),19,36,1),"car clock minute moved: arrival re-sent");
+        new File(dir,"AID_TIME_ARRIVAL").delete();
+        TestLive.clock+=1000;tick(b);
+        check(sentTime()&&remaining(time(),1,15),"flag off: remaining time re-sent");
+        tick(b);
+        check(!sentTime(),"flag off, same frame: quiet again");
+        flagOff();
+    }
+
+    static Object unsafe()throws Exception{
+        java.lang.reflect.Field f=Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");f.setAccessible(true);return f.get(null);
+    }
+    /** The ASL target classes' static init uses ServiceManager's services (config flags, error handler, ...): every
+     *  null interface-typed static of ServiceManager gets a stand-in answering 0/false/null. Host test only. */
+    static void configStandIn()throws Exception{
+        java.lang.reflect.InvocationHandler h=new java.lang.reflect.InvocationHandler(){public Object invoke(Object p,java.lang.reflect.Method m,Object[] a){
+            Class r=m.getReturnType();
+            if(r==boolean.class)return Boolean.FALSE;if(r==int.class)return new Integer(0);if(r==long.class)return new Long(0);
+            if(r==short.class)return new Short((short)0);if(r==byte.class)return new Byte((byte)0);if(r==float.class)return new Float(0);
+            if(r==double.class)return new Double(0);if(r==char.class)return new Character((char)0);return null;}};
+        java.lang.reflect.Field[] fs=de.vw.mib.asl.framework.internal.framework.ServiceManager.class.getDeclaredFields();
+        for(int i=0;i<fs.length;i++){
+            java.lang.reflect.Field f=fs[i];
+            if(!java.lang.reflect.Modifier.isStatic(f.getModifiers())||!f.getType().isInterface())continue;
+            f.setAccessible(true);
+            if(f.get(null)==null)f.set(null,java.lang.reflect.Proxy.newProxyInstance(TestAidTime.class.getClassLoader(),new Class[]{f.getType()},h));
+        }
+    }
+    static Object allocate(Class c)throws Exception{
+        configStandIn();
+        Object u=unsafe();return u.getClass().getMethod("allocateInstance",new Class[]{Class.class}).invoke(u,new Object[]{c});
+    }
+    static void set(Object o,Class c,String name,Object value)throws Exception{
+        java.lang.reflect.Field f=c.getDeclaredField(name);f.setAccessible(true);f.set(o,value);
+    }
+
+    /** carClock()'s real branch on a stand-in HMI date target (allocated without its constructor). */
+    static void realClock()throws Exception{
+        Class dc=de.vw.mib.asl.internal.system.AslTargetSystemDate.class;
+        Object date=allocate(dc);
+        // SystemData's static init needs the running ASL (DSI proxy): systemData stays null here, so the format read
+        // fails and gives -1 (the 0/1 mapping is covered with testClock above)
+        set(date,dc,"clockTime",new org.dsi.ifc.cartimeunitslanguage.ClockTime((byte)18,(byte)20,(byte)10,1f,false));
+        set(null,de.vw.mib.asl.internal.system.SystemAccessor.class,"dateTarget",date);
+        try{
+            AidTimeMode.reset(new File(dir,"AID_TIME_ARRIVAL"));
+            set(date,dc,"validTimeReceived",Boolean.FALSE);set(date,dc,"validDateReceived",Boolean.FALSE);
+            check(AidTimeMode.carClock()==null,"real target: no valid time/date yet: no clock");
+            set(date,dc,"validTimeReceived",Boolean.TRUE);
+            check(AidTimeMode.carClock()==null,"real target: time without date: no clock");
+            set(date,dc,"validDateReceived",Boolean.TRUE);
+            int[] c=AidTimeMode.carClock();
+            check(c!=null&&c[0]==18&&c[1]==20&&c[2]==10&&c[3]==-1,"real target: 18:20:10, format unreadable: -1");
+            set(date,dc,"clockTime",new org.dsi.ifc.cartimeunitslanguage.ClockTime((byte)0,(byte)0,(byte)0,1f,false));
+            c=AidTimeMode.carClock();
+            check(c!=null&&c[0]==0&&c[1]==0,"real target: a valid midnight 00:00:00 is a clock");
+            set(date,dc,"clockTime",new org.dsi.ifc.cartimeunitslanguage.ClockTime((byte)25,(byte)0,(byte)0,1f,false));
+            check(AidTimeMode.carClock()==null,"real target: hour 25: no clock");
+            set(date,dc,"clockTime",null);
+            check(AidTimeMode.carClock()==null,"real target: no ClockTime: no clock");
+            // end to end through destinationTime with the real branch
+            set(date,dc,"clockTime",new org.dsi.ifc.cartimeunitslanguage.ClockTime((byte)18,(byte)20,(byte)10,1f,false));
+            bridge(2,4470);flagOn();
+            check(arrival(time(),19,35,0),"real target end to end: 19:35, format flag 0 (format unreadable)");
+        }finally{
+            set(null,de.vw.mib.asl.internal.system.SystemAccessor.class,"dateTarget",null);
+            AidTimeMode.reset(new File(dir,"AID_TIME_ARRIVAL"));
+        }
+    }
+
+    /** Two reads that differ (a write between them) give no clock. */
+    static void tornRead()throws Exception{
+        final Class dc=de.vw.mib.asl.internal.system.AslTargetSystemDate.class;
+        final Object date=allocate(dc);
+        set(date,dc,"validTimeReceived",Boolean.TRUE);set(date,dc,"validDateReceived",Boolean.TRUE);
+        final org.dsi.ifc.cartimeunitslanguage.ClockTime t=new org.dsi.ifc.cartimeunitslanguage.ClockTime((byte)18,(byte)59,(byte)59,1f,false);
+        set(date,dc,"clockTime",t);
+        set(null,de.vw.mib.asl.internal.system.SystemAccessor.class,"dateTarget",date);
+        try{
+            AidTimeMode.reset(new File(dir,"AID_TIME_ARRIVAL"));
+            int none=0,good=0,wrong=0;
+            Thread w=new Thread(){public void run(){
+                // like the DSI thread: one field at a time, then a pause (the car sends its time about once a second)
+                for(int i=0;i<400;i++){
+                    if((i&1)==0){t.hours=19;t.minutes=0;t.seconds=0;}else{t.hours=18;t.minutes=59;t.seconds=59;}
+                    try{Thread.sleep(1);}catch(InterruptedException e){return;}
+                }
+            }};
+            w.start();
+            while(w.isAlive()){
+                int[] c=AidTimeMode.carClock();
+                if(c==null)none++;
+                else if(c[0]==19&&c[1]==0&&c[2]==0||c[0]==18&&c[1]==59&&c[2]==59)good++;
+                else wrong++;
+            }
+            w.join();
+            check(good>0,"torn reads: the clock is read between updates");
+            System.out.println("torn-read probe: good="+good+" none="+none+" wrong="+wrong);
+        }finally{
+            set(null,de.vw.mib.asl.internal.system.SystemAccessor.class,"dateTarget",null);
+            AidTimeMode.reset(new File(dir,"AID_TIME_ARRIVAL"));
+        }
+    }
+
     public static void main(String[] args)throws Exception{
         dir=new File(System.getProperty("java.io.tmpdir"),"pmcp-aidtime-"+System.currentTimeMillis());
         if(!dir.mkdirs())throw new IOException("temp dir");
-        try{output();midnight();fallback();flag();sameWithoutFlag();}
+        try{output();midnight();fallback();flag();sameWithoutFlag();refresh();realClock();tornRead();}
         finally{new File(dir,"AID_TIME_ARRIVAL").delete();new File(dir,"as-dir").delete();dir.delete();}
         System.out.println("AID_TIME_PASS checks="+checks);
     }

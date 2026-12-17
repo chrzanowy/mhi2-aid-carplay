@@ -12,8 +12,8 @@ import java.io.File;
  * phone's time zone. The arrival time is therefore computed in the CAR's time: the car clock the head unit shows
  * (HMI date target, the same object behind the stock ASLTimeAndDateServiceTarget) plus the phone's remaining seconds,
  * rounded to the nearest minute, past midnight wrapped to the next day's hour. The 12/24 h flag follows the system
- * setting exactly as the stock TimeToDestination.setTimeInfo does. No clock (not yet received, unreadable, out of
- * range) = null = the caller keeps the remaining time.
+ * setting exactly as the stock TimeToDestination.setTimeInfo does. No clock (stock isTimeDateValid() false, two
+ * reads that differ, unreadable, out of range) = null = the caller keeps the remaining time.
  * The restore card and "Remove everything" remove /mnt/persist/pmcp, so a factory unit has no flag left.
  */
 public final class AidTimeMode {
@@ -49,6 +49,11 @@ public final class AidTimeMode {
             reads++;
         }
         return arrival;
+    }
+
+    /** The key LiveBridge.tick compares to re-send TimeToDestination when the shown arrival changes; -1 = none. */
+    static int key(int[] arrival) {
+        return arrival == null ? -1 : arrival[2] * 10000 + arrival[0] * 100 + arrival[1];
     }
 
     /**
@@ -88,13 +93,24 @@ public final class AidTimeMode {
             if (date == null) {
                 return null;
             }
+            // the stock validity: the car has sent both its time and its date (before that the target holds 00:00:00)
+            if (!date.isTimeDateValid()) {
+                return null;
+            }
+            // The DSI thread updates hours, minutes and seconds one field at a time (no lock), so a single read across
+            // 18:59:59 -> 19:00:00 could see 19:59:59. Read twice; only two equal reads count, otherwise no clock this
+            // time (the next refresh reads again).
             org.dsi.ifc.cartimeunitslanguage.ClockTime now = date.getCurrentTime();
             if (now == null) {
                 return null;
             }
             int hour = now.hours, minute = now.minutes, second = now.seconds;
-            // 00:00:00 is also the empty ClockTime the target holds before the car sent its time: treat it as no clock
-            if (!valid(hour, minute, second) || hour == 0 && minute == 0 && second == 0) {
+            Thread.yield();   // let a writer that is between two fields finish before the second read
+            now = date.getCurrentTime();
+            if (now == null || now.hours != hour || now.minutes != minute || now.seconds != second) {
+                return null;
+            }
+            if (!valid(hour, minute, second)) {
                 return null;
             }
             int format = -1;
