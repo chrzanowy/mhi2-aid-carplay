@@ -1,4 +1,4 @@
-"""Host test for aa-most-feeder v11 direct output (PMCP_AA_OUTPUT=direct) against the simulated isoTX2.
+"""Host test for aa-most-feeder: the direct output (v11; the only one since v24) against the simulated isoTX2.
 
 usage: python3 -I run_direct_test.py FEEDER_SIM_BINARY [GOLDEN_ROOT] [OUT_DIR]
   FEEDER_SIM_BINARY  the feeder built with -DMOST_HOST_SIM and aa/most/test/host_mlb.c (bridge-stage0's simulated
@@ -100,11 +100,10 @@ def run(case, plan, env_add=None, window=8, fps=30.0, golden_times=False, conf='
     srv = socket.socket(); srv.bind(('127.0.0.1', 0)); srv.listen(1)
     with open(P('feeder.conf'), 'w') as f: f.write(conf)
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PMCP_', 'HOST_MLB_'))}
-    env.update(PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=status or P('status.txt'), PMCP_AA_RING=P('ring.bin'),
-               PMCP_AA_BRIDGE=os.path.join(HERE, 'fake_bridge.sh'), PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
-               PMCP_AA_ACK=ack_path, PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'),
-               FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d,
-               PMCP_AA_MODE='most', PMCP_AA_OUTPUT='direct', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
+    env.update(PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=status or P('status.txt'),
+               PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
+               PMCP_AA_ACK=ack_path, PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'), PMCP_AA_RUNDIR=d,
+               PMCP_AA_MODE='most', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
                PMCP_AA_CP_READY=P('cp.ready'), PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'),
                PMCP_AA_LOGDIR=P('logs'), PMCP_AA_MAPOFF_FILE=P('AID_MAP_OFF'))
     if pre is not None: pre(P)                    # v16: e.g. an owner file left by CarPlay
@@ -386,17 +385,17 @@ check('isoTX2 open errno=0 start=5' in r.status_before_close and 'start=5' in li
       'start-fail: reason and devctl values in the status')
 check(r.acks == 30, 'start-fail: every frame ACKed (%d)' % r.acks)
 
-# 10. frames over the ring's 256 KB limit go out whole in direct mode
+# 10. frames over 256 KB (the old ring slot) go out whole
 BIG = [(1, 1, 20000, 20000, False), (5, 0, 1500, 3000, False), (2, 0, 300000, 320000, False), (12, 0, 1500, 3000, False)]
 r = analyse(run('big-frames', plan_synth(BIG, seed=15), env_add={'PMCP_AA_ACK_HIGH_PKTS': '1024'}, ack_idle=2.0))
 common(r, 'big-frames', 20, lead_min=4500)
-check('dropped: large=0' in r.status, 'big-frames: no frame refused (300 KB > ring slot)')
+check('dropped: large=0' in r.status, 'big-frames: no frame refused (300 KB)')
 
 # 11. start sync (v6) in direct mode: the first IDR repeated while its ACK is held, then every frame in order
 r = run('sync', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=16),
-        env_add={'PMCP_AA_SYNC_HOLD_MS': '600', 'PMCP_AA_DIRECT_SYNC_HOLD_MS': '600', 'PMCP_AA_SYNC_REPEAT_MS': '200'})
+        env_add={'PMCP_AA_SYNC_HOLD_MS': '600', 'PMCP_AA_SYNC_REPEAT_MS': '200', 'PMCP_AA_DIRECT_SYNC_HOLD_MS': '3000'})
 sl = line(r.status, 'start sync')
-check('plan 600ms every 200ms' in sl, 'sync: v13 direct hold from PMCP_AA_DIRECT_SYNC_HOLD_MS: %s' % sl)
+check('plan 600ms every 200ms' in sl, 'sync: v24 hold from PMCP_AA_SYNC_HOLD_MS (DIRECT_SYNC_HOLD_MS gone): %s' % sl)
 rep = num(sl, 'IDR_repeats')
 fr = [json.loads(l) for l in open(r.P('input/frames.jsonl'))]
 first = [x for x in fr if x.get('frame_no') == 1][0]
@@ -410,18 +409,20 @@ check('done' in sl and rep >= 2, 'sync: done in direct mode %s' % sl)
 check(r.analyser_rc == 0 and r.norm['output_aus'] == 60 + rep, 'sync: IDR x %d then 59 frames in the TS (%s AUs)' % (1 + rep, r.norm and r.norm['output_aus']))
 check(r.acks == 60, 'sync: one ACK per frame (%d)' % r.acks)
 
-# 12. gamma settings (start sync + pacing) with direct output: shorter, nothing lost
+# 12. the shipped gamma settings (v24: direct only, start sync 1500 ms), shorter settle: nothing lost
 s3 = open(os.path.join(HERE, '..', '..', 'unit', 'feeder-gamma.conf')).read()
-conf = (s3.replace('SETTLE_MS=5000', 'SETTLE_MS=200').replace('HOLD_MS=3000', 'HOLD_MS=600').replace('REPEAT_MS=500', 'REPEAT_MS=200')
-        + '\nPMCP_AA_OUTPUT=direct\n')
-r = run('gamma-direct', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=17), conf=conf,
-        env_add={'PMCP_AA_OUTPUT': None})
-check('output=direct' in r.status.split('\n')[0] and 'pacing: off (direct' in r.status and 'start sync: done' in r.status,
-      'gamma-direct: output from feeder.conf, v12: pacing off in direct (PACE_KBPS ignored), sync on')
+check('PMCP_AA_OUTPUT' not in s3 and 'PACE' not in s3 and 'KF_' not in s3 and 'PMCP_AA_SYNC_HOLD_MS=1500\n' in s3
+      and 'PMCP_AA_SETTLE_MS=5000\n' in s3 and 'PMCP_AA_SYNC_REPEAT_MS=500\n' in s3 and 'PMCP_AA_MODE=most\n' in s3,
+      'gamma: v24 settings file (direct only, hold 1500 ms, settle 5 s)')
+r = run('gamma-direct', plan_synth([(1, 1, 20000, 20000, False), (59, 0, 1500, 6000, False)], seed=17),
+        conf=s3.replace('SETTLE_MS=5000', 'SETTLE_MS=200'), env_add={'PMCP_AA_MODE': None, 'PMCP_AA_SETTLE_MS': None})
+check('mode=most output=direct' in r.status.split('\n')[0] and 'pacing:' not in r.status and 'start sync: done' in r.status,
+      'gamma-direct: mode from feeder.conf, no pacing line, sync on')
 check(r.acks == 60 and num(line(r.status, 'AU direct:'), 'sent') >= 60, 'gamma-direct: every frame (%s)' % line(r.status, 'AU direct:'))
-check('plan 1500ms' in line(r.status, 'start sync'), 'gamma-direct: v13 direct hold 1500 ms, not feeder.conf\'s: %s' % line(r.status, 'start sync'))
+check('plan 1500ms every 500ms' in line(r.status, 'start sync'), 'gamma-direct: hold 1500 ms as v14-v23: %s' % line(r.status, 'start sync'))
 check('max 18000' not in line(r.status, 'PTS-PCR') and '(target 9000 min 4500 max 11700 min_step 180 slew 0)' in line(r.status, 'PTS-PCR'),
       'gamma-direct: v13 lead max 130 ms: %s' % line(r.status, 'PTS-PCR'))
+check('output:' not in r.status, 'gamma-direct: no output line without a stale PMCP_AA_OUTPUT line')
 
 # 12b. v13 (A152): a 3.5 s phone gap and a 4 s silence before the end are in the MOST events; the full status of the
 # earlier sessions is kept (v22: in the log directory, feeder-1..3.txt, at most 8 KB each) and the session line has the gap
@@ -474,58 +475,41 @@ r = run('capture-limit', plan_synth([(1, 1, 20000, 20000, False), (79, 0, 95000,
 sz = os.path.getsize(os.path.join(OUT, 'capture-files', 'big.h264')) if os.path.exists(os.path.join(OUT, 'capture-files', 'big.h264')) else 0
 check(0.85 * 2 ** 20 < sz <= 2 ** 20 and 'capture: written' in r.status, 'capture-limit: stopped at the 1 MB limit (%d bytes)' % sz)
 
-# 14. PMCP_AA_OUTPUT=ring explicitly: today's path (fake bridge, ring), no device touched
-r = run('ring-explicit', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6000, False)], seed=20),
-        env_add={'PMCP_AA_OUTPUT': 'ring', 'FAKE_BRIDGE_PRINT': '1', 'PMCP_AA_CAPTURE_S': '1',
-                 'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'ring.h264')})
-check(not os.path.exists(r.P('mlb.ts')) and os.path.exists(r.P('bridge.jsonl')) and r.acks == 40, 'ring-explicit: ring + bridge, no isoTX2')
-check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most time='), 'ring-explicit: header without output=direct')
-bt = open(r.P('pmcp-aa-bridge.txt')).read() if os.path.exists(r.P('pmcp-aa-bridge.txt')) else ''
-check('bridge first 01: bridge: start status=0 packets=64' in bt and 'bridge first 02: bridge: latency-reset' in bt,
-      'ring-explicit: guardian keeps the first bridge lines')
-check('bridge first 01: ' in r.status, 'ring-explicit: first bridge lines in the status')
-rc_ = os.path.join(OUT, 'capture-files', 'ring.h264')
-naud = sum(1 for n in split_nals(open(rc_, 'rb').read()) if (n[0] & 0x1f) == 9) if os.path.exists(rc_) else 0
-check(25 <= naud <= 36 and 'capture: written' in r.status, 'ring-explicit: capture works with the ring output too (%d AUs in 1 s)' % naud)
+# 14. v24: no ring output any more. PMCP_AA_OUTPUT=ring from the environment, an earlier card's aa-extra.conf or a
+# feeder.conf changes nothing: MOST through isoTX2, no bridge started, no ring file, the stale lines counted
+r = run('ring-gone', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6000, False)], seed=20),
+        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=ring\n', extra='PMCP_AA_OUTPUT=ring\n',
+        env_add={'PMCP_AA_OUTPUT': 'ring', 'PMCP_AA_RING': '@ring', 'PMCP_AA_BRIDGE': '/bin/false'})
+check(os.path.exists(r.P('mlb.ts')) and r.acks == 40 and r.dmdt == RESTORE, 'ring-gone: direct output, every frame, MOST back')
+check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=most output=direct' % (FEEDER_VERSION, FEEDER_REV)),
+      'ring-gone: header %r' % r.status.split('\n')[0])
+check('output: direct (the only one; PMCP_AA_OUTPUT lines ignored=2)' in r.status, 'ring-gone: stale lines counted %s' % line(r.status, 'output:'))
+check(not os.path.exists(r.P('pmcp-aa-bridge.txt')) and not os.path.exists(r.P('pmcp-aa-bridge.pid'))
+      and not any(x.startswith(('ring', '@ring')) for x in os.listdir(r.d)), 'ring-gone: no bridge files, no ring file')
+check('bridge' not in r.status.lower().replace('carplay bridge', ''), 'ring-gone: no bridge lines in the status')
+check(r.other == 0, "ring-gone: no 'K'/'C' byte ever (%d)" % r.other)
 
-# 15. GEM switches (pmcp.sh aa-output / aa-capture) in /mnt/persist/pmcp/aa-extra.conf: output and capture win over the
-# pinned feeder.conf, any other key there is ignored (here PMCP_AA_MODE=analyze would turn MOST off)
+# 15. GEM switches (pmcp.sh aa-capture / aa-keepalive) in /mnt/persist/pmcp/aa-extra.conf: they win over the pinned
+# feeder.conf, any other key there is ignored (here PMCP_AA_MODE=analyze would turn MOST off)
 r = run('extra-switch', plan_synth([(1, 1, 20000, 20000, False), (39, 0, 1500, 6000, False)], seed=21),
-        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=ring\n', env_add={'PMCP_AA_OUTPUT': None, 'PMCP_AA_MODE': None,
+        conf='PMCP_AA_MODE=most\n', env_add={'PMCP_AA_MODE': None,
         'PMCP_AA_CAPTURE_PATH': os.path.join(OUT, 'capture-files', 'extra.h264')},
-        extra='PMCP_AA_OUTPUT=direct\nPMCP_AA_CAPTURE_S=1\nPMCP_AA_MODE=analyze\nPMCP_AA_CAPTURE_PATH=/tmp/x\n')
-check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most output=direct'), 'extra-switch: output from aa-extra.conf, MODE there ignored')
+        extra='PMCP_AA_CAPTURE_S=1\nPMCP_AA_MODE=analyze\nPMCP_AA_CAPTURE_PATH=/tmp/x\n')
+check(r.status.startswith('PMCP AA FEEDER %s (v%s) mode=' % (FEEDER_VERSION, FEEDER_REV) + 'most output=direct'), 'extra-switch: MODE in aa-extra.conf ignored')
 check(os.path.exists(os.path.join(OUT, 'capture-files', 'extra.h264')) and 'capture: written' in r.status,
       'extra-switch: capture switched on there, path key there ignored')
 check(r.acks == 40, 'extra-switch: every frame (%d)' % r.acks)
-r = run('extra-ring', plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=22),
-        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra='PMCP_AA_OUTPUT=ring\n')
-check(os.path.exists(r.P('bridge.jsonl')) and not os.path.exists(r.P('mlb.ts')), 'extra-ring: switch back to the bridge wins over feeder.conf')
-check('output: bridge (ring) (from: aa-extra.conf) ignored_values=0' in r.status, 'extra-ring: status shows the source')
 
-# 15b. v14 (AA 1.0, A153): the on-unit UI writes the switch without a trial, so a bad value must give the default
-# (feeder.conf: direct), start without an error, and change no file
-BAD = ['PMCP_AA_OUTPUT=\n', 'PMCP_AA_OUTPUT=bridge\n', 'PMCP_AA_OUTPUT=Direct\n', 'PMCP_AA_OUTPUT=direct;rm\n',
-       'PMCP_AA_OUTPUT=\xc3\xa9\n', 'PMCP_AA_OUTPUT=rin\n', 'PMCP_AA_OUTPUT= direct\n']
+# 15b. any PMCP_AA_OUTPUT value (the old switch, good or bad) is ignored, counted, and changes no file
+BAD = ['PMCP_AA_OUTPUT=\n', 'PMCP_AA_OUTPUT=bridge\n', 'PMCP_AA_OUTPUT=direct\n', 'PMCP_AA_OUTPUT=ring \r\n',
+       'PMCP_AA_OUTPUT=\xc3\xa9\n', 'PMCP_AA_OUTPUT=junk\nPMCP_AA_OUTPUT=ring\n']
 for k, ex in enumerate(BAD):
-    r = run('extra-bad%d' % k, plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=60 + k),
-            conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra=ex)
-    before = open(r.P('extra.conf')).read()
-    check(r.rc == 0 and os.path.exists(r.P('mlb.ts')) and not os.path.exists(r.P('bridge.jsonl')) and r.acks == 10
-          and 'output: direct (from: feeder.conf) ignored_values=1' in r.status and 'error: stream closed' in r.status
-          and before == ex, 'extra-bad %r: default direct, no error, file unchanged' % ex)
-r = run('extra-crlf', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=70),
-        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None}, extra='PMCP_AA_OUTPUT=ring \r\n')
-check(os.path.exists(r.P('bridge.jsonl')) and 'ignored_values=0' in r.status, 'extra-crlf: "ring" with a blank and CRLF is ring')
-r = run('extra-dup', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=71),
-        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=direct\n', env_add={'PMCP_AA_OUTPUT': None},
-        extra='PMCP_AA_OUTPUT=junk\nPMCP_AA_OUTPUT=ring\nPMCP_AA_OUTPUT=direct\n')
-check(os.path.exists(r.P('bridge.jsonl')) and 'output: bridge (ring) (from: aa-extra.conf) ignored_values=1' in r.status,
-      'extra-dup: the first valid line wins, the junk one is counted')
-r = run('conf-bad', plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=72),
-        conf='PMCP_AA_MODE=most\nPMCP_AA_OUTPUT=xyz\n', env_add={'PMCP_AA_OUTPUT': None})
-check(os.path.exists(r.P('bridge.jsonl')) and 'output: bridge (ring) (from: default)' in r.status,
-      'conf-bad: nothing valid anywhere = the built-in ring (feeder.conf is pinned by hash, so only a test case)')
+    r = run('extra-old%d' % k, plan_synth([(1, 1, 20000, 20000, False), (9, 0, 1500, 6000, False)], seed=60 + k),
+            conf='PMCP_AA_MODE=most\n', extra=ex)
+    before = open(r.P('extra.conf'), newline='').read()
+    check(r.rc == 0 and os.path.exists(r.P('mlb.ts')) and r.acks == 10
+          and 'PMCP_AA_OUTPUT lines ignored=%d)' % ex.count('PMCP_AA_OUTPUT') in r.status and 'error: stream closed' in r.status
+          and before == ex, 'extra-old %r: direct, counted, no error, file unchanged' % ex)
 
 # 16. v16 (A203-AA): priority line; MOST owner file (docs/23 "arbitraz isoTX2" v2)
 r = run('owner-steady', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=81))
@@ -564,10 +548,6 @@ r = run('owner-garbled-new', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 150
         env_add={'PMCP_AA_CP_WAIT_MS': '9000'}, pre=lambda P: pre_garbled(P, 0))
 check(len(r.dmdt) >= 4 and 'unreadable, older than 5 s, removed' in r.status,
       'owner: a fresh unreadable file is waited for (a writer between create and write) until it is 5 s old')
-r = run('owner-ring', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=87), env_add={'PMCP_AA_OUTPUT': 'ring'})
-o = r.mid.get('owner', '')
-check(o.startswith('v=1 holder=aa') and r.mid.get('guard') and ('pid=%s ' % r.mid['guard']) in o and not os.path.exists(r.P('most-src/isotx2')),
-      'owner (ring): the guardian, parent of the bridge, holds the file; removed after the restore')
 r = run('owner-off', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=88), env_add={'PMCP_AA_OWNER': 'off'})
 check(len(r.dmdt) >= 4 and 'isoTX2 owner: off' in r.status_before_close, 'owner: PMCP_AA_OWNER=off = no file')
 r = run('owner-nodir', plan_synth([(1, 1, 20000, 20000, False), (5, 0, 1500, 6000, False)], seed=89),
@@ -832,19 +812,18 @@ else:
 
 # 18. v18 (A235-AA, CP's car simulator): the feeder SIGKILLed right after the dmdt release (gal dying in the first second
 # of an AA session), before the device opens or the stream connects: the guardian still gives MOST back, exactly once,
-# and removes the owner file and its marker; in ring mode no bridge is ever started.
-def early_kill(case, output):
+# and removes the owner file and its marker.
+def early_kill(case):
     d = os.path.join(OUT, case)
     shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
     P = lambda n: os.path.join(d, n)
     srv = socket.socket(); srv.bind(('127.0.0.1', 0)); srv.listen(1)
     open(P('feeder.conf'), 'w').close()
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PMCP_', 'HOST_MLB_'))}
-    env.update(PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=P('status.txt'), PMCP_AA_RING=P('ring.bin'),
-               PMCP_AA_BRIDGE=os.path.join(HERE, 'fake_bridge.sh'), PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
-               PMCP_AA_ACK=P('ack.sock'), PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'),
-               FAKE_BRIDGE_OUT=P('bridge.jsonl'), PMCP_AA_KF_REQ=P('kf.request'), PMCP_AA_RUNDIR=d,
-               PMCP_AA_MODE='most', PMCP_AA_OUTPUT=output, PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
+    env.update(PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=P('status.txt'),
+               PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
+               PMCP_AA_ACK=P('ack.sock'), PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'), PMCP_AA_RUNDIR=d,
+               PMCP_AA_MODE='most', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200',
                PMCP_AA_CP_READY=P('cp.ready'), PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'),
                PMCP_AA_PRIO='0')
     feeder = subprocess.Popen([FEEDER, 'tcp://127.0.0.1:%d' % srv.getsockname()[1]], env=env)
@@ -859,13 +838,99 @@ def early_kill(case, output):
           % (case, dm, time.time() - t_kill - 0.5))
     check(not os.path.exists(P('most-src/isotx2')) and not os.path.exists(P('pmcp-aa-guard.pid')),
           '%s: owner file and guardian marker removed' % case)
-    check(not os.path.exists(P('mlb.ts')) and not os.path.exists(P('bridge.jsonl')),
-          '%s: no device opened, no bridge started' % case)
+    check(not os.path.exists(P('mlb.ts')), '%s: no device opened' % case)
     srv.close()
 
 
-early_kill('early-kill-direct', 'direct')
-early_kill('early-kill-ring', 'ring')
+early_kill('early-kill')
+
+# 22. v24: cases of the old ring host test (run_host_test.py, removed with the ring output) that are not about the ring.
+# 22a. analysis mode touches nothing: no dmdt, no device, no owner file; the stream is parsed and every frame ACKed
+r = run('analyze', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False), (1, 1, 20000, 20000, False),
+                               (29, 0, 1500, 6000, False)], seed=90), env_add={'PMCP_AA_MODE': 'analyze'})
+check(r.dmdt == [] and r.dmdt_at_connect == [] and not os.path.exists(r.P('mlb.ts')) and not os.path.exists(r.P('most-src/isotx2')),
+      'analyze: no dmdt, no device, no owner file')
+check('mode=analyze time=' in r.status.split('\n')[0] and 'frames=60 IDR=2' in r.status and 'CAVLC' in r.status
+      and 'direct output' not in r.status, 'analyze: summary parsed %r' % r.status.split('\n')[:3])
+check(r.acks == 60 and r.other == 0 and r.rc == 0, 'analyze: one ACK per frame (%d)' % r.acks)
+# 22b. mode from the settings file (as on the unit); path keys there are ignored (dmdt, device, status stay the test's)
+r = run('conf-mode', plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=91),
+        conf='# pmcp\nPMCP_AA_MODE=most\nPMCP_AA_DMDT=/nonexistent\nPMCP_AA_MOST_DEV=/nonexistent\nPMCP_AA_RUNDIR=/nonexistent\n',
+        env_add={'PMCP_AA_MODE': None})
+check(r.dmdt == RESTORE and os.path.exists(r.P('mlb.ts')) and r.acks == 20, 'conf-mode: most from feeder.conf, path keys ignored %r' % r.dmdt)
+# 22c. the default settings: no start sync, the v9 diagnostics lines (windows, gaps, large frames: two 20 KB IDRs = none)
+r = run('defaults', plan_synth([(1, 1, 40000, 40000, False), (29, 0, 1500, 6000, False), (1, 1, 40000, 40000, False),
+                                (29, 0, 1500, 6000, False)], seed=92))
+st = r.status.split('\n')
+check('start sync' not in r.status, 'defaults: no start sync')
+check(any(l.startswith('frames per 10s (from 0s, oldest->now): ') for l in st) and any(l.startswith('gaps: last frame ') for l in st)
+      and any(l.startswith('large frames >=32KB: 2 last') for l in st), 'defaults: windows, gaps, large frames %s'
+      % [l for l in st if l.startswith('large frames')])
+check(line(r.status, 'MOST ').startswith('MOST taken (direct) AU=60 SPS/PPS=') or 'AU=60 ' in line(r.status, 'MOST '),
+      'defaults: MOST line counts AUs %r' % line(r.status, 'MOST '))
+# 22d. the previous session's guardian still alive for ~1.5 s: wait, then take MOST; alive longer than
+# PMCP_AA_WAIT_MS: no takeover, analysis, reason shown, every frame still ACKed
+holder = []
+def guard_alive(sec):
+    def pre(P):
+        pid = int(subprocess.run(['sh', '-c', 'sleep %s >/dev/null 2>&1 & echo $!' % sec], capture_output=True, text=True).stdout)
+        holder.append(pid)
+        open(P('pmcp-aa-guard.pid'), 'w').write('%d\n' % pid)
+    return pre
+wms = lambda l: int(l.split(': ')[1].split('ms')[0])
+r = run('prev-guard', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=93), pre=guard_alive(1.5))
+wl = line(r.status, 'wait before MOST takeover:')
+check(r.dmdt_at_connect == ['dc 72', 'sc 4 72'] and wl and 1300 <= wms(wl) <= 3000 and '(previous AA session)' in wl,
+      'prev-guard: waited, then took MOST %r %r' % (r.dmdt_at_connect, wl))
+r = run('prev-guard-busy', plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=94), pre=guard_alive(10),
+        env_add={'PMCP_AA_WAIT_MS': '800'})
+check('MOST busy (previous AA session)' in r.status and r.dmdt == [] and r.acks == 20, 'prev-guard-busy: no takeover, reason, ACKs')
+# 22e. CarPlay's bridge (carplay-bridge.ready; no /proc here, so the marker alone counts) for ~1.5 s: wait, then take
+# MOST; longer than PMCP_AA_CP_WAIT_MS: no takeover
+def cp_alive(sec):
+    def pre(P):
+        open(P('cp.ready'), 'w').close()
+        pid = int(subprocess.run(['sh', '-c', '(sleep %s; rm -f %s) >/dev/null 2>&1 & echo $!' % (sec, P('cp.ready'))],
+                                 capture_output=True, text=True).stdout)
+        holder.append(pid)
+    return pre
+r = run('cp-wait', plan_synth([(1, 1, 20000, 20000, False), (29, 0, 1500, 6000, False)], seed=95), pre=cp_alive(1.5))
+wl = line(r.status, 'wait before MOST takeover:')
+check(r.dmdt_at_connect == ['dc 72', 'sc 4 72'] and wl and 1300 <= wms(wl) <= 3000 and '(CarPlay bridge)' in wl,
+      'cp-wait: waited for CarPlay, then took MOST %r' % wl)
+r = run('cp-busy', plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=96), pre=cp_alive(10),
+        env_add={'PMCP_AA_CP_WAIT_MS': '800'})
+check('MOST busy (CarPlay bridge)' in r.status and r.dmdt == [] and r.acks == 20, 'cp-busy: no takeover, reason, ACKs')
+for pid in holder:
+    try: os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError: pass
+# 22f. the hook SIGKILLs the feeder mid-stream: the guardian gives MOST back and removes the owner file and its marker
+def kill_mid(case):
+    d = os.path.join(OUT, case)
+    shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+    P = lambda n: os.path.join(d, n)
+    srv = socket.socket(); srv.bind(('127.0.0.1', 0)); srv.listen(1)
+    open(P('feeder.conf'), 'w').close()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PMCP_', 'HOST_MLB_'))}
+    env.update(PMCP_AA_CONF=P('feeder.conf'), PMCP_AA_STATUS=P('status.txt'), PMCP_AA_DMDT=os.path.join(HERE, 'fake_dmdt.sh'),
+               PMCP_AA_ACK=P('ack.sock'), PMCP_AA_FLUSH_DEV=P('flush.dev'), FAKE_DMDT_LOG=P('dmdt.log'), PMCP_AA_RUNDIR=d,
+               PMCP_AA_MODE='most', PMCP_AA_MOST_DEV=P('mlb.ts'), PMCP_AA_SETTLE_MS='200', PMCP_AA_CP_READY=P('cp.ready'),
+               PMCP_AA_CONF_EXTRA=P('extra.conf'), PMCP_AA_OWNER=P('most-src/isotx2'), PMCP_AA_LOGDIR=P('logs'),
+               PMCP_AA_MAPOFF_FILE='off', PMCP_AA_PRIO='0')
+    feeder = subprocess.Popen([FEEDER, 'tcp://127.0.0.1:%d' % srv.getsockname()[1]], env=env)
+    srv.settimeout(10); conn, _ = srv.accept()
+    conn.sendall(b''.join(hs.SC + n for n in (hs.sps(), hs.pps())))
+    for a, _, _ in plan_synth([(1, 1, 20000, 20000, False), (19, 0, 1500, 6000, False)], seed=97):
+        conn.sendall(a); time.sleep(0.033)
+    opened = os.path.exists(P('mlb.ts')) and os.path.exists(P('most-src/isotx2'))
+    feeder.send_signal(signal.SIGKILL); feeder.wait()
+    back = wait_for(lambda: dmdt_lines(P) == RESTORE and not os.path.exists(P('pmcp-aa-guard.pid')), 5)
+    check(opened and back and not os.path.exists(P('most-src/isotx2')),
+          '%s: SIGKILL mid-stream: the guardian gave MOST back, owner file and marker gone (%r)' % (case, dmdt_lines(P)))
+    conn.close(); srv.close()
+
+
+kill_mid('kill-mid')
 
 print('runs kept in', OUT)
 print('FAILED CHECKS: %d' % len(fails))

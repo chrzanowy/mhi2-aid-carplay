@@ -1,5 +1,10 @@
 /*
- * aa-most-feeder: Android Auto cluster video -> omonob's altscreen-most-bridge ring -> MOST -> AID.
+ * aa-most-feeder: Android Auto cluster video -> pmcp's own MOST writer (isoTX2) -> AID.
+ *
+ * v24 (user 2026-12-17, next RC): the direct output (v11) is the only one. The ring output through a CarPlay bridge
+ * (altscreen-most-bridge started by the guardian, the ring file, pacing, the ACK byte budget, the K/C IDR requests,
+ * PMCP_AA_OUTPUT) is gone together with mathsls's bridge; the paragraphs v2-v10 below describe it and are history.
+ * A PMCP_AA_OUTPUT line left in aa-extra.conf or feeder.conf by an earlier card is ignored and counted in the status.
  *
  * Started by MacsInSpace's libgal_hook.so in place of its stream-player (GAL_PLAYER_PATH), with the
  * stream URL as argv[1] ("tcp://127.0.0.1:12346" or a Unix socket path). The hook sends raw H.264
@@ -203,7 +208,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -220,29 +224,17 @@
 #include "../most/most_writer.h"
 #include "h264_ka.h"
 
-#define FEEDER_VERSION "202612091900"  /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
-#define FEEDER_REV "23"            /* the old sequence number, kept for the audit and the READMEs */
-
-#define RING_MAGIC      0x43505247u
-#define RING_VERSION    1u
-#define RING_SLOTS      64u
-#define RING_SLOT_SIZE  0x4001cu
-#define RING_HDR_SIZE   0x10u
-#define RING_FILE_SIZE  (RING_HDR_SIZE + RING_SLOTS * RING_SLOT_SIZE)   /* 0x1000710 */
-#define RING_DATA_MAX   0x40000u
-#define RING_TYPE_AVCC  1u
-#define RING_TYPE_FRAME 2u
+#define FEEDER_VERSION "202612172300"  /* build date YYYYMMDDHHMM (user rule 2026-11-28: versions are dates) */
+#define FEEDER_REV "24"            /* the old sequence number, kept for the audit and the READMEs */
 
 #define IN_BUF_MAX      (1024u * 1024u)   /* raw Annex B waiting for an access unit boundary */
-#define AU_MAX          RING_DATA_MAX     /* the ring cannot carry a larger frame */
-#define AU_BUF_MAX      (IN_BUF_MAX + 1024u)   /* v11 direct output: no 256 KB limit (AVCC adds 1 byte per 3-byte start code) */
+#define AU_MAX          0x40000u          /* analysis only (no MOST): static buffers, frames up to 256 KB */
+#define AU_BUF_MAX      (IN_BUF_MAX + 1024u)   /* MOST mode: no 256 KB limit (AVCC adds 1 byte per 3-byte start code) */
 #define PS_MAX          256u              /* one SPS or PPS */
 #define ACK_QUEUE       64u
 #define SYNC_POOL       (768u * 1024u)    /* frames the phone sent during the start hold (window: 8) */
 #define SYNC_HELD_MAX   32u
 #define IDR_LOG_MAX     6u
-#define PACE_POOL       (4096u * 1024u)   /* frames waiting for the pacing budget (v9; v10: 4 MB) */
-#define PACE_MAX        256u              /* v10: ~8 s at 30 fps */
 #define WIN_N           30u               /* 10 s windows kept: 5 min */
 #define WIN_US          10000000u
 #define BIG_LOG_MAX     6u
@@ -250,7 +242,6 @@
 #define MUX_ENTRIES     1024u             /* v11: AUs + parameter sets the direct queue can hold */
 #define EV_FIRST        30u               /* v11: first and last MOST events kept for the status */
 #define EV_LAST         24u
-#define BO_FIRST        30u               /* v11: first bridge lines kept by the guardian (devctl read-backs) */
 #define CAP_MAX         (1u * 1024u * 1024u)   /* v11: capture limit, H.264 + index (v22: 1 MB, was 6 MB) */
 #define CAP_CFG_MAX     1024u
 #define CAP_RESERVE     (1ull * 1024u * 1024u)  /* v22: free space that always stays on /mnt/persist (8 MB, shared with the
@@ -259,27 +250,16 @@
 #define LOG_STATUS_MAX  (8u * 1024u)            /* v22: one saved session status in the log directory (3 kept) */
 #define LOG_SESS_MAX    (4u * 1024u)            /* v22: the session lines file */
 
-static const char *g_mode, *g_status_path, *g_ring_path, *g_bridge_path, *g_dmdt_path, *g_ack_path;
-static const char *g_flush_dev, *g_kf_req_path, *g_run_dir;
+static const char *g_mode, *g_status_path, *g_dmdt_path, *g_ack_path;
+static const char *g_flush_dev, *g_run_dir;
 static const char *g_log_dir;                  /* v22: PMCP_AA_LOGDIR, default /mnt/ota/pmcp/logs/aa (environment only) */
 static unsigned long g_wait_ms, g_settle_ms, g_cp_wait_ms;
 static const char *g_cp_ready_path;
 static unsigned long g_sync_hold_ms, g_sync_repeat_ms;
-static double g_pace_bps, g_pace_burst;  /* v9 pacing: bytes per second into the ring, 0 = off; burst in bytes */
-static uint64_t g_pace_gap_us;           /* v10: least time between two frames into the ring, 0 = off */
-static double g_drain_bps, g_drain_burst, g_dtok;   /* v10: byte budget for draining a 3/4 full queue */
-static uint64_t g_dtok_t;
-static uint64_t g_pace_last_us;          /* v10: when the last frame went into the ring */
-static int g_kf_bridge_on;               /* v10: 1 = the bridge's IDR request sends K/C to the hook */
-static uint8_t g_kf_byte = 'K';   /* K = focus cycle, C = resend setup response (v5) */
-static unsigned long g_kf_take_ms, g_kf_min_ms;
-static uint64_t g_kf_take_due;   /* one request this long after the takeover; 0 = none pending */
-static uint64_t g_kf_last_us;    /* last 'K' sent */
-static int g_kf_waiting;         /* a 'K' went out and no IDR has come since */
 static unsigned g_idle_ms;       /* the hook writes a frame at once: a pause this long ends it */
 static volatile sig_atomic_t g_stop;
 /* v11 direct output */
-static int g_direct;             /* PMCP_AA_OUTPUT=direct */
+static int g_direct;             /* PMCP_AA_MODE=most: the direct output (v24: the only one) */
 static int g_direct_on;          /* MOST taken in direct mode and the writer thread running */
 static ts_mux_t g_mux;
 static ts_mux_cfg_t g_mux_cfg;
@@ -288,7 +268,7 @@ static most_cfg_t g_mw_cfg;
 static unsigned long g_queue_kb, g_ack_high, g_ack_low;
 static int g_ack_hold;           /* ACKs held: the direct queue went over the high-water mark */
 static uint64_t g_hold_t0;
-static unsigned g_au_limit = RING_DATA_MAX;   /* largest frame taken (the ring's slot; direct: AU_BUF_MAX) */
+static unsigned g_au_limit = AU_MAX;   /* largest frame taken (analysis: 256 KB; MOST taken: AU_BUF_MAX) */
 static unsigned long g_cap_s;    /* v11 capture seconds, 0 = off */
 static const char *g_cap_path;
 
@@ -299,14 +279,6 @@ static uint64_t now_us(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-}
-
-/* NTP 32.32 from the monotonic clock: the bridge only uses differences (PTS = delta x 90 kHz). */
-static uint64_t now_ntp(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ((uint64_t)ts.tv_sec << 32) | (uint64_t)(((uint64_t)ts.tv_nsec << 32) / 1000000000u);
 }
 
 static void sleep_ms(unsigned ms)
@@ -331,19 +303,17 @@ static unsigned long env_ul(const char *name, unsigned long def, unsigned long l
     return (*end != '\0' || x < lo || x > hi) ? def : x;
 }
 
-/* Settings file: only mode and pacing, never a path, so the file cannot point the feeder at another program. */
-static const char *const CONF_KEYS[] = { "PMCP_AA_MODE", "PMCP_AA_RATE_KBPS", "PMCP_AA_BURST_KB", "PMCP_AA_IDLE_MS",
-                                         "PMCP_AA_KF_TAKE_MS", "PMCP_AA_KF_MIN_MS", "PMCP_AA_WAIT_MS",
-                                         "PMCP_AA_SETTLE_MS", "PMCP_AA_KF_METHOD", "PMCP_AA_SYNC_HOLD_MS",
-                                         "PMCP_AA_SYNC_REPEAT_MS", "PMCP_AA_CP_WAIT_MS", "PMCP_AA_PACE_KBPS",
-                                         "PMCP_AA_PACE_BURST_KB", "PMCP_AA_PACE_GAP_MS", "PMCP_AA_KF_BRIDGE",
-                                         "PMCP_AA_PACE_DRAIN_KBPS",
+/* Settings file: only mode and timing, never a path, so the file cannot point the feeder at another program.
+ * v24: the ring output's keys (rate/pacing/IDR request, PMCP_AA_OUTPUT, PMCP_AA_DIRECT_SYNC_HOLD_MS) are gone;
+ * PMCP_AA_SYNC_HOLD_MS is the start hold of the direct output. */
+static const char *const CONF_KEYS[] = { "PMCP_AA_MODE", "PMCP_AA_IDLE_MS", "PMCP_AA_WAIT_MS",
+                                         "PMCP_AA_SETTLE_MS", "PMCP_AA_SYNC_HOLD_MS",
+                                         "PMCP_AA_SYNC_REPEAT_MS", "PMCP_AA_CP_WAIT_MS",
                                          /* v11 */
-                                         "PMCP_AA_OUTPUT", "PMCP_AA_ACK_HIGH_PKTS", "PMCP_AA_ACK_LOW_PKTS",
+                                         "PMCP_AA_ACK_HIGH_PKTS", "PMCP_AA_ACK_LOW_PKTS",
                                          "PMCP_AA_QUEUE_KB", "PMCP_AA_MOST_WAIT", "PMCP_AA_MOST_STALL_MS", "PMCP_AA_MOST_SLEEP_US",
                                          "PMCP_AA_LEAD_MS", "PMCP_AA_LEAD_MIN_MS", "PMCP_AA_LEAD_MAX_MS",
                                          "PMCP_AA_DISC_FIRST", "PMCP_AA_CAPTURE_S",
-                                         "PMCP_AA_DIRECT_SYNC_HOLD_MS",
                                          /* v15 */
                                          "PMCP_AA_RECLAIM_S", "PMCP_AA_RECLAIM_MAX",
                                          /* v17 */
@@ -353,9 +323,9 @@ static const char *const CONF_KEYS[] = { "PMCP_AA_MODE", "PMCP_AA_RATE_KBPS", "P
                                          /* v20 */
                                          "PMCP_AA_PTS_MIN_STEP_MS", "PMCP_AA_SLEW_DOWN_MS", NULL };
 
-/* v11: GEM switches (pmcp.sh aa-output / aa-capture) write a second, unpinned file on /mnt/persist: only these keys,
+/* v11: GEM switches (pmcp.sh aa-capture, aa-keepalive) write a second, unpinned file on /mnt/persist: only these keys,
  * never a path, read before the pinned settings so the switch wins over them (the environment still wins). */
-static const char *const EXTRA_KEYS[] = { "PMCP_AA_OUTPUT", "PMCP_AA_CAPTURE_S", "PMCP_AA_KEEPALIVE_MS", NULL };
+static const char *const EXTRA_KEYS[] = { "PMCP_AA_CAPTURE_S", "PMCP_AA_KEEPALIVE_MS", NULL };
 
 static unsigned long g_reclaim_s, g_reclaim_max;   /* v15: PMCP_AA_RECLAIM_S / _MAX (direct only) */
 /* v17: keep-alive pictures while the phone is silent (direct only) */
@@ -396,10 +366,9 @@ static int g_replay_params;                     /* v23: SPS/PPS go out when the 
 static char g_mapoff_state[64] = "on";
 static void owner_to_guardian(long feeder_pid);
 static void owner_release(long pid);
-static unsigned long g_output_ignored;    /* v14: PMCP_AA_OUTPUT lines with a value other than direct/ring */
-static char g_output_from[16] = "default";
+static unsigned long g_output_ignored;    /* v24: PMCP_AA_OUTPUT lines (an earlier card's switch), all ignored */
 
-static void load_keys(const char *path, const char *const *keys, const char *from)
+static void load_keys(const char *path, const char *const *keys)
 {
     char line[128];
     FILE *f = fopen(path, "r");
@@ -412,23 +381,20 @@ static void load_keys(const char *path, const char *const *keys, const char *fro
         end = eq + 1 + strcspn(eq + 1, "\r\n");
         while (end > eq + 1 && (end[-1] == ' ' || end[-1] == '\t')) --end;
         *end = '\0';
-        if (strcmp(line, "PMCP_AA_OUTPUT") == 0) {   /* v14: only the two known outputs */
-            if (strcmp(eq + 1, "direct") != 0 && strcmp(eq + 1, "ring") != 0) { g_output_ignored++; continue; }
-            if (getenv("PMCP_AA_OUTPUT") == NULL) snprintf(g_output_from, sizeof g_output_from, "%s", from);
-        }
+        if (strcmp(line, "PMCP_AA_OUTPUT") == 0) { g_output_ignored++; continue; }   /* v24: one output only */
         for (i = 0; keys[i] != NULL; ++i)
             if (strcmp(line, keys[i]) == 0) (void)setenv(line, eq + 1, 0);
     }
     fclose(f);
 }
 
-static void load_conf(const char *path) { load_keys(path, CONF_KEYS, "feeder.conf"); }
+static void load_conf(const char *path) { load_keys(path, CONF_KEYS); }
 
 /* ---------------------------------------------------------------- statistics */
 
 typedef struct {
     uint64_t t_start_us, t_first_frame_us;
-    unsigned long frames, idrs, b_slices, dropped_big, dropped_unparsed, ring_writes, avcc_writes;
+    unsigned long frames, idrs, b_slices, dropped_big, dropped_unparsed, au_writes, avcc_writes;
     unsigned long bytes_in, max_idr, max_p, sum_p, p_count;
     uint64_t last_idr_us, idr_gap_min, idr_gap_max, idr_gap_sum;
     unsigned long idr_gaps;
@@ -438,19 +404,14 @@ typedef struct {
     int cabac, pps_ok;
     char most_state[64], last_error[96];
     int dmdt_release_rc, dmdt_restore_rc;
-    long bridge_pid;
-    unsigned long kf_bridge, kf_take, kf_sent, kf_skipped, kf_failed, kf_idr_ms_last, kf_idr_ms_max, kf_no_idr;
-    unsigned long kf_ignored;                  /* v10: bridge requests not passed on */
+    long guard_pid;
     unsigned long take_wait_ms;
     char take_wait_reason[40];
-    char ring_file[48];                        /* v8: what happened to an existing ring file */
-    uint64_t t_taken_us;                       /* MOST taken (ring ready) */
+    uint64_t t_taken_us;                       /* MOST taken */
     unsigned long idr_log_ms[IDR_LOG_MAX], idr_log_bytes[IDR_LOG_MAX], idr_logged;
     unsigned long sync_state;                  /* 0 off/not yet, 1 holding, 2 done */
     unsigned long sync_repeats, sync_held, sync_hold_ms, sync_overflow;
     /* v9 */
-    unsigned long pace_delayed, pace_wait_max_ms, pace_q_hi, pace_overflow;
-    unsigned long pace_drain;                 /* v10: frames out over the byte budget to drain the queue */
     uint64_t last_frame_us, gap_max_us, gap_max_at_us;
     int stall_logged;                    /* v13: this gap already noted at 3 s */
     unsigned long gaps_1s, gaps_3s;
@@ -574,13 +535,6 @@ static unsigned long since_take_s(uint64_t t)
 static void write_status_v9(FILE *f, uint64_t t)
 {
     unsigned long k, first;
-    if (g_pace_bps > 0.0 || g_pace_gap_us != 0u)
-        fprintf(f, "pacing: %.0f kbit/s burst %.0f KB gap %lums delayed=%lu wait_max=%lums queue_max=%lu/%u "
-                "drained=%lu overflow=%lu\n",
-                g_pace_bps * 8.0 / 1000.0, g_pace_burst / 1000.0, (unsigned long)(g_pace_gap_us / 1000u), S.pace_delayed,
-                S.pace_wait_max_ms, S.pace_q_hi, PACE_MAX, S.pace_drain, S.pace_overflow);
-    else
-        fprintf(f, "pacing: off%s\n", g_direct ? " (direct: queue + ACK hold)" : "");
     if (S.last_frame_us)
         fprintf(f, "gaps: last frame %lums ago, longest %lums (%lus after takeover) >1s=%lu >3s=%lu\n",
                 (unsigned long)((t - S.last_frame_us) / 1000u), (unsigned long)(S.gap_max_us / 1000u),
@@ -617,9 +571,8 @@ static void write_status(void)
     f = fopen(tmp, "w");
     if (f == NULL) return;
     fprintf(f, "PMCP AA FEEDER %s (v%s) mode=%s%s time=%.0fs\n", FEEDER_VERSION, FEEDER_REV, g_mode, g_direct ? " output=direct" : "", secs);
-    if (strcmp(g_mode, "most") == 0)              /* v14: where the output came from, bad switch values ignored */
-        fprintf(f, "output: %s (from: %s) ignored_values=%lu\n", g_direct ? "direct" : "bridge (ring)", g_output_from,
-                g_output_ignored);
+    if (g_output_ignored != 0u)                   /* v24: an earlier card's output switch, ignored */
+        fprintf(f, "output: direct (the only one; PMCP_AA_OUTPUT lines ignored=%lu)\n", g_output_ignored);
     fprintf(f, "frames=%lu IDR=%lu fps=%.1f B-slice=%lu\n", S.frames, S.idrs,
             fsecs > 0.5 ? (double)S.frames / fsecs : 0.0, S.b_slices);
     if (S.sps_ok)
@@ -640,12 +593,8 @@ static void write_status(void)
             S.sec_max_bytes * 8ul / 1000ul);
     fprintf(f, "ack=%lu delayed=%lu max=%lums\n", S.acks_sent, S.ack_delayed, S.ack_delay_max_ms);
     fprintf(f, "dropped: large=%lu unparsable=%lu\n", S.dropped_big, S.dropped_unparsed);
-    fprintf(f, "MOST %s ring=%lu avcC=%lu guardian=%ld dmdt=%d/%d\n", S.most_state[0] ? S.most_state : "-",
-            S.ring_writes, S.avcc_writes, S.bridge_pid, S.dmdt_release_rc, S.dmdt_restore_rc);
-    fprintf(f, "IDR requests (%s): bridge=%lu start=%lu sent=%lu skipped=%lu errors=%lu IDR after %lums (max %lums) no_IDR=%lu"
-            " ignored=%lu%s\n",
-            g_kf_byte == 'C' ? "config" : "focus", S.kf_bridge, S.kf_take, S.kf_sent, S.kf_skipped, S.kf_failed, S.kf_idr_ms_last,
-            S.kf_idr_ms_max, S.kf_no_idr, S.kf_ignored, g_kf_bridge_on ? "" : " (bridge requests do not go to the phone)");
+    fprintf(f, "MOST %s AU=%lu SPS/PPS=%lu guardian=%ld dmdt=%d/%d\n", S.most_state[0] ? S.most_state : "-",
+            S.au_writes, S.avcc_writes, S.guard_pid, S.dmdt_release_rc, S.dmdt_restore_rc);
     fprintf(f, "error: %s\n", S.last_error[0] ? S.last_error : "-");
     fprintf(f, "priority: main before=%d after=%d target=%lu status=%d writer=%d capture=%d\n", g_prio_before, g_prio_after,
             g_prio_target, g_prio_rc, g_prio_writer, g_prio_cap);
@@ -653,7 +602,6 @@ static void write_status(void)
     if (strcmp(g_mode, "most") == 0)              /* v23 */
         fprintf(f, "AID map switch: %s file=%s off=%lu on=%lu taken_again=%lu take_failed=%lu\n", g_mapoff_state,
                 g_mapoff_path[0] ? g_mapoff_path : "(not looked at)", S.mapoff_n, S.mapon_n, S.mapon_takes, S.mapon_fail);
-    if (S.ring_file[0]) fprintf(f, "ring file: %s\n", S.ring_file);
     if (S.take_wait_ms) fprintf(f, "wait before MOST takeover: %lums (%s)\n", S.take_wait_ms,
                                 S.take_wait_reason[0] ? S.take_wait_reason : "-");
     if (g_sync_hold_ms)
@@ -668,8 +616,7 @@ static void write_status(void)
         fprintf(f, "\n");
     }
     write_status_v9(f, t);
-    if (g_direct) write_status_direct(f);         /* v11: no bridge in this mode, its old file is not shown */
-    else copy_lines(f, run_path(pb, sizeof pb, "pmcp-aa-bridge.txt"), "");
+    if (g_direct) write_status_direct(f);
     if (g_cap_s != 0u)
         fprintf(f, "capture: %s AU=%lu %luKB %lus (limit %lus, 6 MB) file=%s%s errno=%d free=%luKB written=%luKB%s\n",
                 S.cap_state == 1 ? (S.cap_aus ? "RUNNING" : "waiting for a frame") : S.cap_state == 2 ? "writing" :
@@ -795,42 +742,12 @@ static int slice_type(const uint8_t *nal, unsigned len, unsigned *first_mb)
     return r.err ? -1 : (int)(t % 5u);
 }
 
-/* ---------------------------------------------------------------- ring */
-
 static void direct_put_params(void);
 static void direct_put(const uint8_t *au, unsigned len, uint32_t frame_no);
 
-static volatile uint8_t *g_ring;
-static uint32_t g_seq;
 static unsigned long g_frame_no;
 
-static inline void wr32(volatile uint8_t *p, uint32_t v) { *(volatile uint32_t *)(void *)p = v; }
-static inline uint32_t rd32(const volatile uint8_t *p) { return *(const volatile uint32_t *)(const void *)p; }
-
-static void ring_put(uint32_t type, const uint8_t *data, unsigned len, uint32_t frame_no)
-{
-    volatile uint8_t *slot;
-    uint64_t ts = now_ntp();
-    if (g_ring == NULL || len == 0u || len > RING_DATA_MAX) return;
-    g_seq = g_seq + 1u == 0u ? 1u : g_seq + 1u;
-    slot = g_ring + RING_HDR_SIZE + ((g_seq - 1u) & (RING_SLOTS - 1u)) * RING_SLOT_SIZE;
-    wr32(slot + 0x00, 0u);
-    __sync_synchronize();
-    wr32(slot + 0x04, type);
-    wr32(slot + 0x08, len);
-    wr32(slot + 0x0c, 0u);
-    wr32(slot + 0x10, frame_no);
-    wr32(slot + 0x14, (uint32_t)ts);
-    wr32(slot + 0x18, (uint32_t)(ts >> 32));
-    memcpy((void *)(slot + 0x1c), data, len);
-    __sync_synchronize();
-    wr32(slot + 0x00, g_seq);
-    __sync_synchronize();
-    wr32(g_ring + 0x0c, g_seq);
-    if (type == RING_TYPE_AVCC) S.avcc_writes++; else S.ring_writes++;
-}
-
-/* ---------------------------------------------------------------- SPS/PPS -> avcC */
+/* ---------------------------------------------------------------- SPS/PPS */
 
 static uint8_t g_sps[PS_MAX], g_pps[PS_MAX];
 static unsigned g_sps_len, g_pps_len;
@@ -843,32 +760,19 @@ static void keep_param_set(uint8_t *dst, unsigned *dst_len, const uint8_t *nal, 
     memcpy(dst, nal, len); *dst_len = len; g_avcc_dirty = 1;
 }
 
+/* SPS/PPS go to the TS queue in order, before the next frame (only while MOST is ours). */
 static void send_avcc(void)
 {
-    uint8_t a[11u + 2u * PS_MAX];
-    unsigned n = 0;
-    if (!g_avcc_dirty || g_sps_len < 4u || g_pps_len == 0u) return;
-    if (g_direct_on) { direct_put_params(); g_avcc_dirty = 0; return; }   /* v11: SPS/PPS go to the mux in order */
-    a[n++] = 1; a[n++] = g_sps[1]; a[n++] = g_sps[2]; a[n++] = g_sps[3];
-    a[n++] = 0xff;                       /* 4-byte NAL lengths */
-    a[n++] = 0xe1;                       /* one SPS */
-    a[n++] = (uint8_t)(g_sps_len >> 8); a[n++] = (uint8_t)g_sps_len;
-    memcpy(a + n, g_sps, g_sps_len); n += g_sps_len;
-    a[n++] = 1;                          /* one PPS */
-    a[n++] = (uint8_t)(g_pps_len >> 8); a[n++] = (uint8_t)g_pps_len;
-    memcpy(a + n, g_pps, g_pps_len); n += g_pps_len;
-    ring_put(RING_TYPE_AVCC, a, n, 0u);
+    if (!g_avcc_dirty || g_sps_len < 4u || g_pps_len == 0u || !g_direct_on) return;
+    direct_put_params();
     g_avcc_dirty = 0;
 }
 
-/* ---------------------------------------------------------------- ACK pacing */
+/* ---------------------------------------------------------------- ACKs */
 
 static int g_ack_fd = -1;
 static uint64_t g_ack_due[ACK_QUEUE], g_ack_queued_at[ACK_QUEUE];
 static unsigned g_ack_head, g_ack_count;
-static double g_tokens;          /* bytes the bridge may still take without queueing */
-static uint64_t g_tokens_t;
-static double g_rate_bps, g_burst;
 
 static void ack_connect(void)
 {
@@ -906,19 +810,12 @@ static void ack_send_due(uint64_t t)
     }
 }
 
-/* One ACK per frame; when the frame overdraws the byte budget, the ACK waits until the budget has
- * refilled, so the phone (which only sends a few frames ahead of its ACKs) slows down. */
-static void ack_schedule(unsigned bytes)
+/* One ACK per frame, due now; it waits only while the direct queue holds ACKs (g_ack_hold), so the phone (which
+ * only sends a few frames ahead of its ACKs) slows down to MOST. v24: the ring output's byte budget is gone. */
+static void ack_schedule(void)
 {
     uint64_t t = now_us(), due = t, last;
     unsigned idx;
-    if (g_rate_bps > 0.0) {
-        g_tokens += (double)(t - g_tokens_t) * g_rate_bps / 1e6;
-        if (g_tokens > g_burst) g_tokens = g_burst;
-        g_tokens_t = t;
-        g_tokens -= (double)bytes;
-        if (g_tokens < 0.0) due = t + (uint64_t)(-g_tokens * 1e6 / g_rate_bps);
-    }
     if (g_ack_count == ACK_QUEUE) { if (g_ack_hold) S.ack_forced++; ack_send_due(UINT64_MAX); }
     if (g_ack_hold) S.acks_held++;              /* v11: this ACK waits for the direct queue to drain */
     last = g_ack_count ? g_ack_due[(g_ack_head + g_ack_count - 1u) % ACK_QUEUE] : 0u;
@@ -981,7 +878,7 @@ static int pid_is(long pid, const char *name)
     return strstr(exe, name) != NULL;
 }
 
-/* A live altscreen-most-bridge other than pid `ours`? 1 yes, 0 no, -1 unknown (no /proc). */
+/* A live altscreen-most-bridge (CarPlay's bridge: pmcp-most at that path) other than pid `ours`? 1 yes, 0 no, -1 unknown. */
 static int other_bridge_alive(long ours)
 {
     DIR *d = opendir("/proc");
@@ -1023,169 +920,29 @@ static void dmdt_restore(void)
 }
 
 /*
- * Guardian: a child that owns the bridge. It runs the bridge and waits on a pipe from the feeder;
- * when the pipe closes (feeder exits, crashes or is SIGKILLed by the hook after its 300 ms grace)
- * or the bridge exits, it stops the bridge as the supervisor does and gives MOST back to the VW
- * encoder. So the bridge can never outlive the feeder and keep writing to isoTX2.
- */
-/* Bridge output, read by the guardian: counters and the last lines, rewritten to <rundir>/pmcp-aa-bridge.txt. */
-typedef struct {
-    unsigned long resets, idr_req, idr_resume, wait_writer, most_fail, lines;
-    char last[2][160], metrics[160];
-    char first[BO_FIRST][160];   /* v11: the first lines (open, devctl read-backs, start), kept for good */
-    unsigned nfirst;
-    char buf[512];
-    unsigned len;
-    int dirty;
-} bridge_out_t;
-
-static void bo_line(bridge_out_t *o, const char *l)
-{
-    o->lines++;
-    if (o->nfirst < BO_FIRST) snprintf(o->first[o->nfirst++], sizeof o->first[0], "%s", l);
-    if (strstr(l, "latency-reset")) o->resets++;
-    if (strstr(l, "latency-request-idr") || strstr(l, "IDR request")) o->idr_req++;
-    if (strstr(l, "resume-idr")) o->idr_resume++;
-    if (strstr(l, "latency-wait-writer")) o->wait_writer++;
-    if (strstr(l, "MOST write failed")) o->most_fail++;
-    if (strstr(l, "bridge: metrics")) snprintf(o->metrics, sizeof o->metrics, "%s", l);
-    else { memcpy(o->last[0], o->last[1], sizeof o->last[0]); snprintf(o->last[1], sizeof o->last[1], "%s", l); }
-    o->dirty = 1;
-}
-
-static void bo_read(bridge_out_t *o, int fd)
-{
-    ssize_t n;
-    unsigned i, s;
-    if (fd < 0) return;
-    while ((n = read(fd, o->buf + o->len, sizeof o->buf - 1u - o->len)) > 0) {
-        o->len += (unsigned)n;
-        for (i = 0, s = 0; i < o->len; ++i)
-            if (o->buf[i] == '\n') { o->buf[i] = '\0'; bo_line(o, o->buf + s); s = i + 1u; }
-        if (s > 0u) { memmove(o->buf, o->buf + s, o->len - s); o->len -= s; }
-        if (o->len == sizeof o->buf - 1u) { o->buf[o->len] = '\0'; bo_line(o, o->buf); o->len = 0; }   /* overlong line */
-    }
-}
-
-static void bo_write(bridge_out_t *o)
-{
-    char path[256], tmp[260];
-    FILE *f;
-    if (!o->dirty) return;
-    run_path(path, sizeof path, "pmcp-aa-bridge.txt");
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    f = fopen(tmp, "w");
-    if (f == NULL) return;
-    fprintf(f, "bridge: latency_resets=%lu idr_requests=%lu idr_resumes=%lu writer_waits=%lu MOST_errors=%lu lines=%lu\n",
-            o->resets, o->idr_req, o->idr_resume, o->wait_writer, o->most_fail, o->lines);
-    if (o->metrics[0]) fprintf(f, "bridge metrics: %s\n", o->metrics);
-    if (o->last[0][0]) fprintf(f, "bridge: %s\n", o->last[0]);
-    if (o->last[1][0]) fprintf(f, "bridge: %s\n", o->last[1]);
-    {
-        unsigned k;
-        for (k = 0; k < o->nfirst; ++k) fprintf(f, "bridge first %02u: %s\n", k + 1u, o->first[k]);
-    }
-    if (fclose(f) == 0) rename(tmp, path);
-    o->dirty = 0;
-}
-
-/*
- * Guardian: a child that owns the bridge. It runs the bridge and waits on a pipe from the feeder;
- * when the pipe closes (feeder exits, crashes or is SIGKILLed by the hook after its 300 ms grace)
- * or the bridge exits, it stops the bridge as the supervisor does and gives MOST back to the VW
- * encoder. So the bridge can never outlive the feeder and keep writing to isoTX2.
- * v4: <rundir>/pmcp-aa-guard.pid exists from the start until the dmdt restore is done, so the next session waits for
- * it; the bridge's stdout/stderr come through a pipe (bridge_out_t).
+ * Guardian: a child forked right after the owner claim (v18), before the first dmdt. It waits on a pipe from the feeder;
+ * when the pipe closes (feeder exits, crashes or is SIGKILLed by the hook after its 300 ms grace) it gives MOST back to
+ * the VW encoder. The feeder writes isoTX2 itself and closes it before the pipe (or the kernel closes both when it
+ * dies). <rundir>/pmcp-aa-guard.pid exists from the start until the dmdt restore is done, so the next session waits
+ * for it (v4). v24: it never runs a bridge any more (the ring output is gone).
  */
 static void guardian(int rfd)
 {
-    static bridge_out_t bo;
-    pid_t b;
-    int st, i, bp[2] = { -1, -1 };
-    char c, gpath[256], bpath[256];
-    uint64_t last_write = 0;
+    int i;
+    char c, gpath[256];
     signal(SIGTERM, SIG_IGN); signal(SIGINT, SIG_IGN); signal(SIGHUP, SIG_IGN); signal(SIGPIPE, SIG_IGN);
     for (i = 3; i < 256; ++i) if (i != rfd) close(i);   /* no copy of the hook's sockets may outlive the feeder */
     run_path(gpath, sizeof gpath, "pmcp-aa-guard.pid");
-    run_path(bpath, sizeof bpath, "pmcp-aa-bridge.pid");
     {
         char pf[32];
         int fd = open(gpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         snprintf(pf, sizeof pf, "%ld\n", (long)getpid());
         if (fd >= 0) { (void)write(fd, pf, strlen(pf)); close(fd); }
     }
-    owner_to_guardian((long)getppid());         /* v16: before the bridge starts (it checks the file) */
-    if (!g_direct) {
-        /* v18: forked before the dmdt release; the bridge may start only after it and its 500 ms ('G'). EOF first:
-         * the feeder died or failed during the release, MOST goes back below without any bridge. */
-        ssize_t n;
-        do { n = read(rfd, &c, 1); } while (n < 0 && errno == EINTR);
-        if (n != 1) {
-            sleep_ms(250);
-            dmdt_restore();
-            owner_release((long)getpid());
-            (void)unlink(gpath);
-            _exit(0);
-        }
-    }
-    if (g_direct) {
-        /* v11 direct output: no bridge. The feeder itself writes isoTX2 and closes it before this pipe (or the kernel
-         * closes both when it dies); then MOST goes back exactly as below. */
-        for (;;) {                                /* blocking read: EOF when the feeder closed its end or died */
-            ssize_t n = read(rfd, &c, 1);
-            if (n == 0 || (n < 0 && errno != EINTR)) break;
-        }
-        sleep_ms(250);
-        dmdt_restore();
-        owner_release((long)getpid());            /* v16: only after the restore */
-        (void)unlink(gpath);
-        _exit(0);
-    }
-    if (pipe(bp) != 0) { bp[0] = bp[1] = -1; }
-    b = fork();
-    if (b == 0) {
-        int nul = open("/dev/null", O_RDWR);
-        close(rfd);
-        if (bp[1] >= 0) { dup2(bp[1], 1); dup2(bp[1], 2); close(bp[0]); close(bp[1]); }
-        else if (nul >= 0) { dup2(nul, 1); dup2(nul, 2); }
-        if (nul >= 0) { dup2(nul, 0); if (nul > 2) close(nul); }
-        signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL); signal(SIGHUP, SIG_DFL); signal(SIGPIPE, SIG_DFL);
-        unsetenv("LD_PRELOAD");
-        execl(g_bridge_path, g_bridge_path, (char *)NULL);
-        _exit(127);
-    }
-    if (bp[1] >= 0) close(bp[1]);
-    if (bp[0] >= 0) (void)fcntl(bp[0], F_SETFL, fcntl(bp[0], F_GETFL, 0) | O_NONBLOCK);
-    if (b > 0) {
-        char pf[64];
-        int fd;
-        snprintf(pf, sizeof pf, "%ld\n", (long)b);
-        fd = open(bpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) { (void)write(fd, pf, strlen(pf)); close(fd); }
-        (void)fcntl(rfd, F_SETFL, fcntl(rfd, F_GETFL, 0) | O_NONBLOCK);
-        for (;;) {                                /* pipe EOF or bridge exit, checked every 20 ms */
-            ssize_t n = read(rfd, &c, 1);
-            uint64_t now = now_us();
-            bo_read(&bo, bp[0]);
-            if (now - last_write >= 1000000u) { bo_write(&bo); last_write = now; }
-            if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) break;
-            if (waitpid(b, &st, WNOHANG) == b) { b = -1; break; }
-            sleep_ms(20);
-        }
-        if (b > 0) {
-            kill(b, SIGTERM);
-            for (i = 0; i < 50 && waitpid(b, &st, WNOHANG) == 0; ++i) { bo_read(&bo, bp[0]); sleep_ms(20); }
-            if (i == 50) {
-                int fd2 = open(g_flush_dev, O_WRONLY);
-                if (fd2 >= 0) { (void)write(fd2, "flush(0)\n", 9); close(fd2); }
-                for (i = 0; i < 50 && waitpid(b, &st, WNOHANG) == 0; ++i) { bo_read(&bo, bp[0]); sleep_ms(20); }
-                if (i == 50) { kill(b, SIGKILL); (void)waitpid(b, &st, 0); }
-            }
-        }
-        bo_read(&bo, bp[0]);
-        bo.dirty = 1;
-        bo_write(&bo);
-        (void)unlink(bpath);
+    owner_to_guardian((long)getppid());         /* v16: the file names the process that gives MOST back */
+    for (;;) {                                    /* blocking read: EOF when the feeder closed its end or died */
+        ssize_t n = read(rfd, &c, 1);
+        if (n == 0 || (n < 0 && errno != EINTR)) break;
     }
     sleep_ms(250);
     dmdt_restore();
@@ -1199,7 +956,6 @@ static int direct_start(void);
 static void most_restore(void)
 {
     int st, i;
-    if (g_ring != NULL) { munmap((void *)g_ring, RING_FILE_SIZE); g_ring = NULL; }
     if (g_guard_fd >= 0) { close(g_guard_fd); g_guard_fd = -1; }
     if (g_guard_pid > 0) {                       /* short wait only: the guardian finishes on its own */
         for (i = 0; i < 10 && waitpid(g_guard_pid, &st, WNOHANG) == 0; ++i) sleep_ms(10);
@@ -1382,52 +1138,17 @@ static const char *busy_reason(void)
     const char *o;
     if (access(g_cp_ready_path, F_OK) == 0 && other_bridge_alive(-1) != 0) return "CarPlay bridge";
     if ((o = owner_busy()) != NULL) return strcmp(o, "aa") == 0 ? "previous AA session" : "CarPlay (isotx2 file)";
-    if (pid_alive(run_path(pb, sizeof pb, "pmcp-aa-guard.pid")) || pid_alive(run_path(pb, sizeof pb, "pmcp-aa-bridge.pid")))
-        return "previous AA session";
+    if (pid_alive(run_path(pb, sizeof pb, "pmcp-aa-guard.pid"))) return "previous AA session";
     return NULL;
-}
-
-/* v8: an existing ring of the right size and magic (CarPlay's, still mapped by dio_manager, or our earlier one) is
- * reused in place: last sequence and every slot sequence to 0, so the bridge (wants sequence 1) replays nothing. Unlinking
- * it would leave its 16 MB used while mapped and the new ring would not fit on /ramdisk. Anything else: unlinked. */
-static int ring_prepare(void)
-{
-    struct stat sb;
-    int fd = open(g_ring_path, O_RDWR);
-    if (fd < 0) {
-        if (errno == ENOENT) { snprintf(S.ring_file, sizeof S.ring_file, "new"); return 0; }
-        set_error("open ring errno=%d", errno); return -1;
-    }
-    if (fstat(fd, &sb) == 0 && (unsigned long)sb.st_size == RING_FILE_SIZE) {
-        void *m = mmap(NULL, RING_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        if (m != MAP_FAILED) {
-            volatile uint8_t *r = (volatile uint8_t *)m;
-            if (rd32(r) == RING_MAGIC && rd32(r + 4) == RING_VERSION) {
-                unsigned i;
-                for (i = 0; i < RING_SLOTS; ++i) wr32(r + RING_HDR_SIZE + (size_t)i * RING_SLOT_SIZE, 0u);
-                wr32(r + 0x0c, 0u);
-                (void)msync(m, RING_FILE_SIZE, MS_SYNC);
-                munmap(m, RING_FILE_SIZE);
-                close(fd);
-                snprintf(S.ring_file, sizeof S.ring_file, "reused (zeroed, not removed)");
-                return 0;
-            }
-            munmap(m, RING_FILE_SIZE);
-        }
-    }
-    close(fd);
-    if (unlink(g_ring_path) != 0 && errno != ENOENT) { set_error("unlink ring errno=%d", errno); return -1; }
-    snprintf(S.ring_file, sizeof S.ring_file, "other size/magic: removed");
-    return 0;
 }
 
 /* Called once at start in "most" mode, before the stream connects (v3). Leaves everything as it was on any failure. */
 static int most_take(void)
 {
-    int fd, i, rc, p[2];
+    int rc, p[2];
     const char *busy;
     uint64_t t0 = now_us();
-    /* Our previous session's guardian may still be stopping its bridge / restoring MOST: wait for it (v4). CarPlay's
+    /* Our previous session's guardian may still be restoring MOST: wait for it (v4). CarPlay's
      * supervisor or bridge: never fight it, but wait a while for it to go (v7). The hook does not grant the phone
      * before we connect, so nothing streams meanwhile. */
     uint64_t last_st = 0;
@@ -1448,12 +1169,6 @@ static int most_take(void)
         snprintf(S.most_state, sizeof S.most_state, "busy (%s)", busy);
         return -1;
     }
-    if (!g_direct) {                            /* v11: direct output needs no bridge and no ring */
-        if (access(g_bridge_path, X_OK) != 0) { set_error("no bridge %s", g_bridge_path); return -1; }
-        /* A ring left by an earlier session (ours or CarPlay's) is reset in place, never unlinked while it may be mapped (v8). */
-        if (ring_prepare() != 0) return -1;
-        (void)unlink(g_kf_req_path);            /* a request left by an earlier bridge is not ours */
-    }
     if (owner_claim() != 0) {                     /* v16: someone took MOST between the wait and now */
         snprintf(S.most_state, sizeof S.most_state, "busy (isotx2 file)");   /* details: isoTX2 owner line */
         return -1;
@@ -1469,7 +1184,7 @@ static int most_take(void)
     }
     g_guard_fd = p[1];
     (void)fcntl(g_guard_fd, F_SETFD, FD_CLOEXEC);
-    S.bridge_pid = (long)g_guard_pid;
+    S.guard_pid = (long)g_guard_pid;
     rc = dmdt("dc", "72", NULL);
     S.dmdt_release_rc = rc != 0 ? rc : dmdt("sc", "4", "72");
     if (rc != 0 || S.dmdt_release_rc != 0) {
@@ -1479,84 +1194,15 @@ static int most_take(void)
         return -1;
     }
     sleep_ms(500);
-    if (!g_direct && write(g_guard_fd, "G", 1) != 1) {   /* ring: the guardian starts the bridge only now */
-        set_error("guardian pipe errno=%d", errno); most_restore(); return -1;
-    }
-    if (g_direct) return direct_start();        /* v11: open isoTX2 here, the guardian holds no device */
-    for (i = 0; i < 300 && !g_stop; ++i) {     /* the bridge creates and initialises the ring */
-        int st;
-        if (waitpid(g_guard_pid, &st, WNOHANG) == g_guard_pid) {
-            g_guard_pid = -1; set_error("bridge exited at start"); most_restore(); return -1;
-        }
-        fd = open(g_ring_path, O_RDWR);
-        if (fd >= 0) {
-            struct stat sb;
-            if (fstat(fd, &sb) == 0 && (unsigned long)sb.st_size == RING_FILE_SIZE) {
-                void *m = mmap(NULL, RING_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-                if (m != MAP_FAILED) {
-                    if (rd32((volatile uint8_t *)m) == RING_MAGIC && rd32((volatile uint8_t *)m + 4) == RING_VERSION) {
-                        close(fd);
-                        g_ring = (volatile uint8_t *)m;
-                        g_seq = rd32(g_ring + 0x0c);
-                        g_avcc_dirty = 1;
-                        snprintf(S.most_state, sizeof S.most_state, "taken gen=%u", (unsigned)rd32(g_ring + 8));
-                        S.t_taken_us = now_us();
-                        if (g_kf_take_ms != 0u) g_kf_take_due = now_us() + (uint64_t)g_kf_take_ms * 1000u;
-                        return 0;
-                    }
-                    munmap(m, RING_FILE_SIZE);
-                }
-            }
-            close(fd);
-        }
-        sleep_ms(10);
-    }
-    set_error("bridge ring not ready");
-    most_restore();
-    return -1;
-}
-
-/* ---------------------------------------------------------------- fresh IDR (v2) */
-
-/* Sends 'K' on the ACK pipe: the patched hook cycles the focus and the phone restarts with an IDR. */
-static void kf_send(uint64_t t)
-{
-    uint8_t k = g_kf_byte;
-    if (g_kf_last_us != 0u && t - g_kf_last_us < (uint64_t)g_kf_min_ms * 1000u) { S.kf_skipped++; return; }
-    ack_connect();
-    if (g_ack_fd >= 0 && send(g_ack_fd, &k, 1, 0) == 1) {
-        S.kf_sent++;
-        g_kf_last_us = t;
-        if (g_kf_waiting) S.kf_no_idr++;      /* the previous request brought no IDR before this one */
-        g_kf_waiting = 1;
-    } else {
-        S.kf_failed++;
-    }
-}
-
-/* Main loop, every pass (at most 200 ms apart): the bridge's request file and the one after the takeover. */
-static void kf_poll(uint64_t t)
-{
-    static uint64_t last_check;
-    if (g_ring == NULL) return;
-    if (t - last_check >= 100000u && (last_check = t, access(g_kf_req_path, F_OK) == 0)) {
-        (void)unlink(g_kf_req_path);
-        S.kf_bridge++;
-        if (g_kf_bridge_on) kf_send(t); else S.kf_ignored++;   /* v10: no focus cycle for the bridge by default */
-    }
-    if (g_kf_take_due != 0u && t >= g_kf_take_due) {
-        g_kf_take_due = 0u;
-        S.kf_take++;
-        kf_send(t);
-    }
+    return direct_start();                        /* v11: open isoTX2 here, the guardian holds no device */
 }
 
 /* ---------------------------------------------------------------- access units */
 
 static uint8_t g_in[IN_BUF_MAX];
 static unsigned g_in_len;
-static uint8_t g_au_ring[AU_MAX];
-static uint8_t *g_au = g_au_ring;           /* v11 direct: AU_BUF_MAX bytes from malloc */
+static uint8_t g_au_static[AU_MAX];
+static uint8_t *g_au = g_au_static;         /* MOST mode: AU_BUF_MAX bytes from malloc */
 static int g_most_failed;
 
 typedef struct { unsigned off, len; } nal_t;
@@ -1645,7 +1291,7 @@ static int direct_put_raw(const uint8_t *au, unsigned len, uint32_t frame_no)
         unsigned long ms = (unsigned long)((now_us() - t0) / 1000u);
         if (ms > S.put_wait_ms_max) S.put_wait_ms_max = ms;
     }
-    if (r == 0) S.ring_writes++;
+    if (r == 0) S.au_writes++;
     else { S.put_err++; set_error("frame to queue r=%d len=%u", r, len); }
     return r;
 }
@@ -1703,7 +1349,7 @@ static void replay_rest(void)
     g_replay = 0;
 }
 
-/* One frame (AVCC, as for the ring) into the TS queue, whole; the hold is updated before its ACK is scheduled.
+/* One frame (AVCC) into the TS queue, whole; the hold is updated before its ACK is scheduled.
  * v19: during a replay it only joins the record and goes out behind it, in order. */
 static void direct_put(const uint8_t *au, unsigned len, uint32_t frame_no)
 {
@@ -1750,22 +1396,11 @@ static void replay_poll(uint64_t t)
     direct_hold_update(t);
 }
 
-/* Is a MOST output (ring or direct) taking frames? */
-static int out_on(void)
-{
-    return g_ring != NULL || g_direct_on;
-}
-
-static void out_frame(const uint8_t *au, unsigned len, uint32_t frame_no)
-{
-    if (g_direct_on) direct_put(au, len, frame_no);
-    else ring_put(RING_TYPE_FRAME, au, len, frame_no);
-}
 
 /* Called by most_take after dmdt released MOST and the guardian runs: queue, isoTX2, writer thread. */
 static int direct_start(void)
 {
-    if (g_au == g_au_ring) { set_error("no memory for frames"); most_restore(); return -1; }
+    if (g_au == g_au_static) { set_error("no memory for frames"); most_restore(); return -1; }
     if (g_mux.pool != NULL) {
         /* v23: taken again in this session (AID map on): the same queue, emptied, and the same device again */
         ts_mux_flush(&g_mux);
@@ -2058,158 +1693,24 @@ static void cap_au(const uint8_t *p, const nal_t *nals, unsigned cnt, uint64_t t
 
 /* ---------------------------------------------------------------- start sync (v6) */
 
-static uint8_t g_sync_idr_ring[AU_MAX];
-static uint8_t *g_sync_idr = g_sync_idr_ring;   /* the session's first IDR as ring data (v11 direct: AU_BUF_MAX) */
+static uint8_t g_sync_idr_static[AU_MAX];
+static uint8_t *g_sync_idr = g_sync_idr_static; /* the session's first IDR as AVCC (MOST mode: AU_BUF_MAX) */
 static unsigned g_sync_idr_cap = AU_MAX;       /* v15: its size; direct keeps the latest IDR there after the hold */
 static unsigned g_sync_idr_len;
-static unsigned g_sync_idr_ack;                /* its input size, for the held ACK */
 static uint64_t g_sync_until, g_sync_next, g_sync_t0;
 static uint8_t g_sync_pool[SYNC_POOL];
 static unsigned g_sync_pool_len;
-static struct { unsigned off, len, ack; } g_sync_held[SYNC_HELD_MAX];
+static struct { unsigned off, len; } g_sync_held[SYNC_HELD_MAX];
 static unsigned g_sync_held_n;
 
-static void ack_schedule(unsigned bytes);
+static void ack_schedule(void);
 
-/* ---------------------------------------------------------------- pacing (v9) */
-
-static uint8_t g_pace_pool[PACE_POOL];
-static unsigned g_pace_pool_len;
-static struct { unsigned len, ack; uint64_t t_in; } g_pace_q[PACE_MAX];   /* in order, data packed in the pool */
-static unsigned g_pace_n;
-static double g_ptok;                          /* bytes of budget; may go negative after a large frame */
-static uint64_t g_ptok_t;
-
-static void drain_refill(uint64_t t)
+/* A frame (AVCC + nothing else) to the TS queue while MOST is ours, then its ACK. v24: no pacing (it only kept the
+ * ring's bridge under its latency reset; direct has the ACK hold, v12). */
+static void frame_out(const uint8_t *au, unsigned len)
 {
-    if (g_dtok_t == 0u) { g_dtok_t = t; g_dtok = g_drain_burst; return; }
-    if (t > g_dtok_t) {
-        g_dtok += (double)(t - g_dtok_t) * g_drain_bps / 1e6;
-        if (g_dtok > g_drain_burst) g_dtok = g_drain_burst;
-        g_dtok_t = t;
-    }
-}
-
-static void pace_refill(uint64_t t)
-{
-    if (g_ptok_t == 0u) { g_ptok_t = t; g_ptok = g_pace_burst; return; }
-    if (t > g_ptok_t) {
-        g_ptok += (double)(t - g_ptok_t) * g_pace_bps / 1e6;
-        if (g_ptok > g_pace_burst) g_ptok = g_pace_burst;
-        g_ptok_t = t;
-    }
-}
-
-/* One frame into the ring now, charged to the budget, then its ACK. */
-static void pace_emit(const uint8_t *au, unsigned len, unsigned ack)
-{
-    g_pace_last_us = now_us();
-    if (out_on()) out_frame(au, len, (uint32_t)++g_frame_no);   /* v11: the ring or the direct queue */
-    if (g_pace_bps > 0.0) g_ptok -= (double)len;
-    drain_refill(g_pace_last_us); g_dtok -= (double)len;
-    ack_schedule(ack);
-}
-
-/* The oldest queued frame out. */
-static void pace_pop(uint64_t t)
-{
-    unsigned len = g_pace_q[0].len, k;
-    unsigned long w = (unsigned long)((t - g_pace_q[0].t_in) / 1000u);
-    if (w > S.pace_wait_max_ms) S.pace_wait_max_ms = w;
-    pace_emit(g_pace_pool, len, g_pace_q[0].ack);
-    memmove(g_pace_pool, g_pace_pool + len, g_pace_pool_len - len);
-    g_pace_pool_len -= len;
-    for (k = 1; k < g_pace_n; ++k) g_pace_q[k - 1u] = g_pace_q[k];
-    g_pace_n--;
-}
-
-/* Everything queued out at once (stream config change, end; v10: no longer for a full queue or the start hold). The budget then starts from 0, not
- * from the debt of the whole flush, or the frames after it would wait for seconds. */
-static void pace_flush(void)
-{
-    uint64_t t = now_us();
-    if (g_pace_n == 0u) return;
-    while (g_pace_n > 0u) pace_pop(t);
-    if (g_ptok < 0.0) g_ptok = 0.0;
-}
-
-/* v10: the gap since the last frame into the ring has passed. */
-static int pace_gap_ok(uint64_t t)
-{
-    return g_pace_gap_us == 0u || g_pace_last_us == 0u || t >= g_pace_last_us + g_pace_gap_us;
-}
-
-/* v10: the queue is 3/4 full: drain it at the gap rate, whatever the byte budget says. */
-static int pace_draining(void)
-{
-    return g_pace_n * 4u >= PACE_MAX * 3u || g_pace_pool_len * 4u >= PACE_POOL * 3u;
-}
-
-/* One queued frame may go now. */
-static int pace_may_pop(uint64_t t)
-{
-    if (g_pace_n == 0u) return 0;
-    if (!pace_gap_ok(t)) return 0;
-    if (g_pace_bps <= 0.0 || g_ptok >= 0.0) return 1;
-    if (!pace_draining()) return 0;
-    drain_refill(t);
-    return g_dtok >= 0.0;
-}
-
-/* Main loop: queued frames out while the budget and the gap allow (with a gap: one per pass). */
-static void pace_poll(uint64_t t)
-{
-    if (g_pace_n == 0u) return;
-    if (g_pace_bps > 0.0) pace_refill(t);
-    while (pace_may_pop(t)) {
-        if (g_pace_bps > 0.0 && g_ptok < 0.0) {     /* draining: the debt is capped so the queue does not stall after */
-            S.pace_drain++;
-            if (g_ptok < -g_pace_burst) g_ptok = -g_pace_burst;   /* the drain budget limits these */
-        }
-        pace_pop(t);
-        if (g_pace_gap_us != 0u) break;
-    }
-}
-
-/* Milliseconds until the next queued frame may go, or -1. */
-static int pace_timeout_ms(uint64_t t)
-{
-    int ms = 0;
-    if (g_pace_n == 0u) return -1;
-    if (g_pace_bps > 0.0) {
-        pace_refill(t);
-        if (g_ptok < 0.0) {
-            if (!pace_draining()) ms = (int)(-g_ptok * 1000.0 / g_pace_bps) + 1;
-            else { drain_refill(t); if (g_dtok < 0.0) ms = (int)(-g_dtok * 1000.0 / g_drain_bps) + 1; }
-        }
-    }
-    if (!pace_gap_ok(t)) {
-        int g = (int)((g_pace_last_us + g_pace_gap_us - t + 999u) / 1000u);
-        if (g > ms) ms = g;
-    }
-    return ms;
-}
-
-/* A frame (ring data + its input size for the ACK): straight out when nothing waits and the budget allows, else queued. */
-static void pace_out(const uint8_t *au, unsigned len, unsigned ack)
-{
-    uint64_t t;
-    if (g_pace_bps <= 0.0 && g_pace_gap_us == 0u) { pace_emit(au, len, ack); return; }
-    t = now_us();
-    if (g_pace_bps > 0.0) pace_refill(t);
-    if (g_pace_n == 0u && (g_pace_bps <= 0.0 || g_ptok >= 0.0) && pace_gap_ok(t)) { pace_emit(au, len, ack); return; }
-    if (g_pace_n == PACE_MAX || g_pace_pool_len + len > PACE_POOL) {
-        /* v10: full: only the oldest frames needed for room go out (the gap is not kept for them), never the whole queue */
-        S.pace_overflow++;
-        while (g_pace_n > 0u && (g_pace_n == PACE_MAX || g_pace_pool_len + len > PACE_POOL)) pace_pop(t);
-        if (g_ptok < -g_pace_burst) g_ptok = -g_pace_burst;
-    }
-    memcpy(g_pace_pool + g_pace_pool_len, au, len);
-    g_pace_pool_len += len;
-    g_pace_q[g_pace_n].len = len; g_pace_q[g_pace_n].ack = ack; g_pace_q[g_pace_n].t_in = t;
-    g_pace_n++;
-    S.pace_delayed++;
-    if (g_pace_n > S.pace_q_hi) S.pace_q_hi = g_pace_n;
+    if (g_direct_on) direct_put(au, len, (uint32_t)++g_frame_no);
+    ack_schedule();
 }
 
 /* End of the hold: the held frames in order, then every held ACK (the IDR's first). */
@@ -2219,9 +1720,8 @@ static void sync_end(uint64_t t)
     if (S.sync_state != 1u) return;
     S.sync_state = 2u;
     S.sync_hold_ms = (unsigned long)((t - g_sync_t0) / 1000u);
-    ack_schedule(g_sync_idr_ack);
-    /* v9: the held frames in order through the pacing, each ACK when its frame goes (v6-v8: all at once) */
-    for (k = 0; k < g_sync_held_n; ++k) pace_out(g_sync_pool + g_sync_held[k].off, g_sync_held[k].len, g_sync_held[k].ack);
+    ack_schedule();                               /* the IDR's */
+    for (k = 0; k < g_sync_held_n; ++k) frame_out(g_sync_pool + g_sync_held[k].off, g_sync_held[k].len);
     g_sync_held_n = 0; g_sync_pool_len = 0;
 }
 
@@ -2229,9 +1729,9 @@ static void sync_end(uint64_t t)
 static void sync_poll(uint64_t t)
 {
     if (S.sync_state != 1u) return;
-    if (!out_on() || t >= g_sync_until || g_stop) { sync_end(t); return; }
+    if (!g_direct_on || t >= g_sync_until || g_stop) { sync_end(t); return; }
     if (t >= g_sync_next) {
-        out_frame(g_sync_idr, g_sync_idr_len, (uint32_t)++g_frame_no);
+        direct_put(g_sync_idr, g_sync_idr_len, (uint32_t)++g_frame_no);
         S.sync_repeats++;
         g_sync_next = t + (uint64_t)g_sync_repeat_ms * 1000u;
     }
@@ -2293,7 +1793,7 @@ static int direct_reclaim(uint64_t t, const most_stats_t *ms, const char *why)
     } else if (g_sync_idr_len != 0u && S.sync_state != 1u) {
         /* no record (off, full, or no IDR in it): v15 as before, the last IDR only; the phone's next pictures refer
          * to a newer one, so the AID may show artifacts until the phone's next IDR */
-        out_frame(g_sync_idr, g_sync_idr_len, (uint32_t)++g_frame_no);
+        direct_put(g_sync_idr, g_sync_idr_len, (uint32_t)++g_frame_no);
         S.reclaim_idr++;
         S.gop_fallback++;
         g_ka.have_ref = 0;                        /* v17: the decoder restarted on an old IDR: no keep-alive until a new one */
@@ -2331,7 +1831,6 @@ static void mapoff_release(void)
     g_replay = 0; g_replay_from = 0u; g_replay_params = 0;
     direct_finish();                              /* direct: queue drained <= 200 ms, writer stopped, isoTX2 closed */
     most_restore();                               /* pipe EOF: the guardian restores dmdt and removes the isotx2 file */
-    g_kf_take_due = 0u;
     g_mapoff_gave = 1;
     snprintf(S.most_state, sizeof S.most_state, "given back (AID map off)");
 }
@@ -2394,7 +1893,7 @@ static void mapoff_poll(uint64_t t)
         if (g_mapon_wait) {
             g_mapon_wait = 0;
             ev_log("aid-map-off (MOST was not taken again yet)");
-        } else if (out_on()) {
+        } else if (g_direct_on) {
             ev_log("aid-map-off: giving MOST back");
             mapoff_release();
         } else {
@@ -2406,9 +1905,6 @@ static void mapoff_poll(uint64_t t)
         if (!g_mapoff_gave) {
             ev_log("aid-map-on (MOST was not given back for the switch: nothing to take)");
             snprintf(g_mapoff_state, sizeof g_mapoff_state, "on");
-        } else if (!g_direct) {
-            ev_log("aid-map-on: ring output, MOST taken again at the next session");
-            snprintf(g_mapoff_state, sizeof g_mapoff_state, "on, not taken (ring output)");
         } else {
             g_mapon_wait = 1;
             g_mapon_fails = 0u;
@@ -2429,19 +1925,17 @@ static int sync_timeout_ms(uint64_t t)
 }
 
 /* A frame during the hold waits here; returns 0 when the pool is full (then the hold ends first). */
-static int sync_hold_frame(const uint8_t *au, unsigned len, unsigned ack)
+static int sync_hold_frame(const uint8_t *au, unsigned len)
 {
     if (g_sync_held_n == SYNC_HELD_MAX || g_sync_pool_len + len > SYNC_POOL) return 0;
     memcpy(g_sync_pool + g_sync_pool_len, au, len);
     g_sync_held[g_sync_held_n].off = g_sync_pool_len;
     g_sync_held[g_sync_held_n].len = len;
-    g_sync_held[g_sync_held_n].ack = ack;
     g_sync_held_n++; g_sync_pool_len += len;
     S.sync_held++;
     return 1;
 }
 
-/* Turns one access unit (Annex B, possibly with AUD/SPS/PPS) into ring data. */
 /* v17: the phone has been silent for g_ka_ms (and nothing of ours waits): one "nothing changed" picture. */
 static void ka_poll(uint64_t t)
 {
@@ -2449,7 +1943,7 @@ static void ka_poll(uint64_t t)
     uint32_t pk = 0, aus = 0;
     uint64_t last;
     unsigned n;
-    if (!g_direct_on || g_ka_ms == 0u || S.last_frame_us == 0u || S.sync_state == 1u || g_pace_n != 0u || g_replay) return;
+    if (!g_direct_on || g_ka_ms == 0u || S.last_frame_us == 0u || S.sync_state == 1u || g_replay) return;
     last = S.last_frame_us > g_ka_last_us ? S.last_frame_us : g_ka_last_us;
     if (t < last + (uint64_t)g_ka_ms * 1000u) return;
     ts_mux_depth(&g_mux, &pk, &aus);
@@ -2495,7 +1989,7 @@ static void handle_au(const uint8_t *p, unsigned n)
         }
         if (out + 4u + len > g_au_limit) {
             S.dropped_big++;
-            if (g_au_limit == RING_DATA_MAX) set_error("frame > 256 KB"); else set_error("frame > %u KB", g_au_limit / 1024u);
+            set_error("frame > %u KB", g_au_limit / 1024u);
             return;
         }
         if (g_ka_ms != 0u && g_direct && (type == 1u || type == 5u)) {
@@ -2543,11 +2037,6 @@ static void handle_au(const uint8_t *p, unsigned n)
     }
     if (is_idr) {
         S.idrs++;
-        if (g_kf_waiting) {
-            S.kf_idr_ms_last = (unsigned long)((t - g_kf_last_us) / 1000u);
-            if (S.kf_idr_ms_last > S.kf_idr_ms_max) S.kf_idr_ms_max = S.kf_idr_ms_last;
-            g_kf_waiting = 0;
-        }
         if (n > S.max_idr) S.max_idr = n;
         if (S.idr_logged < IDR_LOG_MAX && S.t_taken_us != 0u) {
             S.idr_log_ms[S.idr_logged] = (unsigned long)((t - S.t_taken_us) / 1000u);
@@ -2569,29 +2058,26 @@ static void handle_au(const uint8_t *p, unsigned n)
         memcpy(g_sync_idr, g_au, out); g_sync_idr_len = out;
     }
     if (S.sync_state == 1u) {                     /* start hold: the frame and its ACK wait */
-        if (sync_hold_frame(g_au, out, n)) return;
+        if (sync_hold_frame(g_au, out)) return;
         S.sync_overflow++;
         sync_end(t);
     }
-    if (out_on()) {
-        if (g_avcc_dirty) pace_flush();           /* frames before a new avcC go out first, in order */
-        send_avcc();
+    if (g_direct_on) {
+        send_avcc();                              /* a new SPS/PPS goes before this frame, in order */
         if (is_idr && g_sync_hold_ms != 0u && S.sync_state == 0u) {
-            pace_flush();
-            out_frame(g_au, out, (uint32_t)++g_frame_no);
-            if (g_pace_bps > 0.0) { pace_refill(t); g_ptok -= (double)out; }
-            memcpy(g_sync_idr, g_au, out); g_sync_idr_len = out; g_sync_idr_ack = n;
+            direct_put(g_au, out, (uint32_t)++g_frame_no);
+            memcpy(g_sync_idr, g_au, out); g_sync_idr_len = out;
             g_sync_t0 = t;
             g_sync_until = t + (uint64_t)g_sync_hold_ms * 1000u;
             g_sync_next = t + (uint64_t)g_sync_repeat_ms * 1000u;
             S.sync_state = 1u;
             return;                               /* its ACK waits for the end of the hold */
         }
-        pace_out(g_au, out, n);                   /* v9: maybe after the frames already waiting */
+        frame_out(g_au, out);
         return;
     }
     if (g_direct && (g_mapoff || g_mapon_wait)) gop_note(g_au, out);   /* v23: the chain for the map-on take */
-    ack_schedule(n);
+    ack_schedule();
 }
 
 /* Is the NAL at p (after its start code) the first of a new access unit, given the current one
@@ -2711,53 +2197,27 @@ int main(int argc, char **argv)
     uint64_t last_status = 0, last_rx = 0;
     char pidbuf[32];
 
-    {   /* v14: an output from the environment (host tests) is checked like the files' */
-        const char *o = getenv("PMCP_AA_OUTPUT");
-        if (o != NULL && strcmp(o, "direct") != 0 && strcmp(o, "ring") != 0) { unsetenv("PMCP_AA_OUTPUT"); g_output_ignored++; }
-        else if (o != NULL) snprintf(g_output_from, sizeof g_output_from, "environment");
-    }
-    load_keys(env_or("PMCP_AA_CONF_EXTRA", "/mnt/persist/pmcp/aa-extra.conf"), EXTRA_KEYS, "aa-extra.conf");   /* v11: GEM switches */
+    load_keys(env_or("PMCP_AA_CONF_EXTRA", "/mnt/persist/pmcp/aa-extra.conf"), EXTRA_KEYS);   /* v11: GEM switches */
     load_conf(env_or("PMCP_AA_CONF", "/mnt/app/carplaymaps/aa/feeder.conf"));
     g_mode = env_or("PMCP_AA_MODE", "analyze");
     if (strcmp(g_mode, "most") != 0) g_mode = "analyze";
     g_status_path = env_or("PMCP_AA_STATUS", "/ramdisk/pmcp-aa-feeder.txt");
-    g_ring_path = env_or("PMCP_AA_RING", "/ramdisk/carplay-alt-ring.bin");
-    g_bridge_path = env_or("PMCP_AA_BRIDGE", "/mnt/app/carplaymaps/altscreen-most-bridge");
     g_dmdt_path = env_or("PMCP_AA_DMDT", "/eso/bin/apps/dmdt");
     g_ack_path = env_or("PMCP_AA_ACK", "/tmp/gal_ack.sock");
     g_flush_dev = env_or("PMCP_AA_FLUSH_DEV", "/dev/mlb/debug/isoTX2");
-    g_kf_req_path = env_or("PMCP_AA_KF_REQ", "/ramdisk/carplay-alt-force-idr.request");
     g_run_dir = env_or("PMCP_AA_RUNDIR", "/ramdisk");
     g_log_dir = env_or("PMCP_AA_LOGDIR", "/mnt/ota/pmcp/logs/aa");                 /* v22, environment only */
     g_wait_ms = env_ul("PMCP_AA_WAIT_MS", 6000ul, 0ul, 20000ul);
     g_settle_ms = env_ul("PMCP_AA_SETTLE_MS", 1000ul, 0ul, 15000ul);
     g_cp_wait_ms = env_ul("PMCP_AA_CP_WAIT_MS", 20000ul, 0ul, 60000ul);
     g_cp_ready_path = env_or("PMCP_AA_CP_READY", "/ramdisk/carplay-bridge.ready");
-    g_sync_hold_ms = env_ul("PMCP_AA_SYNC_HOLD_MS", 0ul, 0ul, 8000ul);           /* 0 = no start sync */
-    if (strcmp(env_or("PMCP_AA_MODE", "analyze"), "most") == 0 && strcmp(env_or("PMCP_AA_OUTPUT", "ring"), "direct") == 0
-        && g_sync_hold_ms != 0u)                 /* v13: direct has its own (shorter) hold; feeder.conf's is the bridge's */
-        g_sync_hold_ms = env_ul("PMCP_AA_DIRECT_SYNC_HOLD_MS", 1500ul, 0ul, 8000ul);
+    /* v24: the start hold of the direct output (was PMCP_AA_DIRECT_SYNC_HOLD_MS, 1500 in the AA set; 0 = no start sync) */
+    g_sync_hold_ms = env_ul("PMCP_AA_SYNC_HOLD_MS", 0ul, 0ul, 8000ul);
     g_sync_repeat_ms = env_ul("PMCP_AA_SYNC_REPEAT_MS", 500ul, 100ul, 2000ul);
-    g_pace_bps = (double)env_ul("PMCP_AA_PACE_KBPS", 0ul, 0ul, 20000ul) * 1000.0 / 8.0;   /* 0 = no pacing (v9) */
-    g_pace_burst = (double)env_ul("PMCP_AA_PACE_BURST_KB", 64ul, 8ul, 256ul) * 1000.0;
-    g_pace_gap_us = (uint64_t)env_ul("PMCP_AA_PACE_GAP_MS", 0ul, 0ul, 200ul) * 1000u;      /* 0 = no gap (v10) */
-    g_drain_bps = (double)env_ul("PMCP_AA_PACE_DRAIN_KBPS", 8000ul, 500ul, 12000ul) * 1000.0 / 8.0;
-    g_drain_burst = 128.0 * 1000.0;
-    g_kf_bridge_on = env_ul("PMCP_AA_KF_BRIDGE", 0ul, 0ul, 1ul) == 1ul;              /* 0 = bridge request only counted */
-    if (strcmp(env_or("PMCP_AA_KF_METHOD", "focus"), "config") == 0) g_kf_byte = 'C';
-    g_kf_take_ms = env_ul("PMCP_AA_KF_TAKE_MS", 0ul, 0ul, 10000ul);      /* 0 = no request after the takeover */
-    g_kf_min_ms = env_ul("PMCP_AA_KF_MIN_MS", 3000ul, 1000ul, 60000ul);
-    /* Default budget 700 KB/s (5.6 Mbit/s) with 150 KB of burst: below the bridge's ~12 Mbit/s MOST
-     * output and inside its 1024-packet (188 KB) queue. 0 = ACK on arrival. */
-    g_rate_bps = (double)env_ul("PMCP_AA_RATE_KBPS", 700ul, 0ul, 4000ul) * 1000.0;
-    g_burst = (double)env_ul("PMCP_AA_BURST_KB", 150ul, 16ul, 180ul) * 1000.0;
-    if (strcmp(g_mode, "analyze") == 0 && getenv("PMCP_AA_RATE_KBPS") == NULL) g_rate_bps = 0.0;
-    /* v11: PMCP_AA_OUTPUT=direct (only with PMCP_AA_MODE=most). The queue-based ACK hold replaces the byte budget
-     * there, so the budget is off unless set explicitly. */
-    g_direct = strcmp(g_mode, "most") == 0 && strcmp(env_or("PMCP_AA_OUTPUT", "ring"), "direct") == 0;
+    /* v11: the direct output (v24: the only one, PMCP_AA_MODE=most). Backpressure is the queue-based ACK hold. */
+    g_direct = strcmp(g_mode, "most") == 0;
     if (g_direct) {
         const char *wait = env_or("PMCP_AA_MOST_WAIT", "auto");
-        if (getenv("PMCP_AA_RATE_KBPS") == NULL) g_rate_bps = 0.0;
         g_queue_kb = env_ul("PMCP_AA_QUEUE_KB", 8192ul, 1024ul, 65536ul);
         g_ack_high = env_ul("PMCP_AA_ACK_HIGH_PKTS", 1024ul, 16ul, 65536ul);
         g_ack_low = env_ul("PMCP_AA_ACK_LOW_PKTS", 512ul, 0ul, 65536ul);
@@ -2780,11 +2240,7 @@ int main(int argc, char **argv)
         g_reclaim_max = env_ul("PMCP_AA_RECLAIM_MAX", 3ul, 0ul, 10ul);
         /* v12: first sleep after an accepted block; one 12032-byte block is ~7.9 ms of MOST (A147: write avg 7884 us) */
         g_mw_cfg.first_sleep_us = (unsigned)env_ul("PMCP_AA_MOST_SLEEP_US", 6500ul, 0ul, 7500ul);
-        /* v12: no v10 pacing here. It only existed to keep the mathsls bridge under its 1024-packet latency-reset;
-         * our queue never drops and backpressure is the ACK hold. In the car (A147) it held 286 frames up to 405 ms. */
-        g_pace_bps = 0.0;
-        g_pace_gap_us = 0u;
-        /* frames up to the input buffer instead of the ring's 256 KB slot; allocated only in this mode */
+        /* frames up to the input buffer instead of the static 256 KB; allocated only in this mode */
         {
             uint8_t *a = (uint8_t *)malloc(AU_BUF_MAX), *b = (uint8_t *)malloc(AU_BUF_MAX);
             if (a != NULL && b != NULL) { g_au = a; g_sync_idr = b; g_sync_idr_cap = AU_BUF_MAX; } else { free(a); free(b); }
@@ -2803,7 +2259,6 @@ int main(int argc, char **argv)
     }
     g_cap_s = env_ul("PMCP_AA_CAPTURE_S", 0ul, 0ul, 600ul);                       /* v11: 0 = no capture */
     g_cap_path = env_or("PMCP_AA_CAPTURE_PATH", "/mnt/persist/pmcp/aa-stream.h264");   /* environment only */
-    g_tokens = g_burst;
     g_idle_ms = (unsigned)env_ul("PMCP_AA_IDLE_MS", 8ul, 2ul, 30ul);
     g_prio_target = env_ul("PMCP_AA_PRIO", 14ul, 0ul, 15ul);                     /* v16 */
     g_ka_ms = env_ul("PMCP_AA_KEEPALIVE_MS", 1000ul, 0ul, 10000ul);               /* v17 */
@@ -2818,9 +2273,9 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_signal); signal(SIGINT, on_signal); signal(SIGHUP, on_signal);
     signal(SIGPIPE, SIG_IGN);
     memset(&S, 0, sizeof S);
-    S.t_start_us = now_us(); g_tokens_t = S.t_start_us; S.sec_start_us = S.t_start_us;
-    S.bridge_pid = -1;
-    prio_raise();                                 /* v16: before the guardian, the bridge and the writer thread */
+    S.t_start_us = now_us(); S.sec_start_us = S.t_start_us;
+    S.guard_pid = -1;
+    prio_raise();                                 /* v16: before the guardian and the writer thread */
     if (g_cap_s != 0u) {                          /* v11: one allocation for the whole capture */
         g_cap = (uint8_t *)malloc(CAP_MAX);
         g_cap_idx = (char *)malloc(CAP_MAX / 16u);
@@ -2874,7 +2329,6 @@ int main(int argc, char **argv)
         }
         if (g_in_len > 0u && last_rx != 0u && timeout > (int)g_idle_ms) timeout = (int)g_idle_ms;
         { int st = sync_timeout_ms(t); if (st >= 0 && st < timeout) timeout = st; }
-        { int pt = pace_timeout_ms(t); if (pt >= 0 && pt < timeout) timeout = pt; }
         if (g_direct_on && timeout > 20) timeout = 20;            /* v11: writer health, every 20 ms */
         if (g_ack_hold && g_ack_count > 0u && timeout > 2) timeout = 2;   /* v11: release held ACKs within 2 ms */
         pfd.fd = fd; pfd.events = POLLIN; pfd.revents = 0;
@@ -2889,13 +2343,11 @@ int main(int argc, char **argv)
             last_rx = 0;
         }
         sync_poll(now_us());
-        pace_poll(now_us());
         if (g_direct) { direct_check(now_us()); replay_poll(now_us()); gop_expire(now_us()); direct_hold_update(now_us()); ka_poll(now_us()); }   /* v11, v19, v20, v17 */
         mapoff_poll(now_us());                    /* v23 */
         ack_send_due(now_us());
-        kf_poll(now_us());
         if (S.cap_state == 1 && g_cap_t0 != 0u && now_us() - g_cap_t0 > (uint64_t)g_cap_s * 1000000u) cap_finish(0);
-        if (g_guard_pid > 0) {                   /* bridge gone mid-session: the guardian gave MOST back */
+        if (g_guard_pid > 0) {                   /* the guardian died while MOST is ours */
             int st;
             if (waitpid(g_guard_pid, &st, WNOHANG) == g_guard_pid) {
                 long dead = (long)g_guard_pid;
@@ -2905,19 +2357,14 @@ int main(int argc, char **argv)
                     direct_lost("guardian ended");
                     dmdt_restore();
                     owner_release(dead);                  /* v16: the file named the dead guardian */
-                } else {
-                    if (g_ring != NULL) { munmap((void *)g_ring, RING_FILE_SIZE); g_ring = NULL; }
-                    if (g_guard_fd >= 0) { close(g_guard_fd); g_guard_fd = -1; }
-                    set_error("bridge ended mid-session");
-                    snprintf(S.most_state, sizeof S.most_state, "given back (bridge)");
-                    g_most_failed = 1;
+                } else if (g_guard_fd >= 0) {
+                    close(g_guard_fd); g_guard_fd = -1;
                 }
             }
         }
         if (t - last_status >= 1000000u) { write_status(); last_status = t; }
     }
     sync_end(now_us());
-    pace_flush();
     direct_finish();                              /* v11: queue drained (<= 200 ms), writer stopped, isoTX2 closed */
     ack_send_due(UINT64_MAX);
     close(fd);
