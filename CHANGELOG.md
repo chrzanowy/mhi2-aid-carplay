@@ -13,8 +13,7 @@ exercised in the car: the Bluetooth restart path of WL (only after a Bluetooth c
   (`pmcp-teardown.so`, `dio-teardown/`) is preloaded into the factory `dio_manager` by our wrapper: when the cable goes,
   it wakes the CarPlay map socket that `dio_manager` was waiting on, so `dio_manager` ends by itself within the factory
   stop time instead of being killed. Confirmed in the car (three unplugs, clean exit each time). If it ever causes
-  trouble: GEM `pmcp_advanced` → `diagnostics` → "Bridge: mathsls (fallback; from the next phone connection)" and then
-  restart the unit (the mathsls wrapper never loads the library), or "3. Remove everything (back to factory files)".
+  trouble: "3. Remove everything (back to factory files)", then install the previous release's card 1 if needed.
   Experimental cards also have "Teardown shim: off/on" buttons.
 - **Wireless CarPlay (WL bundle `202612172109`, source: tag `wl-202612172109` of mhi2-wireless-carplay):**
   - music no longer goes silent when the car reconnects the phone's Bluetooth audio during a wireless session: the
