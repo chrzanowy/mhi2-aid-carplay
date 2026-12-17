@@ -760,7 +760,7 @@ PY
     case "$feat" in *java-*|*rg-system*|*rg-update*) bad "diagnostics still has on/off or update buttons: $feat" ;; *) ok "diagnostics: no on/off, no update buttons" ;; esac
     if [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ]; then
         _td=""; [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _td="menu/teardown-off.sh menu/teardown-on.sh "
-        case "$feat" in *"menu/cp-log-save.sh menu/bridge-status.sh $_td") ok "diagnostics: Bridge status${_td:+, then Teardown shim off/on} last (no Bridge switch)" ;; *) bad "diagnostics: not Bridge status${_td:+ + teardown} at the end: $feat" ;; esac
+        case "$feat" in *"menu/verify.sh menu/bridge-status.sh $_td") ok "diagnostics: Bridge status${_td:+, then Teardown shim off/on} last (no Bridge switch)" ;; *) bad "diagnostics: not Bridge status${_td:+ + teardown} at the end: $feat" ;; esac
         case "$feat" in *bridge-pmcp-most*|*bridge-mathsls*) bad "diagnostics: a Bridge switch left: $feat" ;; esac
         grep -q '"Teardown shim: on (default; from the next unit start)"' "$SDB/esd/Launcher-sda0.esd" || [ -z "$_td" ] && ok "Teardown labels" || bad "Teardown labels"
     else
