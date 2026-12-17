@@ -3,6 +3,11 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **Settings page: "Android Auto output" row removed.** The choice still works through `pmcp.sh aa-output`; a saved
+  value keeps applying. `pmcp-ui` 202612172049.
+
 ## v2.2.1-rc.1 (pre-release, 2026-12-17)
 
 Release candidate: not yet tested in the car.

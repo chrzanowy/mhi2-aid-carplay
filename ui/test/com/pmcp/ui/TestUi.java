@@ -174,9 +174,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its five rows
+            // our own page still has its four rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(4) && !page.rowVisible(5) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(3) && !page.rowVisible(4) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -346,8 +346,8 @@ public final class TestUi {
             showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             WidgetList list = page.rowList();
-            check(page.rowVisible(4) && !page.rowVisible(5) && list.get_height() == SettingsPage.SCROLL_HEIGHT
-                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own five rows unchanged, scrolling, note shown");
+            check(page.rowVisible(3) && !page.rowVisible(4) && list.get_height() == 4 * SettingsPage.ROW_PITCH
+                && page.noteVisible(), "api 2: our own four rows unchanged, no scrolling, note shown");
             page.action(SettingsPage.ACTION_BACK);
 
             page.action(SettingsPage.ACTION_EXT_OPEN);
@@ -786,10 +786,10 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
-        check(page.rowSlots() == 6 && page.rowVisible(4) && !page.rowVisible(5) && page.rowList().get_itemCount() == 5
-            && page.rowList().get_height() == SettingsPage.SCROLL_HEIGHT && page.rowList().getMaximum() > 0 && page.noteVisible(),
-            "five rows (issue #12): the rows scroll so the note stays under them");
-        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "five rows: scroll bar shown");
+        check(page.rowSlots() == 6 && page.rowVisible(3) && !page.rowVisible(4) && page.rowList().get_itemCount() == 4
+            && page.rowList().get_height() == 4 * SettingsPage.ROW_PITCH && page.noteVisible(),
+            "four rows (Android Auto output row removed): no scrolling, note under the rows");
+        check(page.scrollbar() == null || !page.scrollbar().getParent().is_visible(), "four rows: no scroll bar");
         check("Current road".equals(page.rowValue(3)), "row 4: road name, default Current road");
         page.action(SettingsPage.ACTION_ROW + 1);
         check(page.isPopupVisible(), "row opens the choices");

@@ -67,7 +67,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612170017", "zoom": "202612162358",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612152319", "wl": "202612121212"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612172049", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -250,8 +250,10 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit hint names the GEM screen "features" (was features_advanced).
     # 202612152319 (2.2, issue #12): row "Road name on AID" (Current road / Next road, ROAD_NAME_NEXT; Next needs rg >= 202612152307); our page scrolls when
     # the note would not fit under its rows (five rows); was 7b491919.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612152319/pmcp-ui.jar",
-               "860962ae8070bf248a5a6906be108d2074c06709e33efdd879b64247439b6e0b", 48616, "jars/pmcp-ui-202612152319.jar"),
+    # 202612172049: row "Android Auto output" removed from our page (pmcp.sh aa-output still works); four rows, no
+    # scrolling; was 860962ae.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612172049/pmcp-ui.jar",
+               "f7b448200fa498f7f2e11fd3f35fe74b7bcde7a1efc10007e12339814b56b09a", 48599, "jars/pmcp-ui-202612172049.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612170017/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
