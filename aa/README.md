@@ -7,14 +7,14 @@ Status (2026-11-07, car-tested on a Passat B8, MU1161 / AID 791, Samsung Galaxy 
 - **Works:** the Google Maps picture on the AID over the unit's own MOST path; switching from CarPlay to Android Auto
   without a restart; native VW arrows with distance from Google Maps manoeuvres (94 of 94 recognised on a test drive).
 - **Known limits:** the stream starts about 5 s after the phone connects; now and then the picture starts dark until the
-  phone's next key frame (feeder v10: start sync, pacing at 6 Mbit/s without bursts, no focus cycle); no VW arrow at the
+  phone's next key frame (start sync, no focus cycle); no VW arrow at the
   very first step of a route ("depart" is not mapped yet).
 
 **Android Auto 1.0 (feeder v14, audit A152/A153):** the default output is pmcp's own MOST writer (`most/`, "direct"):
 the feeder muxes the stream to TS and writes it to `/dev/mlb/isoTX2` itself, with no frame pacing and no CarPlay bridge
-in between. Since 2.2.x this is the only output: the earlier fallback through the CarPlay bridge (the path described
-below) can no longer be chosen; main menu 3 drops a `PMCP_AA_OUTPUT` line an earlier card left in
-`/mnt/persist/pmcp/aa-extra.conf`. Known issue: after leaving Android Auto on the main
+in between. Since feeder v24 (2.2.x) this is the only output: there is no fallback through the CarPlay bridge any more,
+the AA picture always goes through pmcp's own MOST writer; main menu 3 drops a `PMCP_AA_OUTPUT` line an earlier card
+left in `/mnt/persist/pmcp/aa-extra.conf` (a leftover line is also ignored by the feeder). Known issue: after leaving Android Auto on the main
 screen and coming back, the phone may slow down the cluster stream and, rarely, stop it; plugging the phone in again
 brings it back.
 
@@ -23,19 +23,20 @@ CarPlay works exactly as without it.
 
 ## How it works
 
-Up to AA 1.0 the picture took the same path as our CarPlay map (today the feeder writes to MOST itself, see above). The
-unit neither decodes nor encodes video:
+Up to AA 1.0 the picture took the same path as our CarPlay map (a ring file and the CarPlay bridge); since feeder v24 the
+feeder writes to MOST itself. The unit neither decodes nor encodes video:
 
 ```
-AA phone -> gal (the unit's AA receiver) + hook -> aa-most-feeder -> ring /ramdisk/carplay-alt-ring.bin
-         -> altscreen-most-bridge (the CarPlay map's bridge) -> MOST -> the AID decodes H.264
+AA phone -> gal (the unit's AA receiver) + hook -> aa-most-feeder (ts_mux + most_writer)
+         -> /dev/mlb/isoTX2 -> MOST -> the AID decodes H.264
 ```
 
 - The hook (MacsInSpace's [mib-cluster-map](https://github.com/MacsInSpace/mib-cluster-map) @ `07361db`, built without any
   SD card path) offers the phone a second 800x480 "cluster" display at protocol 1.7 and hands its H.264 stream to our
   feeder instead of decoding it.
-- The feeder (`feeder/`) takes the AID's MOST video channel, waits until the AID is ready, then writes the frames into the
-  same ring the CarPlay map uses. It paces large frames and keeps statistics for `AA status`.
+- The feeder (`feeder/`) takes the AID's MOST video channel, waits until the AID is ready, muxes the frames to MPEG-TS and
+  writes them to `/dev/mlb/isoTX2` with pmcp's own MOST writer. It holds the phone's ACKs when the queue grows and keeps
+  statistics for `AA status`.
 - The hook also reads Google Maps' navigation messages (0x8006 next step, 0x8007 distance) and writes the same mailbox
   format the CarPlay route guidance reader writes, to `/ramdisk/pmcp-aa-rg` (`hook/pmcp_rg.c`). The route guidance
   package **rg** (since v1.5.0 with `rg/lanes/aa.py`; the experimental cards had it as a separate package `rg-aa`) reads
@@ -49,9 +50,9 @@ AA phone -> gal (the unit's AA receiver) + hook -> aa-most-feeder -> ring /ramdi
 | `/mnt/app/eso/bin/apps/gal` | `unit/gal.wrapper.sh` | wrapper: trial start, then Confirm (like the Java packages) |
 | `carplaymaps/aa/gal.real` | the unit's factory `gal` (`3b422d47…`) | copy made by `aa-on`; the way back |
 | `carplaymaps/aa/libgal_hook.so`, `libdmdt_flush.so` | `hook/build.sh <dir> gamma` | hook g2 |
-| `carplaymaps/aa/aa-most-feeder` | `feeder/build.sh` | feeder v10 |
+| `carplaymaps/aa/aa-most-feeder` | `feeder/build.sh` | feeder v24 |
 | `carplaymaps/aa/gal-hook.conf` | `unit/gal-hook-gamma.conf` | protocol 1.7, `GAL_PMCP_RG=1` |
-| `carplaymaps/aa/feeder.conf` | `unit/feeder-gamma.conf` | MOST, 5 s wait, start sync, pacing 6 Mbit/s, 20 ms gap |
+| `carplaymaps/aa/feeder.conf` | `unit/feeder-gamma.conf` | MOST (direct), 5 s wait, start sync 1.5 s |
 | `carplaymaps/aa/AA_BOOT` | `pmcp.sh` | set id: `gamma-` + 8 hex of hook, feeder and hook settings |
 
 Nothing changes in `/mnt/system`. Saved logs go to `carplaymaps/logs/` (`AA save log`; `CP save log` for
@@ -75,16 +76,16 @@ CarPlay).
   ready before the phone starts: the feeder takes MOST, waits 5 s, and repeats the first IDR for 3 s while its ACK is held.
 - Asking the phone for a new key frame does not work: re-sending the video setup drops the connection about 9 s later; a
   focus cycle makes the phone stream at ~3 fps and reset ~130 s later.
-- CarPlay's producer keeps the 16 MB ring file mapped, so deleting it filled `/ramdisk`; the feeder reuses it in place.
+- (Ring output, history) CarPlay's producer kept the 16 MB ring file mapped, so deleting it filled `/ramdisk`.
 - Full Google Maps navigation messages need protocol 1.7.
 
 ## Host tests and build
 
 ```
-python3 -I aa/feeder/test/run_host_test.py <feeder built for the host>   # cc -O2 -Wall -Wextra -Werror -std=gnu99
+python3 -I aa/feeder/test/run_direct_test.py <feeder built for the host with -DMOST_HOST_SIM + aa/most/test/host_mlb.c>   # see aa/feeder/README.md
 aa/hook/test/run_keyframe_test.sh ; aa/hook/test/run_rg_test.sh
 aa/hook/build.sh   build/aa-g2 gamma     # Docker image qnx65-armv7-toolchain:8.5; two builds, must be identical
-aa/feeder/build.sh build/aa-v10/feeder
+aa/feeder/build.sh build/aa-v24/feeder
 rg/build.sh MU1161 <converted lsd.jar> build/rg-mu1161-lanes-uturn-asf-m-aa lanes-uturn-asf-m-aa   # package rg
 python3 -I installer/build_sd.py build/sd
 python3 -I installer/build_logcard.py build/card3-logs   # card 3 (logs), a separate SD card

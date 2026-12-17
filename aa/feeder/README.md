@@ -2,60 +2,54 @@
 
 [Polska wersja: README.pl.md](README.pl.md)
 
-Android Auto video for the cluster, sent along our CarPlay path: MacsInSpace hook in `gal` -> this program -> ring
-`/ramdisk/carplay-alt-ring.bin` -> `altscreen-most-bridge` (omonob/mathsls, already on the unit) -> MOST -> AID 791.
-Background: `docs/11-ring-altscreen.md`, `docs/06-audyt.md` A63-A68.
+Android Auto video for the cluster, written to MOST by pmcp's own writer: MacsInSpace hook in `gal` -> this program ->
+`aa/most/ts_mux.c` + `aa/most/most_writer.c` -> `/dev/mlb/isoTX2` -> MOST -> AID 791. No ring file and no bridge process
+are involved. Background: `docs/11-ring-altscreen.md` (the CarPlay path this once copied), `docs/06-audyt.md` A63-A68.
 
 ## How it works
 
 - The hook starts it instead of its own player (`GAL_PLAYER_PATH`), with the stream address in `argv[1]`
   (`tcp://127.0.0.1:12346`). The stream is raw Annex B without framing; frame boundaries come from a NAL parser (AUD/SPS/PPS/SEI
   or a slice with `first_mb_in_slice == 0`) and from a gap of `PMCP_AA_IDLE_MS` (default 8 ms) after the last bytes.
-- To the ring: avcC (type 1) on every SPS/PPS change, frames (type 2) as AVCC without AUD/SPS/PPS, because the bridge adds them itself.
-  NTP 32.32 timestamp from the monotonic clock.
-- ACK (`/tmp/gal_ack.sock`, 1 byte per frame): `most` mode limits the rate with a byte budget (`PMCP_AA_RATE_KBPS`,
-  default 700, headroom `PMCP_AA_BURST_KB` 150), so the phone slows down before the bridge queue overflows.
-- Pacing (v9, `PMCP_AA_PACE_KBPS`, default 0 = off; AA 3 / gamma settings: 2000 with `PMCP_AA_PACE_BURST_KB` 64): frames go
-  into the ring no faster than this budget; the frames after a large one wait in order (their ACKs too). The status shows
-  frames and KB per 10 s for the last 5 minutes, the longest gap between frames and the last large frames.
-- MOST takeover (only `PMCP_AA_MODE=most`, on the first IDR): refused when the CarPlay supervisor or our bridge is running;
-  `dmdt dc 72`, `dmdt sc 4 72`, 500 ms, bridge start through a watchdog. The watchdog holds the bridge and waits on a pipe from the feeder:
-  when the feeder ends in any way (including SIGKILL from the hook after 300 ms), the watchdog stops the bridge (SIGTERM,
-  `flush(0)` on `/dev/mlb/debug/isoTX2`, SIGKILL), waits 250 ms and hands the VW map back (`dmdt dc 70 33`, `dmdt sc 4 70`).
-- `analyze` mode (default) takes over nothing: it reads, acknowledges and once a second writes a summary to
-  `PMCP_AA_STATUS` (`/ramdisk/pmcp-aa-feeder.txt`): SPS (profile, level, resolution), PPS (CABAC/CAVLC), IDR intervals,
-  frame sizes, bitrate, ACK. The file is overwritten, nothing grows.
-- Settings: the hook starts the player with a fixed environment (only `IPL_CONFIG_DIR`, `LD_LIBRARY_PATH`, `PATH`), so on
-  the unit the mode and rate come from `PMCP_AA_CONF` (default `/mnt/app/carplaymaps/aa/feeder.conf`, written by `pmcp.sh aa-on`).
-  Only `PMCP_AA_MODE`, `PMCP_AA_RATE_KBPS`, `PMCP_AA_BURST_KB`, `PMCP_AA_IDLE_MS` are read from the file; environment
-  variables take precedence (host tests).
-
-## Direct MOST output (v11, `PMCP_AA_OUTPUT=direct`)
-
-The default `PMCP_AA_OUTPUT=ring` is everything above, unchanged. With `direct` (only with `PMCP_AA_MODE=most`) the
-feeder starts no `altscreen-most-bridge` and makes no ring:
-
-- `aa/most/ts_mux.c` muxes the frames into the bridge's MPEG-TS byte for byte (PIDs, PAT/PMT/PCR every 327 packets,
-  PCR from the packet count, PES layout, AUD and SPS/PPS before an IDR, 12032-byte blocks). Decisions that differ, as in
-  harman-f's corrected bridge: whole AUs only, the first AU carries the discontinuity flag, and the PTS is set when the
-  AU's first packet is built (lead over PCR ~100 ms, never negative).
+- `aa/most/ts_mux.c` muxes the frames into MPEG-TS byte for byte as the old bridge did (PIDs, PAT/PMT/PCR every 327
+  packets, PCR from the packet count, PES layout, AUD and SPS/PPS before an IDR, 12032-byte blocks). Decisions that
+  differ, as in harman-f's corrected bridge: whole AUs only, the first AU carries the discontinuity flag, and the PTS is
+  set when the AU's first packet is built (lead over PCR ~100 ms, never negative).
 - `aa/most/most_writer.c` opens `/dev/mlb/isoTX2` with the bridge's devctl sequence and writes whole blocks from a
   thread (EAGAIN: poll with a fall-back to 1 ms sleeps, or a blocking driver).
-- Nothing is ever dropped and no IDR is ever waited for or requested. Backpressure goes to the phone: ACKs are held
-  while more than `PMCP_AA_ACK_HIGH_PKTS` (1024) TS packets are queued, and released below `PMCP_AA_ACK_LOW_PKTS` (512).
-- The guardian is the same; in this mode it runs no bridge and gives MOST back when the feeder closes the pipe (the
-  feeder closes isoTX2 first). A write error, a short write or a stuck write gives MOST back at once; the session goes
-  on as analysis.
-- Settings (also from `feeder.conf`): `PMCP_AA_OUTPUT`, `PMCP_AA_ACK_HIGH_PKTS`, `PMCP_AA_ACK_LOW_PKTS`,
+- Nothing is ever dropped and no IDR is ever waited for or requested. Backpressure goes to the phone through the ACK
+  (`/tmp/gal_ack.sock`, 1 byte per frame): ACKs are held while more than `PMCP_AA_ACK_HIGH_PKTS` (1024) TS packets are
+  queued, and released below `PMCP_AA_ACK_LOW_PKTS` (512).
+- MOST takeover (only `PMCP_AA_MODE=most`, on the first IDR): the feeder waits while CarPlay's bridge holds MOST
+  (`carplay-bridge.ready` plus a live `altscreen-most-bridge`, up to `PMCP_AA_CP_WAIT_MS`) and never takes it over;
+  `dmdt dc 72`, `dmdt sc 4 72`, 500 ms. A guardian process, forked before the first dmdt, waits on a pipe from the
+  feeder: when the feeder ends in any way (including SIGKILL from the hook after 300 ms), the guardian hands the VW map
+  back (`dmdt dc 70 33`, `dmdt sc 4 70`; the feeder closes isoTX2 first). A write error, a short write or a stuck write
+  gives MOST back at once; the session goes on as analysis.
+- `analyze` mode (default) takes over nothing: it reads, acknowledges and once a second writes a summary to
+  `PMCP_AA_STATUS` (`/ramdisk/pmcp-aa-feeder.txt`): SPS (profile, level, resolution), PPS (CABAC/CAVLC), IDR intervals,
+  frame sizes, bitrate, ACK, and in `most` mode the line `MOST <state> AU=<n> SPS/PPS=<n> guardian=<pid> dmdt=a/b`.
+  The file is overwritten, nothing grows.
+- Settings: the hook starts the player with a fixed environment (only `IPL_CONFIG_DIR`, `LD_LIBRARY_PATH`, `PATH`), so on
+  the unit the settings come from `PMCP_AA_CONF` (default `/mnt/app/carplaymaps/aa/feeder.conf`, written by `pmcp.sh
+  aa-on`), only the timing and mode keys, never a path: `PMCP_AA_MODE`, `PMCP_AA_IDLE_MS`, `PMCP_AA_SETTLE_MS`,
+  `PMCP_AA_SYNC_HOLD_MS` (start hold, 1500 in `feeder-gamma.conf`), `PMCP_AA_ACK_HIGH_PKTS`, `PMCP_AA_ACK_LOW_PKTS`,
   `PMCP_AA_QUEUE_KB` (8192), `PMCP_AA_MOST_WAIT` (`auto`|`poll`|`sleep`|`block`), `PMCP_AA_MOST_STALL_MS` (5000),
-  `PMCP_AA_LEAD_MS` / `_MIN_MS` / `_MAX_MS` (100/50/130, v12: 200), `PMCP_AA_DISC_FIRST` (1). `PMCP_AA_RATE_KBPS` defaults to 0
-  in this mode. Environment only: `PMCP_AA_MOST_DEV` (`/dev/mlb/isoTX2`).
-- v12 (after the car test A147): no v10 pacing in direct mode (`PMCP_AA_PACE_*` ignored there; it held frames up to
-  405 ms for nothing), and `PMCP_AA_MOST_SLEEP_US` (6500, 0 = v11's 1 ms steps): the first sleep after an accepted block
+  `PMCP_AA_LEAD_MS` / `_MIN_MS` / `_MAX_MS` (100/50/130), `PMCP_AA_DISC_FIRST` (1) and the keys of the later versions
+  below. Environment variables take precedence (host tests). Environment only: `PMCP_AA_MOST_DEV` (`/dev/mlb/isoTX2`).
+  An old `PMCP_AA_OUTPUT` line is ignored and counted.
+- History: v2-v10 sent the frames through a ring file and CarPlay's `altscreen-most-bridge` (with a byte budget, pacing and
+  IDR requests); v11 added the direct output as an option, v14 made it the default, v24 removed the ring output.
+
+## Version history
+
+- v11: the direct output described above (an option next to the ring, `PMCP_AA_OUTPUT=direct`).
+- v12 (after the car test A147): no v10 pacing in direct mode (it held frames up to 405 ms for
+  nothing; the pacing is removed altogether in v24), and `PMCP_AA_MOST_SLEEP_US` (6500, 0 = v11's 1 ms steps): the first sleep after an accepted block
   waits out most of the ~7.9 ms the driver needs per 12032-byte block (v11 woke ~4 times per block).
 - v13 (after the car test A152): the PTS lead is rebased down above 130 ms (`PMCP_AA_LEAD_MAX_MS`, was 200: the lead
-  sat at ~150 ms); the start sync hold in direct mode is `PMCP_AA_DIRECT_SYNC_HOLD_MS` (1500; feeder.conf's
-  `PMCP_AA_SYNC_HOLD_MS`=3000 stays for the bridge); the MOST events also note phone gaps of 1.5 s or more and a 3 s
+  sat at ~150 ms); the start sync hold in direct mode was `PMCP_AA_DIRECT_SYNC_HOLD_MS` (1500; since v24
+  `PMCP_AA_SYNC_HOLD_MS` is that hold, `feeder-gamma.conf` sets 1500); the MOST events also note phone gaps of 1.5 s or more and a 3 s
   stall with the ACK and queue state at that moment, and every ACK hold on/off; the full status of the last 3 sessions
   is kept as `<status>-prev1..3` (GEM "AA save log" copies them); the session line has the gaps and ACK counts.
 - v15 (A165, after tomasz-twardzicki's MU1367 v1.5.1-e): while the radio boots, the factory video encoder takes isoTX2
@@ -65,8 +59,8 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   on the next AU, then SPS/PPS and the last IDR again. The status line `most reclaim:` counts it.
 - v16 (A203-AA): the user's "AA breaks when I shift into reverse". After tomasz-twardzicki's MU1367 v1.5.3 the
   main thread is raised to `PMCP_AA_PRIO` (14, 0 = off) at start, never lowered: the reverse camera drives the CPU to
-  ~100% and the VW navigation threads run at 10, the priority the feeder inherited from gal. The MOST writer thread, the
-  guardian and (ring) the bridge inherit 14; the capture thread goes back to the old priority. Status line `priorytet:`.
+  ~100% and the VW navigation threads run at 10, the priority the feeder inherited from gal. The MOST writer thread and the
+  guardian inherit 14 (the ring output's bridge did too); the capture thread goes back to the old priority. Status line `priorytet:`.
   Also the MOST owner file (docs/23, isoTX2 arbitration step b): `/ramdisk/most-src/isotx2` (`PMCP_AA_OWNER`, environment
   only, `off` = none) is claimed with O_EXCL before dmdt, then names the guardian (it gives MOST back) and is removed after
   the restore. A live holder (CarPlay's bridge) is waited for and never taken over; a dead one is removed. Status line
@@ -88,10 +82,9 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   dmdt dc 72 + sc 4 72, before the device opened) left MOST released with nobody to give it back: the AID stayed black
   and the VW map came back only with the next session. The guardian was forked only after the release and its 500 ms.
   It is now forked right after the owner claim, before the first dmdt; it rewrites the owner file to its pid at once,
-  so CarPlay sees a live holder. In ring mode it starts the bridge only on the byte `G` the feeder sends after the
-  500 ms; an EOF before that gives MOST back without a bridge. A failed release also ends through the guardian. Host
-  test: `early-kill-direct` / `early-kill-ring` (SIGKILL right after `sc 4 72`: one restore, owner file and marker
-  removed, no device, no bridge; v17 fails them).
+  so CarPlay sees a live holder. (The ring output then started its bridge only on a byte `G` sent after the 500 ms.) A failed release also ends through the guardian. Host
+  test: `early-kill-direct` (SIGKILL right after `sc 4 72`: one restore, owner file and marker removed, no device;
+  v17 fails it; the ring variant is gone with v24).
 - v19 (A236-AA, A234-AA found in CP's car simulator): after a MOST reclaim (v15) the AUs already queued at the steal
   went out before SPS/PPS and the replayed last IDR, and the phone's later pictures refer to a newer picture than that
   IDR: the AID could show artifacts until the phone's next IDR (up to a minute and more). Now direct keeps every AU put
@@ -134,17 +127,30 @@ feeder starts no `altscreen-most-bridge` and makes no ring:
   `/mnt/persist/pmcp/AID_MAP_OFF` exists = Off (`PMCP_AA_MAPOFF_FILE`, environment only, `off` = never looked at). It is
   checked at the start and then at most every 500 ms from the main loop. Off at the start: MOST is not taken, the session
   runs as analysis (every frame ACKed). Off later: MOST goes back exactly as at a session end (queue drained up to 200 ms,
-  writer stopped, isoTX2 closed, the guardian restores dmdt and removes the isotx2 file). On again (direct output): no
+  writer stopped, isoTX2 closed, the guardian restores dmdt and removes the isotx2 file). On again: no
   IDR request (a focus cycle breaks the phone's session, A-AA11), so MOST is taken again by the normal path once a record
   holds a chain from an IDR (the reclaim record if it still exists, else one of `PMCP_AA_MAPON_GOP_KB`, default 8192, kept
   only until its replay is done; the wait can be up to the phone's IDR interval, 64 s to 5 min), and the chain is replayed
-  after `PMCP_AA_SETTLE_MS`. Ring output: the map stays off until the next session. Events `aid-map-off` /
+  after `PMCP_AA_SETTLE_MS`. Events `aid-map-off` /
   `aid-map-on`, status line `AID map switch:`. Host test section 21: Off at the start, Off mid-session, Off then On
   with and without a reclaim record, Off at the start then On; the video after the take starts with SPS/PPS + IDR and
   decodes to exactly the phone's pictures.
 
-Diagnostics in both outputs: the guardian keeps the bridge's first 30 lines (devctl read-backs) besides the last ones;
-`PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,
+- 202612172300 (v24, user 2026-12-17, next RC): the direct output is the only one. Removed: the ring output
+  (`/ramdisk/carplay-alt-ring.bin`, `altscreen-most-bridge` started by the guardian, the avcC/frame ring slots), the
+  pacing (`PMCP_AA_PACE_*`), the ACK byte budget (`PMCP_AA_RATE_KBPS`, `PMCP_AA_BURST_KB`), the fresh-IDR K/C requests
+  (`PMCP_AA_KF_*`), `PMCP_AA_OUTPUT` and the environment variables `PMCP_AA_RING`, `PMCP_AA_BRIDGE`, `PMCP_AA_KF_REQ`.
+  A `PMCP_AA_OUTPUT` line left in `aa-extra.conf` or `feeder.conf` by an earlier card is ignored and counted: the
+  status shows `output: direct (the only one; PMCP_AA_OUTPUT lines ignored=N)` when N > 0. `PMCP_AA_DIRECT_SYNC_HOLD_MS`
+  is gone: `PMCP_AA_SYNC_HOLD_MS` is the start hold (`aa/unit/feeder-gamma.conf` sets 1500, so the timing is as in
+  v14-v23). The status line is `MOST <state> AU=<n> SPS/PPS=<n> guardian=<pid> dmdt=a/b` (was `ring=`/`avcC=`); there
+  are no `IDR requests`, `pacing` or `ring file` lines. The wait for CarPlay's bridge (`carplay-bridge.ready` and a live
+  `altscreen-most-bridge`, which is CarPlay's pmcp-most) stays. Tests: `run_host_test.py` and the fake bridge were
+  deleted; `run_direct_test.py` is the feeder test (292/0), its section 22 holds the old host cases that were not about
+  the ring. This went together with removing mathsls's bridge and the AA output choice (GEM buttons "AA output",
+  `pmcp.sh aa-output`, the settings-page row).
+
+Capture: `PMCP_AA_CAPTURE_S=N` (default 0) records the phone's access units for N s to `PMCP_AA_CAPTURE_PATH` (environment only,
 default `/mnt/persist/pmcp/aa-stream.h264`, at most 6 MB, Annex B with an AUD per AU, plus `.idx` with the times).
 v12/v13: 8 MB (v13: 4 MB) stay free on the partition; if the whole capture does not fit it is cut at an AU boundary (at least 256 KB),
 and the status shows errno, the free space and what was written.
@@ -156,19 +162,19 @@ aa/feeder/build.sh build/aa/feeder                                   # QNX 6.5 a
 S="aa/feeder/aa_most_feeder.c aa/feeder/h264_ka.c aa/most/ts_mux.c aa/most/most_writer.c"
 cc -O2 -Wall -Wextra -Werror -std=gnu99 -pthread -o /tmp/pmcp-aa/feeder-host $S
 cc -O2 -Wall -Wextra -Werror -std=gnu99 -pthread -DMOST_HOST_SIM -o /tmp/pmcp-aa/feeder-host-sim $S aa/most/test/host_mlb.c
-python3 -I aa/feeder/test/run_host_test.py /tmp/pmcp-aa/feeder-host  # stubs for the hook, the bridge (ring format) and dmdt
-python3 -I aa/feeder/test/run_direct_test.py /tmp/pmcp-aa/feeder-host-sim [bridge-stage0/golden]   # direct output
+python3 -I aa/feeder/test/run_direct_test.py /tmp/pmcp-aa/feeder-host-sim [bridge-stage0/golden]   # the feeder test
 python3 -I aa/most/test/run_mux_test.py bridge-stage0/golden /tmp/pmcp-aa/mux   # ts_mux against the golden captures
 ```
 
-The direct test simulates isoTX2 with bridge-stage0's `host_mlb.c` (rate, EAGAIN or blocking, short writes, stalls,
+`run_direct_test.py` is the feeder test (stubs for the hook and dmdt, simulated isoTX2). It simulates isoTX2 with bridge-stage0's `host_mlb.c` (rate, EAGAIN or blocking, short writes, stalls,
 EIO, devctl statuses) and decodes the TS with bridge-stage0's `ts_analyse.py` (both copied to `aa/most/test/`;
 `host_mlb.c` since v15 also takes `HOST_MLB_FAIL_ERRNO` / `HOST_MLB_FAIL_REPEAT` and appends on a reopen).
 
-Test: a full `most` session (dmdt order, avcC, 60/60 AVCC frames, continuous seq, increasing time, ACK per frame), SIGKILL
-of the feeder mid-run (the watchdog hands MOST back, no bridge left behind), `analyze` mode (no dmdt and no ring, correct summary),
-ACK throttling at 200 KB/s (and the real maximum delay time), `most` mode from `feeder.conf` (path keys
-in the file are ignored).
+Its sections cover a full `most` session (dmdt order, TS decoded, continuous counters, increasing time, ACK per frame),
+ACK holds, reclaim, GOP replay, keep-alive, PTS steps, the AID map switch and, in section 22, the former host cases
+that were not about the ring: `analyze` mode (no dmdt, correct summary), the settings file (path keys ignored),
+defaults, the wait for a previous guardian, the wait for CarPlay's bridge, and SIGKILL of the feeder mid-stream (the
+guardian hands MOST back). Result at v24: 292 passed, 0 failed.
 
 Installation on the unit: `aa/README.md` (`gal` wrapper, trial start, GEM buttons). None of this has been run
 on the unit yet.
