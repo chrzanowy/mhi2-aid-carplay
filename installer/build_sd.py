@@ -124,7 +124,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2.2.1-rc.1 (user 2026-12-17): WL bundle 202612170035 (WL aa26533) = 202612152339 + event channel fixes (stale
 # commands give way to newer ones, lost channel ends the session), audio grant re-asked on a new stream (wl JAR
 # e39de2a9), airplayd fc97bb24 with the "zoom in"/"zoom out" command (#13). Not car-tested.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612170035.tar", "ae3d88c74175cb748ea79a2ecbfa0211e4ddaf7156a8ff3df8e1f5508c0aaab0", 1597440)
+# RC (local, user 2026-12-17 via WL, not car-tested): WL bundle 202612171439 (WL 03efafb, local in WL) = 202612170035 +
+# wl JAR a7acaa47 (Java review fixes: touch latency, audio grant, day/night retry); release wlcp tree: guard switches
+# the radio's Wi-Fi client off while WL runs, media/display/metadata switches removed (always on); airplayd unchanged.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612171439.tar", "a2e9afd5c69a417e71d733c50d9f7735c7178d938d959288e28d9163ac79e870", 1597440)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
