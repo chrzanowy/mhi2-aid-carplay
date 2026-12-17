@@ -231,6 +231,8 @@ wl_join_tests() {
         run status; rc_is 0
         run log-clear; rc_is 0
         run wl wl-logs-save; rc_is 1; expect_out "UNKNOWN_ACTION_wl" "exp: pmcp.sh wl is gone"
+        ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "exp card: dnsmasq button" || ok "exp card: no WL dnsmasq button"
+        run wl-dnsmasq-auth-off; rc_is 1; expect_out "WL_NOT_ON_THIS_CARD" "exp: wl-dnsmasq-auth-off refused without WL"
         restore_exact "exp Remove everything: the exact factory tree of CarPlay and AA"
         [ ! -e "$WLC" ] && ok "exp card: wlcp.sh never called (Install all, Status, log-clear, Remove everything)" || bad "calls: $(calls)"
         [ "$(cat "$W/unit/mnt/app/wlcp/bt/wlcpd" 2>/dev/null)" = keep ] && ok "exp card: WL's files untouched" || bad "exp card changed WL's files"
@@ -261,6 +263,16 @@ wl_join_tests() {
     [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "WL failure: CarPlay set stays installed" || bad "WL failure undid CarPlay"
     run status; rc_is 0
     expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
+    # RC rescue button (2.2.2-rc.1): diagnostics "WL dnsmasq authoritative off", this card's wlcp.sh switch dnsmasq-auth off
+    grep -q 'WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)' "$SDB/esd/"*.esd \
+        && ok "RC card: WL dnsmasq button on diagnostics" || bad "RC card: no WL dnsmasq button"
+    grep -q 'pmcp.sh wl-dnsmasq-auth-off' "$W/sd/menu/wl-dnsmasq-auth-off.sh" 2>/dev/null \
+        && ok "dnsmasq button runs pmcp.sh wl-dnsmasq-auth-off" || bad "dnsmasq button script: $(cat "$W/sd/menu/wl-dnsmasq-auth-off.sh" 2>/dev/null)"
+    rm -f "$WLC"; run wl-dnsmasq-auth-off; rc_is 0
+    [ "$(calls)" = "switch dnsmasq-auth off " ] && ok "dnsmasq off: the card's wlcp.sh switch dnsmasq-auth off, once" || bad "calls: $(calls)"
+    expect_out "PMCP_WL_DNSMASQ_AUTH_OFF_OK" "dnsmasq off: OK after RESULT=SWITCH_dnsmasq-auth_OFF"
+    rm -f "$WLC"; fails switch; run wl-dnsmasq-auth-off; rc_is 1; fails ""
+    expect_out "WL_DNSMASQ_AUTH_OFF_FAILED_FAKE_switch" "dnsmasq off: WL failure shown"
     mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo x > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
     rm -f "$WLC"; fails logs-clear; run log-clear; rc_is 1; fails ""
     expect_out "LOG_CLEAR_WL_FAILED_FAKE_logs-clear" "log-clear: WL failure stops"
@@ -786,8 +798,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.2.1-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.2.1-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.2.2-rc.1-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.2.2-rc.1-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in

@@ -42,11 +42,11 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.1-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.1-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
@@ -132,7 +132,11 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # (A2DP) dropped while a wireless session lives; day/night from the car's DisplayDayNightDesign), airplayd sends the
 # appearance update on a night change in a session, guard reads the time-stamped wpa_cli output, btstack wrapper
 # allows up to 3 hooked starts per unit start.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612172109.tar", "f6cfcba7ebb353fe13199f541004e205535ad2408aad6a507c306e6e8a83c809", 1607680)
+# 2.2.2-rc.1 (user 2026-12-17, not car-tested): WL bundle 202612172351 (WL 2893e61, tag wl-202612172351) =
+# 202612172109 + faster first connection (wlcpd re-sends CarPlayStartSession after a session without RECORD, no join
+# re-send while a session is offered/up, airplayd MFi certificate prefetch), guard makes the hotspot dnsmasq
+# authoritative (default ON, rescue switch dnsmasq-auth); wl JAR unchanged (fb6fe9bc).
+WL_BUNDLE_PIN = ("build/wl-bundle-202612172351.tar", "86d38c1f33e4a3aeb575c64d0fc681e5c725f9584932e9bd896225770e75a7ea", 1638400)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
@@ -799,6 +803,11 @@ def menu_entries():
         feat += [("bridge-pmcp-most", "bridge pmcp-most", "Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)"),
                  ("bridge-mathsls", "bridge mathsls", "Bridge: mathsls (fallback; from the next phone connection)"),
                  ("bridge-status", "bridge-status", "Bridge status (read-only)")]
+    # RC rescue button (2.2.2-rc.1, WL request 2026-12-17): WL's dnsmasq-auth switch off via this card's wlcp.sh.
+    # Drop for the next stable (WL then lists DNSMASQ_AUTH_OFF in OBSOLETE_SWITCH_FILES).
+    if WL_INSTALLER:
+        feat += [("wl-dnsmasq-auth-off", "wl-dnsmasq-auth-off",
+                  "WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)")]
     onoff = ([("rg-system-on", "rg-system-on", "Route guidance system on (iAP2 driver, iap2.cfg, reader)"),
               ("rg-system-off", "rg-system-off", "Route guidance system off (factory iAP2 driver and iap2.cfg)")]
              if "rg" in FW["packages"] else []) + \

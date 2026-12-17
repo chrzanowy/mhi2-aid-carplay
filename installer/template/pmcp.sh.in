@@ -317,10 +317,11 @@ manifest_get() {
 # leaves CarPlay and Android Auto as they are.
 wl_card() { [ -n "`manifest_get WL_SH`" ]; }
 
-# wl_run ACTION: run wlcp.sh ACTION; its lines are shown indented ("  wl: ..."). Returns its exit status (1 when this
-# card's wlcp.sh does not verify). WL_RESULT = its last WLCP_FAIL=... or ..._OK line.
+# wl_run ACTION [ARG [ARG2]]: run wlcp.sh ACTION (ARG, ARG2 passed on when given); its lines are shown indented
+# ("  wl: ..."). Returns its exit status (1 when this card's wlcp.sh does not verify). WL_RESULT = its last
+# WLCP_FAIL=... or ..._OK line; WL_RESLINE = its last RESULT=... line (wlcp.sh switch).
 wl_run() {
-    WL_RESULT=""
+    WL_RESULT=""; WL_RESLINE=""; _w_x1=${2:-}; _w_x2=${3:-}
     set -- "$1" `manifest_get WL_SH`
     if ! matches "$PAYLOAD/$4" "$2" "$3"; then
         WL_RESULT="WLCP_FAIL=WL_SH_DOES_NOT_VERIFY_ON_THIS_CARD"
@@ -328,14 +329,15 @@ wl_run() {
         return 1
     fi
     if [ -n "${PMCP_TEST_ROOT:-}" ]; then
-        _w_out=`WLCP_TEST_ROOT="$PMCP_TEST_ROOT" ${PMCP_TEST_KSH:-/bin/ksh} "$PAYLOAD/$4" "$1" 2>&1`; _w_rc=$?
+        _w_out=`WLCP_TEST_ROOT="$PMCP_TEST_ROOT" ${PMCP_TEST_KSH:-/bin/ksh} "$PAYLOAD/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
     else
-        _w_out=`/bin/ksh "$PAYLOAD/$4" "$1" 2>&1`; _w_rc=$?
+        _w_out=`/bin/ksh "$PAYLOAD/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
     fi
     while read _w_l; do
         [ -n "$_w_l" ] || continue
         say "  wl: $_w_l"
         case "$_w_l" in WLCP_FAIL=*|*_OK|*_OK" "*) WL_RESULT=$_w_l ;; esac
+        case "$_w_l" in RESULT=*) WL_RESLINE=$_w_l ;; esac
     done <<WLEOF
 $_w_out
 WLEOF
@@ -2904,6 +2906,19 @@ bridge_status() {
 
 # GEM diagnostics, "Bridge status (read-only)": the bridge lines of status, then this start's contract files and the
 # end of pmcp-most's own logs (all in /ramdisk; changes nothing, only the GEM log gets the output)
+# RC rescue button (2.2.2-rc.1, WL request 2026-12-17; drop for the next stable together with WL's DNSMASQ_AUTH_OFF):
+# WL's switch dnsmasq-auth set to off through this card's wlcp.sh (checked against the manifest), so wlcp-guard leaves
+# the factory hotspot dnsmasq as it is from the next unit start. Only on cards with the WL bundle.
+do_wl_dnsmasq_auth_off() {
+    wl_card || fail "WL_NOT_ON_THIS_CARD"
+    say "WL switch dnsmasq-auth off (this card's wlcp.sh):"
+    wl_run switch dnsmasq-auth off </dev/null || fail "WL_DNSMASQ_AUTH_OFF_FAILED_${WL_RESULT#WLCP_FAIL=}"
+    case "$WL_RESLINE" in
+        RESULT=SWITCH_dnsmasq-auth_OFF|RESULT=SWITCH_dnsmasq-auth_OFF" "*) say "PMCP_WL_DNSMASQ_AUTH_OFF_OK (acts from the next restart of the unit)" ;;
+        *) fail "WL_DNSMASQ_AUTH_OFF_NO_RESULT_LINE" ;;
+    esac
+}
+
 do_bridge_status() {
     if [ ! -e "$ROOT/altscreen-most-bridge" ]; then
         say "MOST bridge: none (no CarPlay map installed; $B_MAP installs it)"
@@ -3115,6 +3130,7 @@ case "$ACTION" in
     aa-keepalive)  do_aa_keepalive ;;
     bridge)        do_bridge ;;
     bridge-status) do_bridge_status ;;
+    wl-dnsmasq-auth-off) do_wl_dnsmasq_auth_off ;;
 #@@EXP_BEGIN
     most-sup)      do_most_sup ;;
     teardown)      do_teardown ;;

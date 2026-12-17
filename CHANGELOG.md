@@ -3,13 +3,29 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased (next RC)
+## v2.2.2-rc.1 (pre-release, 2026-12-18)
+
+For testers. Not yet tested in the car as a whole (the parts below say what was).
 
 - **Settings page: new row "Time on AID": Remaining time (default, as before) / Arrival time.** Arrival time is computed
   in the car's time (the head unit's clock plus the phone's remaining time), not taken from the phone, so it does not
   depend on the phone's time zone; 12/24 h follows the radio's setting. Without a car clock the AID keeps the remaining
   time. CarPlay only (wired and wireless); Android Auto unchanged. Applies within a second. `pmcp-rg` 202612172334,
   `pmcp-ui` 202612172335 (Arrival time needs this rg; the row blocks it with an older one).
+- **Wireless CarPlay (WL bundle `202612172351`, source: tag `wl-202612172351` of mhi2-wireless-carplay), faster
+  first connection:**
+  - when an AirPlay session ends before the phone starts streaming, wlcpd asks the phone again to start CarPlay
+    (after 1.5 s) instead of waiting; no extra join request while a session is offered or running;
+  - airplayd reads the MFi certificate ahead while waiting for a phone;
+  - the radio's hotspot DHCP server (dnsmasq) answers at once ("authoritative") so a phone that rejoins after a radio
+    restart gets its address without the ~9 s wait (once per radio start, in its first 2 minutes; leases kept);
+  - two riskier changes ship switched off (ending a session the phone left before streaming early; skipping the
+    channel uptime rule).
+  Reviewed (supervisor for the dnsmasq part); not car-tested yet.
+- **RC rescue button (diagnostics): "WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next
+  restart)".** If wireless CarPlay stops connecting with this RC, press it and restart the radio: dnsmasq stays as the
+  factory starts it. Runs this card's `wlcp.sh switch dnsmasq-auth off`. RC only: the next stable drops the button and
+  the flag.
 
 ## v2.2.1 (2026-12-17)
 
