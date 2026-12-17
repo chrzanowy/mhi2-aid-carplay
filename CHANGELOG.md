@@ -5,6 +5,12 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Route guidance keeps a persistent change log.** `pmcp-rg` also writes its state changes (source wired/wireless/AA,
+  guiding on/off, lanes and road present, reader errors and recoveries, rejected messages) to
+  `/mnt/ota/pmcp/logs/pmcp-rg.log` (16 KB + one older file; at most a line a second and six state lines a minute, then a count of further changes; states and counts only, no road
+  names), so they survive a restart and reach the log card without "CP save log". The RAM status files stay as they
+  are. `pmcp-rg` 202612170017.
+
 - **CarPlay logs are saved by themselves.** During every cable CarPlay session the pmcp-most dio_manager wrapper writes
   the short-lived state that only "CP save log" kept before (route guidance status, MOST contract files, supervisor
   diagnostics, speed limit state) to `cp-auto.txt` in the log root `/mnt/ota/pmcp/logs`: a minute after the session

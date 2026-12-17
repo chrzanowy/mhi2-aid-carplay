@@ -185,6 +185,18 @@ the AA block packages into the same jar. Test: `rg/lanes/TestAa11.java` (`AA11_P
 - `adapter-status.txt` keeps `road_present` of the current road. Tests: `TestRoadNext` (model, flag errors, read rate,
   the real patched factory stage), all earlier suites unchanged.
 
+## Persistent change log (2.2)
+
+`rg/lanes/rglog.py` (mode `-wl`, after `roadnext.py`) with `RgLog.java` and `TestRgLog.java`: once a second
+`LiveBridge.status()` (the bridge's own thread) still writes `adapter-status.txt` and `guidance-evidence.txt` to RAM,
+then hands its states (mode, context, phone, source wired/wl/aa, error, feed fatal, guiding, lanes present, road
+present) and counters (failures, feed errors/recoveries, evidence rejects, not applied, source changes, route clears)
+to `RgLog`. A changed state is one line in `/mnt/ota/pmcp/logs/pmcp-rg.log` at most once a second, counters alone at
+most once a minute (coalesced), at most 6 state lines a minute (a key that keeps flipping is counted as `flaps=N` on the next window's line), 16 KB then one older `.1`, only while the log directory exists (as
+`pmcp-kombi-view.log`). States and counts only: never a road name, destination or other text from the phone. Every
+error is swallowed. `cp-log-save` adds it to the CarPlay log; the log card copies the directory; "Delete saved logs"
+empties it; restore removes it.
+
 ## iAP2 driver log gate (v1.4, `rg/driver/`)
 
 Tomasz's B2 hook logs every received route guidance message byte by byte to `/dev/shmem/iap2.log`, on the iAP2 receive
