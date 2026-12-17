@@ -121,7 +121,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # RC (user 2026-12-15, not car-tested): WL bundle 202612152339 (WL e41972e, local in WL) = 202612142223 + issue #11:
 # when the stored phone is not connected, the only connected device not known to lack iAP2 is tried as the iAP2 phone
 # and stored once its iAP2 channel opens (first pairing, phone change); bridge library 672139f5; wl JAR unchanged (81583db6).
-WL_BUNDLE_PIN = ("build/wl-bundle-202612152339.tar", "77ed903ff0bae11be05d5bcb4dfd6867a0c5eb7377b2b725f81c48b02072cd9b", 1597440)
+# 2.2.1-rc.1 (user 2026-12-17): WL bundle 202612170035 (WL aa26533) = 202612152339 + event channel fixes (stale
+# commands give way to newer ones, lost channel ends the session), audio grant re-asked on a new stream (wl JAR
+# e39de2a9), airplayd fc97bb24 with the "zoom in"/"zoom out" command (#13). Not car-tested.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612170035.tar", "ae3d88c74175cb748ea79a2ecbfa0211e4ddaf7156a8ff3df8e1f5508c0aaab0", 1597440)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle

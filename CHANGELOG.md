@@ -5,6 +5,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Wireless CarPlay (WL bundle `202612170035`):** the event channel no longer stalls behind stale commands and a lost
+  channel ends the session so the phone reconnects (touch and AID map freezing, #11); media sound is asked for again
+  after a phone call-style stream such as a WhatsApp voice message (#11); steering-wheel zoom (#13).
 - **Steering-wheel zoom also over wireless CarPlay** (#13): each zoom key press also sends `zoom in` / `zoom out` to the
   wireless CarPlay daemon (127.0.0.1:57344), besides the existing wired command. Needs a WL bundle that knows
   "zoom in/out". `pmcp-zoom` 202612162358.
