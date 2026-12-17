@@ -253,8 +253,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit hint names the GEM screen "features" (was features_advanced).
     # 202612152319 (2.2, issue #12): row "Road name on AID" (Current road / Next road, ROAD_NAME_NEXT; Next needs rg >= 202612152307); our page scrolls when
     # the note would not fit under its rows (five rows); was 7b491919.
-    # 202612172049: row "Android Auto output" removed from our page (2026-12-17 pmcp.sh aa-output went too: the AA
-    # feeder is direct only); four rows, no scrolling; was 860962ae.
+    # 202612172049: row "Android Auto output" removed from our page; four rows, no scrolling; was 860962ae. The unused
+    # class AaOutputSetting is still in this JAR; its source is gone (pmcp.sh aa-output removed after 2.2.1), so the next
+    # ui build drops it (not re-pinned yet).
     "JAR_ui": (PROJ / "build/ui-mu1161-202612172049/pmcp-ui.jar",
                "f7b448200fa498f7f2e11fd3f35fe74b7bcde7a1efc10007e12339814b56b09a", 48599, "jars/pmcp-ui-202612172049.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
