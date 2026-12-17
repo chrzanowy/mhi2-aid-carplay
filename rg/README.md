@@ -74,8 +74,12 @@ all of this. Single steps in `pmcp_advanced` → `features`:
 
 ## Differences from Tomasz and things to do
 
-- Time format: Tomasz sends the time to destination. Here the cluster shows the arrival time (photo `IMG_1083`).
-  To do: respect `timeInfoType` (audit A9).
+- Time format: like Tomasz, the AID shows the remaining time by default (a design decision: it does not depend on the
+  phone's time zone). The arrival time on photo `IMG_1083` (18:42) is the factory VW navigation, not our path. Since the
+  RC after 2.2.1 the settings row "Time on AID" = Arrival time (`/mnt/persist/pmcp/AID_TIME_ARRIVAL`, rg/lanes/eta.py,
+  `AidTimeMode.java`) sends `timeInfoType` 1 with the arrival in car time: the head unit's clock (HMI date target, the
+  object behind the stock `ASLTimeAndDateServiceTarget`) plus the phone's remaining seconds, nearest minute, wrapped past
+  midnight; 12/24 h as the stock `setTimeInfo` (system time format). No car clock = remaining time. CarPlay only.
 - His installer accepts only MU1427. Ours is our own (pmcp), with hashes instead of sizes alone.
 - His reader stops for good when the driver read hangs; ours does not (reader `pmcp-r1` below).
 - Speed limit: iAP2 route guidance carries no numeric speed limit (research by

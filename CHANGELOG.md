@@ -3,6 +3,14 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased (next RC)
+
+- **Settings page: new row "Time on AID": Remaining time (default, as before) / Arrival time.** Arrival time is computed
+  in the car's time (the head unit's clock plus the phone's remaining time), not taken from the phone, so it does not
+  depend on the phone's time zone; 12/24 h follows the radio's setting. Without a car clock the AID keeps the remaining
+  time. CarPlay only (wired and wireless); Android Auto unchanged. Applies within a second. `pmcp-rg` 202612172314,
+  `pmcp-ui` 202612172318 (Arrival time needs this rg; the row blocks it with an older one).
+
 ## v2.2.1 (2026-12-17)
 
 Tested by the author in the car on the same content (experimental card, 2026-12-17): cable unplug, wireless reconnect

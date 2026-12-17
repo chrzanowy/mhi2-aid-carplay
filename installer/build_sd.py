@@ -66,8 +66,8 @@ MIB_SCREEN = "=>M.I.B.<="
 # JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
-JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612170017", "zoom": "202612162358",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612172049", "wl": "202612121212"}
+JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612172314", "zoom": "202612162358",
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612172318", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -235,8 +235,11 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # 202612170017 (2.2, user 2026-12-16): rg/lanes/rglog.py, the bridge's state changes also go to /mnt/ota/pmcp/logs/pmcp-rg.log
     # (16 KB + .1, states and counts only, rate-limited, at most 6 state lines a minute, then "flaps=N"; the RAM status
     # files unchanged); driver and iap2.cfg unchanged; was b6edbe0e.
-    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612170017/pmcp-rg.jar",
-               "050aa9af93ded924d5762ca347f83b9098b1c271c482c09c84d7b1e9215e41f9", 70585, "jars/pmcp-rg-202612170017.jar"),
+    # 202612172314 (next RC after 2.2.1, user 2026-12-17): rg/lanes/eta.py, the settings row "Time on AID" (Arrival time =
+    # car clock + the phone's remaining seconds, /mnt/persist/pmcp/AID_TIME_ARRIVAL, read at most once per second; CarPlay
+    # only; no car clock = remaining time); driver and iap2.cfg unchanged; was 050aa9af.
+    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172314/pmcp-rg.jar",
+               "aaadcc12b6f468e0d0ddb100ade2111deba71387040419b7619eefa8df20bc40", 72196, "jars/pmcp-rg-202612172314.jar"),
     # 202612162358 (#13): also "zoom in"/"zoom out" to the wireless CarPlay daemon, 127.0.0.1:57344; folder dated; was 046f4821.
     "JAR_zoom": (PROJ / "build/extras-mu1161-v2-202612162358/pmcp-zoom.jar",
                  "acb6f777c2ad7484f2dfbba6823897d352380d4746ea360bba38fe030deff3bb", 4992, "jars/pmcp-zoom-202612162358.jar"),
@@ -257,12 +260,14 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # the note would not fit under its rows (five rows); was 7b491919.
     # 202612172049: row "Android Auto output" removed from our page (pmcp.sh aa-output still works); four rows, no
     # scrolling; was 860962ae.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612172049/pmcp-ui.jar",
-               "f7b448200fa498f7f2e11fd3f35fe74b7bcde7a1efc10007e12339814b56b09a", 48599, "jars/pmcp-ui-202612172049.jar"),
+    # 202612172318: row "Time on AID" (Remaining time / Arrival time, AID_TIME_ARRIVAL; Arrival needs rg >= 202612172314);
+    # five rows again, the page scrolls; was f7b44820.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612172318/pmcp-ui.jar",
+               "52cef5cee24aa06f11d9de1a3649835ab6a1d30ac1476b1fb7a62cd1c9fa9abe", 50750, "jars/pmcp-ui-202612172318.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
-    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612170017/ipod-drvr-iap2-gated.so",
+    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172314/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
-    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612170017/iap2.cfg",
+    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172314/iap2.cfg",
                "c61407d9c6cd0d2529afedad0c9a120d5da5a504739e273bbb3dbea1e0b9b491", 6079, "rg/iap2.cfg"),
     # rgi-observer pmcp-r1 (rg/reader/, prebuilt in the repository): a stuck driver read costs one invalid record, not the reader
     "RG_READER": (PROJ / "rg/reader/prebuilt/rgi-observer",

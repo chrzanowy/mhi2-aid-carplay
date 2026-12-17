@@ -46,6 +46,7 @@ public final class TestUi {
         aaOutput();
         aidMap();
         roadName();
+        aidTime();
         uiLogRules();
         extensionPoint();
         scrollingOwnPage();
@@ -174,9 +175,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its four rows
+            // our own page still has its five rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(3) && !page.rowVisible(4) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(4) && !page.rowVisible(5) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -346,8 +347,8 @@ public final class TestUi {
             showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             WidgetList list = page.rowList();
-            check(page.rowVisible(3) && !page.rowVisible(4) && list.get_height() == 4 * SettingsPage.ROW_PITCH
-                && page.noteVisible(), "api 2: our own four rows unchanged, no scrolling, note shown");
+            check(page.rowVisible(4) && !page.rowVisible(5) && list.get_height() == SettingsPage.SCROLL_HEIGHT
+                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own five rows unchanged, scrolling, note shown");
             page.action(SettingsPage.ACTION_BACK);
 
             page.action(SettingsPage.ACTION_EXT_OPEN);
@@ -786,11 +787,12 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
-        check(page.rowSlots() == 6 && page.rowVisible(3) && !page.rowVisible(4) && page.rowList().get_itemCount() == 4
-            && page.rowList().get_height() == 4 * SettingsPage.ROW_PITCH && page.noteVisible(),
-            "four rows (Android Auto output row removed): no scrolling, note under the rows");
-        check(page.scrollbar() == null || !page.scrollbar().getParent().is_visible(), "four rows: no scroll bar");
+        check(page.rowSlots() == 6 && page.rowVisible(4) && !page.rowVisible(5) && page.rowList().get_itemCount() == 5
+            && page.rowList().get_height() == SettingsPage.SCROLL_HEIGHT && page.rowList().getMaximum() > 0 && page.noteVisible(),
+            "five rows (Time on AID added): the rows scroll so the note stays under them");
+        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "five rows: scroll bar shown");
         check("Current road".equals(page.rowValue(3)), "row 4: road name, default Current road");
+        check("Remaining time".equals(page.rowValue(4)), "row 5: time on AID, default Remaining time");
         page.action(SettingsPage.ACTION_ROW + 1);
         check(page.isPopupVisible(), "row opens the choices");
         page.action(SettingsPage.ACTION_CHOICE + 1);
@@ -1117,6 +1119,61 @@ public final class TestUi {
         check(b.blocked(0) != null && b.blocked(1) != null && error(b) != null
                 && !Files.exists(bare.resolve("mnt/persist/pmcp")), "no pmcp persist dir: blocked, nothing made");
         check(readLog().contains("ROAD_NAME_NEXT") && readLog().contains("ROAD_NAME_CURRENT"), "switch logged");
+    }
+
+    // ---------------------------------------------------------------- Time on AID (AID_TIME_ARRIVAL)
+
+    static void aidTime() throws Exception {
+        Path root = unit("aidtime");
+        Path flag = root.resolve("mnt/persist/pmcp/AID_TIME_ARRIVAL");
+        Path staged = root.resolve("mnt/persist/pmcp/AID_TIME_ARRIVAL.pmcp-new");
+        Path boot = root.resolve("mnt/app/carplaymaps/HMI_BOOT");
+        AidTimeSetting r = new AidTimeSetting(root.toString());
+        check("Time on AID".equals(r.label()) && r.count() == 2 && "Remaining time".equals(r.choice(0))
+                && "Arrival time".equals(r.choice(1)), "time: row texts");
+        check(r.current() == 0 && "Remaining time".equals(r.valueText()), "time: no flag = Remaining time (default)");
+        check(r.blocked(0) == null, "time: Remaining time always allowed while pmcp is installed");
+        check(r.blocked(1) != null, "time: no Java set: Arrival time blocked");
+        Files.write(boot, "np-8b4ce2fa+sl-37b5d948 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null && !Files.exists(flag), "time: set without rg: blocked, nothing written");
+        Files.write(boot, "np-202611291603+rg-202612170017+sl-202611041257 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) != null && error1(r) != null && !Files.exists(flag),
+                "time: rg 202612170017 (2.2.1, no flag reader): Arrival time blocked, nothing written");
+        check(r.blocked(0) == null, "time: old rg: Remaining time still allowed");
+        Files.write(boot, ("np-202611291603+rg-" + AidTimeSetting.RG_MIN_DATE + "+sl-202611041257 use=yes\n")
+                .getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "time: set with the first rg that reads the flag: free");
+        Files.write(boot, "np-202611291603+rg-202801010000 use=yes\n".getBytes(StandardCharsets.US_ASCII));
+        check(r.blocked(1) == null, "time: newer rg: free");
+        Files.write(staged, "junk".getBytes(StandardCharsets.US_ASCII));
+        check(r.select(1).startsWith("Saved") && Files.isRegularFile(flag) && r.current() == 1
+                && "Arrival time".equals(r.valueText()), "time: Arrival time saved: flag file");
+        check("arrival\n".equals(new String(Files.readAllBytes(flag), StandardCharsets.US_ASCII)) && !Files.exists(staged),
+                "time: flag content read back, old staged file gone");
+        check(r.select(1).startsWith("Saved") && Files.isRegularFile(flag) && !Files.exists(staged), "time: Arrival twice: one flag");
+        check(r.select(0).startsWith("Saved") && !Files.exists(flag) && r.current() == 0, "time: Remaining saved: flag removed");
+        check(r.select(0).startsWith("Saved"), "time: Remaining twice: fine");
+        Files.createDirectories(flag);
+        check(r.current() == -1 && "Unknown (remaining time)".equals(r.valueText()), "time: flag path is a directory: unknown");
+        check(error(r) != null, "time: directory flag: not saved");
+        Files.delete(flag);
+        boolean threw = false;
+        try {
+            r.select(2);
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        check(threw, "time: unknown choice rejected");
+        check(RoadNameSetting.rgReads("rg-202612152307") && RoadNameSetting.rgAtLeast("rg-202612172314", "202612172314")
+                && !RoadNameSetting.rgAtLeast("rg-202612172313", "202612172314"), "time: shared rg date check");
+        Path bare = tmp.resolve("aidtime-bare");
+        Files.createDirectories(bare.resolve("mnt/app/carplaymaps"));
+        Files.write(bare.resolve("mnt/app/carplaymaps/HMI_BOOT"), ("rg-" + AidTimeSetting.RG_MIN_DATE + " use=yes\n")
+                .getBytes(StandardCharsets.US_ASCII));
+        AidTimeSetting b = new AidTimeSetting(bare.toString());
+        check(b.blocked(0) != null && b.blocked(1) != null && error(b) != null
+                && !Files.exists(bare.resolve("mnt/persist/pmcp")), "time: no pmcp persist dir: blocked, nothing made");
+        check(readLog().contains("AID_TIME_ARRIVAL") && readLog().contains("AID_TIME_REMAINING"), "time: switch logged");
     }
 
     // ---------------------------------------------------------------- Android Auto output (aa-extra.conf)

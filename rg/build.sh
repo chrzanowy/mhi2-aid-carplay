@@ -40,6 +40,8 @@
 # Since 2.2 (issue #12) -wl also runs rg/lanes/roadnext.py (road name on AID: current or next road, RoadNameMode.java,
 # TestRoadNext).
 # Since 2.2 -wl also runs rg/lanes/rglog.py (persistent change log /mnt/ota/pmcp/logs/pmcp-rg.log, RgLog.java, TestRgLog).
+# Since the RC after 2.2.1 -wl also runs rg/lanes/eta.py (Time on AID: remaining or arrival time in car time, AidTimeMode.java,
+# TestAidTime).
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # do not write __pycache__ into upstream/tomasz (review 2)
 # defined before the first check that can fail (the profile and backup checks below use fail)
@@ -185,6 +187,11 @@ if [ "$MODE" != base ]; then
             python3 -I "$H/lanes/rglog.py" "$LB" "$H/lanes" || fail "rglog.py"
             EXTRA="$EXTRA $LB/RgLog.java"
             ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-log-1; WHAT="$WHAT + persistent change log"
+            # next RC after 2.2.1 (user 2026-12-17): settings row "Time on AID" = Arrival time (/mnt/persist/pmcp/AID_TIME_ARRIVAL):
+            # car clock + the phone's remaining seconds, CarPlay only; without the flag (or without a car clock) the remaining time
+            python3 -I "$H/lanes/eta.py" "$LB" "$H/lanes" || fail "eta.py"
+            EXTRA="$EXTRA $LB/AidTimeMode.java"
+            ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-log-eta-1; WHAT="$WHAT + arrival time option"
         fi
     fi
 fi
@@ -231,7 +238,7 @@ EOF
 java -cp "$W/patcher:$CP" RefCheck "$STOCK_JAR" "$W/pmcp-rg.jar"
 javac -nowarn -cp "$W/patched:$STOCK_JAR" -d "$W/tests" "$LB/TestLive.java" ${EXTRA:+"$TL"} \
     $([ $AA = yes ] && echo "$LB/TestAa.java") \
-    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java $LB/TestRgLog.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
+    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java $LB/TestRgLog.java $LB/TestAidTime.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
     $([ $MAN = yes ] && echo "$LB/TestManeuvers.java")
 java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestLive > "$W/tests/result.json" || { cat "$W/tests/result.json"; fail "TestLive"; }
 cat "$W/tests/result.json"; echo
@@ -275,7 +282,7 @@ if [ $R146 = yes ]; then
     # each in its own JVM (static evidence counters and LiveBridge.INSTANCE start fresh)
     for t in TestAa11:AA11_PASS TestReroute:REROUTE_PASS TestSourceName:SOURCE_NAME_PASS TestUturnSide:UTURN_SIDE_PASS TestPlaceholder:PLACEHOLDER_PASS \
              TestQuietQnx:QUIET_FACTORY_J9_PASS TestPmcp146:PMCP146_PASS TestComponent:COMPONENT_PASS \
-             $([ $WL = yes ] && echo TestWl:WL_PASS TestRoadNext:ROAD_NEXT_PASS); do
+             $([ $WL = yes ] && echo TestWl:WL_PASS TestRoadNext:ROAD_NEXT_PASS TestAidTime:AID_TIME_PASS); do
         c=${t%%:*}; m=${t#*:}
         java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.$c > "$W/tests/$c.txt" 2>&1 || { cat "$W/tests/$c.txt"; fail "$c"; }
         grep -q "^$m " "$W/tests/$c.txt" || fail "$c: no $m"; cat "$W/tests/$c.txt"

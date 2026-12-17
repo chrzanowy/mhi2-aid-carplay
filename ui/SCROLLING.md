@@ -73,6 +73,7 @@ Details:
 - Our own page: the four rows are in the new list; behaviour unchanged (host tests: same values, popups, saves).
   Since 2.2 (issue #12, row "Road name on AID") it has five rows: then the note line (hints, "Saved.", reasons) would
   not fit under them (5 x 91 + 20 + 100 > 549), so our own page scrolls in `SCROLL_HEIGHT` with the note under it.
+  2.2.1 removed "Android Auto output" (four rows, no scrolling); the next RC adds "Time on AID" (five rows, scrolling).
   Extension pages keep the rule "scroll above 6 rows".
   `SettingsPage` takes up to 24 own rows and up to 16 choices per row now.
 

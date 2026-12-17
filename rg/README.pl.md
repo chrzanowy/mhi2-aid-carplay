@@ -71,8 +71,12 @@ ekranie głównym. Pojedyncze kroki w `pmcp_advanced` → `features`:
 
 ## Różnice wobec Tomasza i rzeczy do zrobienia
 
-- Format czasu: Tomasz wysyła czas do celu. U nas licznik pokazuje godzinę przyjazdu (zdjęcie `IMG_1083`).
-  Do zrobienia: respektować `timeInfoType` (audyt A9).
+- Format czasu: jak u Tomasza, AID domyślnie pokazuje czas pozostały (decyzja projektowa: nie zależy od strefy czasowej
+  telefonu). Godzina przyjazdu na zdjęciu `IMG_1083` (18:42) to fabryczna nawigacja VW, nie nasza ścieżka. Od RC po 2.2.1
+  wiersz ustawień „Time on AID” = Arrival time (`/mnt/persist/pmcp/AID_TIME_ARRIVAL`, rg/lanes/eta.py, `AidTimeMode.java`)
+  wysyła `timeInfoType` 1 z godziną przyjazdu w czasie auta: zegar radia (cel daty HMI, ten sam obiekt co fabryczny
+  `ASLTimeAndDateServiceTarget`) plus sekundy do celu z telefonu, do najbliższej minuty, z przejściem przez północ;
+  12/24 h jak fabryczne `setTimeInfo`. Brak zegara auta = czas pozostały. Tylko CarPlay.
 - Jego instalator przyjmuje tylko MU1427. Nasz jest własny (pmcp), z hashami zamiast samych rozmiarów.
 - Jego czytnik kończy się na dobre, gdy odczyt ze sterownika się zawiesi; nasz nie (czytnik `pmcp-r1` niżej).
 - Ograniczenie prędkości: prowadzenie iAP2 nie przenosi liczbowego ograniczenia prędkości (badania

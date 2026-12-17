@@ -83,6 +83,11 @@ final class RoadNameSetting extends Setting {
 
     /** true when the set's rg part is "rg-DATE" with a 12-digit DATE >= RG_MIN_DATE (older rg ignores the flag). */
     static boolean rgReads(String set) {
+        return rgAtLeast(set, RG_MIN_DATE);
+    }
+
+    /** true when the set's rg part is "rg-DATE" with a 12-digit DATE >= min (shared with AidTimeSetting). */
+    static boolean rgAtLeast(String set, String min) {
         int start = 0;
         while (start <= set.length()) {
             int plus = set.indexOf('+', start);
@@ -98,7 +103,7 @@ final class RoadNameSetting extends Setting {
                         return false;
                     }
                 }
-                return date.compareTo(RG_MIN_DATE) >= 0;
+                return date.compareTo(min) >= 0;
             }
             if (plus < 0) {
                 return false;
