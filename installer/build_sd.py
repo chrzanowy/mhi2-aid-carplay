@@ -128,7 +128,7 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # wl JAR a7acaa47 (Java review fixes: touch latency, audio grant, day/night retry); release wlcp tree: guard switches
 # the radio's Wi-Fi client off while WL runs, media/display/metadata switches removed (always on); airplayd unchanged.
 # 2.2.1 (user 2026-12-17, car-tested 2026-12-17 except the btstack restart path): WL bundle 202612172109 (WL c82fd1c,
-# tag wl-stable-candidate-202612172109) = 202612171439 + wl JAR fb6fe9bc (#11: the session phone's Bluetooth audio
+# public tag wl-202612172109) = 202612171439 + wl JAR fb6fe9bc (#11: the session phone's Bluetooth audio
 # (A2DP) dropped while a wireless session lives; day/night from the car's DisplayDayNightDesign), airplayd sends the
 # appearance update on a night change in a session, guard reads the time-stamped wpa_cli output, btstack wrapper
 # allows up to 3 hooked starts per unit start.

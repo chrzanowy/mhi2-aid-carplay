@@ -16,7 +16,7 @@ exercised in the car: the Bluetooth restart path of WL (only after a Bluetooth c
   trouble: GEM `pmcp_advanced` → `diagnostics` → "Bridge: mathsls (fallback; from the next phone connection)" and then
   restart the unit (the mathsls wrapper never loads the library), or "3. Remove everything (back to factory files)".
   Experimental cards also have "Teardown shim: off/on" buttons.
-- **Wireless CarPlay (WL bundle `202612172109`):**
+- **Wireless CarPlay (WL bundle `202612172109`, source: tag `wl-202612172109` of mhi2-wireless-carplay):**
   - music no longer goes silent when the car reconnects the phone's Bluetooth audio during a wireless session: the
     phone's Bluetooth audio (A2DP) is dropped while the wireless session lives (#11);
   - day/night follows the car's light sensor during the session and switches live with the lights (before, the
