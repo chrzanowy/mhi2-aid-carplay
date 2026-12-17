@@ -1244,8 +1244,8 @@ do_aa_log_save() {
 }
 
 # Everything pmcp saves for the log card: the whole logs/ directory (AA and CarPlay logs, temp files, anything else in
-# it), the recorded phone video, a half-written AA switch file (aa-extra.conf.pmcp-new; aa-extra.conf itself is the chosen
-# AA output and stays, as do the trial and state markers), the GEM button log (gem.log emptied: this press is its first entry) and pmcp's boot log (lsd.sh appends a line each start, so it is never needed back),
+# it), the recorded phone video, a half-written AA switch file (aa-extra.conf.pmcp-new; aa-extra.conf itself holds the
+# AA switches and stays, as do the trial and state markers), the GEM button log (gem.log emptied: this press is its first entry) and pmcp's boot log (lsd.sh appends a line each start, so it is never needed back),
 # and the Wi-Fi test log left by the experimental Wi-Fi card (wifi-test.log, .log.1; its run counter stays).
 # Nothing to delete is not an error (A152: a second press showed a FAIL).
 do_log_clear() {

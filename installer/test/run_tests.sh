@@ -93,9 +93,8 @@ NAI=$(jid nai); NP=$(jid np); RG=$(jid rg); ZOOM=$(jid zoom); DN=$(jid dn); UI=$
 jf() { sed -n "s#^JAR_$1 [0-9a-f]* [0-9]* jars/##p" "$SDB/pmcp/pmcp.sh"; }
 NPF=$(jf np); RGF=$(jf rg); ZOOMF=$(jf zoom); DNF=$(jf dn); SLF=$(jf sl); UIF=$(jf ui)
 msha() { sed -n "s/^$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
-# the dio_manager wrapper button 2 installs: pmcp-most's (writes the MOST owner) on cards with pmcp-most (A227), else
-# mathsls's (8c12f697 since v1.0)
-WR_LIVE=$(msha PMCP_MOST_WRAPPER); [ -n "$WR_LIVE" ] || WR_LIVE=$(msha WRAPPER)
+# the dio_manager wrapper button 2 installs: pmcp-most's (writes the MOST owner; the only bridge since 2026-12-17)
+WR_LIVE=$(msha PMCP_MOST_WRAPPER)
 # Make this card's package $1 in the unit's set another JAR of ours (A251: not this card's, whatever it is). Part name $2
 # (default $1; another name = a package this card does not have), JAR file $3 (default pmcp-<name>-old.jar), content one
 # byte longer and date 199001010000, or with $4=same the same content under the other file name and date. The set's
@@ -694,11 +693,13 @@ PY
         args=$(sed -n 's#^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh ##p' "$m")
         case "$args" in
             verify|status|restore|confirm|retry|aa-install|cp-log-save|log-clear|"map-install $MAINV"|java-retry|java-confirm|java-update|aa-remove|aa-on|aa-confirm|aa-retry|aa-status|aa-log-save|rg-system-on|rg-system-off|rg-update|speedlimit-status|"speedlimit-mode turnto"|"speedlimit-mode street"|"speedlimit-mode off"|"install "*|"switch "*|"java-on "*|"java-off "*) ;;
-            "aa-output direct"|"aa-output ring") ;;
-            # v2.0 (A227): the MOST bridge switch on every card with pmcp-most
-            "bridge pmcp-most"|"bridge mathsls"|bridge-status)
+            # Bridge status (read-only) on every card with pmcp-most; the teardown shim off/on on every card with the shim
+            # (F4, user 2026-12-17: release cards too)
+            bridge-status)
                 [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] || bad "Bridge button without the pmcp-most payload: $args" ;;
-            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|"most-sup pmcp"|"most-sup mathsls"|"teardown off"|"teardown on"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
+            "teardown off"|"teardown on")
+                [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] || bad "Teardown button without the shim: $args" ;;
+            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
                 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) ;; *) bad "experimental button on a release card: $args" ;; esac ;;
             *) bad "unexpected button command in $(basename "$m"): $args" ;;
         esac
@@ -758,9 +759,10 @@ PY
     case "$feat" in "menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: diagnostics and the CarPlay log first" ;; *) bad "diagnostics: $feat" ;; esac
     case "$feat" in *java-*|*rg-system*|*rg-update*) bad "diagnostics still has on/off or update buttons: $feat" ;; *) ok "diagnostics: no on/off, no update buttons" ;; esac
     if [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ]; then
-        case "$feat" in *"menu/bridge-pmcp-most.sh menu/bridge-mathsls.sh menu/bridge-status.sh ") ok "diagnostics: Bridge pmcp-most, Bridge mathsls, Bridge status last (v2.0)" ;; *) bad "diagnostics: no Bridge buttons at the end: $feat" ;; esac
-        grep -q '"Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)"' "$SDB/esd/Launcher-sda0.esd" \
-            && grep -q '"Bridge: mathsls (fallback; from the next phone connection)"' "$SDB/esd/Launcher-sda0.esd" && ok "Bridge labels: pmcp-most default, mathsls fallback" || bad "Bridge labels"
+        _td=""; [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _td="menu/teardown-off.sh menu/teardown-on.sh "
+        case "$feat" in *"menu/cp-log-save.sh menu/bridge-status.sh $_td") ok "diagnostics: Bridge status${_td:+, then Teardown shim off/on} last (no Bridge switch)" ;; *) bad "diagnostics: not Bridge status${_td:+ + teardown} at the end: $feat" ;; esac
+        case "$feat" in *bridge-pmcp-most*|*bridge-mathsls*) bad "diagnostics: a Bridge switch left: $feat" ;; esac
+        grep -q '"Teardown shim: on (default; from the next unit start)"' "$SDB/esd/Launcher-sda0.esd" || [ -z "$_td" ] && ok "Teardown labels" || bad "Teardown labels"
     else
         case "$feat" in *bridge-*) bad "Bridge buttons without the pmcp-most payload: $feat" ;; *) ok "diagnostics: no Bridge buttons (no pmcp-most on this profile)" ;; esac
     fi
@@ -792,22 +794,20 @@ PY
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in
     *-exp-*)
-        [ "$aa" = "menu/aa-confirm.sh menu/aa-output-direct.sh menu/aa-output-ring.sh menu/aa-retry.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
+        [ "$aa" = "menu/aa-confirm.sh menu/aa-retry.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
             && ok "aa_advanced (experimental card): the release entries only" || bad "aa_advanced: $aa"
-        # A199 (user 2026-11-15): the MOST bridge serves CarPlay, AA and wireless, so its buttons and the AA record live on
-        # their own screen experimental
-        _br=""; [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] && _br="menu/most-sup-pmcp.sh menu/most-sup-mathsls.sh "
-        [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _br="${_br}menu/teardown-off.sh menu/teardown-on.sh "
+        # A199 (user 2026-11-15): VW encoder and AA test buttons live on their own screen experimental (no most-sup and
+        # no teardown here since 2026-12-17: one MOST supervisor; the teardown buttons are on diagnostics)
         # A/B keyframe buttons (exp only, 59aa8cd): first on the experimental screen
         _kf=""; [ -f "$SDB/pmcp/menu/map-kf5.sh" ] && _kf="menu/map-kf10.sh menu/map-kf5.sh menu/map-kf30.sh "
         xp=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen experimental/,$p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
-        [ "$xp" = "${_kf}${_br}menu/dm-diag.sh menu/dm-path-pmcp.sh menu/dm-path-factory.sh menu/dm-link-drop.sh menu/dm-link-make.sh menu/aa-capture-60.sh menu/aa-capture-off.sh menu/aa-regrant-on.sh menu/aa-regrant-off.sh menu/aa-keepalive-on.sh menu/aa-keepalive-off.sh " ] \
-            && ok "experimental:${_kf:+ keyframe A/B 5/10/30,}${_br:+ MOST supervisor on its own,} VW encoder path/link/diag, AA record on/off, AA cluster re-grant on/off" || bad "experimental: $xp"
-        sed '/^screen experimental/,$d' "$SDB/esd/Launcher-sda0.esd" | grep -q 'menu/most-sup-\|menu/dm-\|menu/aa-capture-\|menu/aa-regrant-\|menu/aa-keepalive-\|rg-aa' && bad "experimental buttons outside the experimental screen" || ok "experimental buttons only on the experimental screen"
+        [ "$xp" = "${_kf}menu/dm-diag.sh menu/dm-path-pmcp.sh menu/dm-path-factory.sh menu/dm-link-drop.sh menu/dm-link-make.sh menu/aa-capture-60.sh menu/aa-capture-off.sh menu/aa-regrant-on.sh menu/aa-regrant-off.sh menu/aa-keepalive-on.sh menu/aa-keepalive-off.sh " ] \
+            && ok "experimental:${_kf:+ keyframe A/B 5/10/30,} VW encoder path/link/diag, AA record on/off, AA cluster re-grant on/off" || bad "experimental: $xp"
+        sed '/^screen experimental/,$d' "$SDB/esd/Launcher-sda0.esd" | grep -q 'menu/dm-\|menu/aa-capture-\|menu/aa-regrant-\|menu/aa-keepalive-\|rg-aa' && bad "experimental buttons outside the experimental screen" || ok "experimental buttons only on the experimental screen"
         grep -qi 'rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says rg-aa" || ok "menu: no rg-aa" ;;
     *)
-        [ "$aa" = "menu/aa-output-direct.sh menu/aa-output-ring.sh menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
-            && ok "aa_advanced (release card): output direct/bridge, status, log save, remove (no confirm, no retry, no AA install)" || bad "aa_advanced: $aa"
+        [ "$aa" = "menu/aa-status.sh menu/aa-log-save.sh menu/aa-remove.sh " ] \
+            && ok "aa_advanced (release card): status, log save, remove (no output choice, no confirm, no retry, no AA install)" || bad "aa_advanced: $aa"
         grep -qi 'experimental\|rg-aa' <(sed -n '/^screen   =>M.I.B.<= main/,$p' "$SDB/esd/Launcher-sda0.esd") && bad "menu still says experimental or rg-aa" || ok "menu: no 'experimental', no rg-aa"
         grep -q '^AAX_' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && bad "release card carries AAX_ keys" || ok "release card: no experimental AA set" ;;
     esac
@@ -1366,11 +1366,11 @@ PEOF
     : > "$U/carplaymaps/logs/._aa-log-1.txt"; mkdir -p "$U/carplaymaps/logs/odd"; : > "$U/carplaymaps/logs/odd/x"
     mkdir -p "$P"; : > "$U/carplaymaps/logs/aa-log-9.txt.pmcp-new"; echo "boot set=x" >> "$P/boot.log"; echo "boot set=old" > "$P/boot.log.1"
     : > "$P/aa-stream.h264"; : > "$P/aa-stream.h264.idx"; : > "$P/wifi-test.log"; : > "$P/wifi-test.log.1"
-    axnew=""; [ -e "$P/aa-extra.conf" ] || { axnew=1; echo "PMCP_AA_OUTPUT=direct" > "$P/aa-extra.conf"; }
+    axnew=""; [ -e "$P/aa-extra.conf" ] || { axnew=1; echo "PMCP_AA_KEEPALIVE_MS=1000" > "$P/aa-extra.conf"; }
     : > "$P/aa-extra.conf.pmcp-new"; ax=$(h "$P/aa-extra.conf")
     run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && ok "logs deleted (also unknown files and a subdirectory)" || bad "logs left"
     [ ! -e "$P/boot.log" ] && [ ! -e "$P/boot.log.1" ] && [ ! -e "$P/aa-stream.h264" ] && [ ! -e "$P/aa-stream.h264.idx" ] && [ ! -e "$P/wifi-test.log" ] && [ ! -e "$P/wifi-test.log.1" ] && ok "boot log, phone video and Wi-Fi test log deleted" || bad "left: $(ls "$P")"
-    [ ! -e "$P/aa-extra.conf.pmcp-new" ] && [ "$(h "$P/aa-extra.conf")" = "$ax" ] && ok "log-clear: half-written AA switch file deleted, the chosen AA output kept" || bad "aa-extra.conf after log-clear"
+    [ ! -e "$P/aa-extra.conf.pmcp-new" ] && [ "$(h "$P/aa-extra.conf")" = "$ax" ] && ok "log-clear: half-written AA switch file deleted, the AA switches kept" || bad "aa-extra.conf after log-clear"
     [ -n "$axnew" ] && rm -f "$P/aa-extra.conf"
     run aa-log-clear; rc_is 0; expect_out "PMCP_LOG_CLEAR_OK (nothing saved, nothing to delete)" "second press (older name aa-log-clear): OK, nothing to delete"
     mv "$U/carplaymaps/PMCP_VERSION" "$W/pv.keep"; mkdir -p "$U/carplaymaps/logs"; echo other > "$U/carplaymaps/logs/other-mod.log"
@@ -1630,20 +1630,21 @@ PEOF
     fi   # [35b]
 
     if want 36 28; then   # section [36], needs 28
-    echo "[36] CarPlay log (diagnostics): saved for the log card (with the last bridge log), deleted with the AA logs"
+    echo "[36] CarPlay log (diagnostics): saved for the log card (with pmcp-most's logs), deleted with the AA logs"
     fresh_unit; factory=$(snapshot "$W/unit")
     run cp-log-save; rc_is 1; expect_out "CP_LOG_NEEDS_PMCP_STATE_STOCK" "factory unit: no log"
     run map-install map-square-fps40; new_start
     before=$(snapshot "$W/unit" | grep -v /logs/)
     run cp-log-save; rc_is 0; expect_out "PMCP_CP_LOG_SAVED file=logs/cp-log-1.txt" "log saved"; expect_out "supervisor_log=no" "no supervisor log yet"
-    echo "supervisor line 1" > "$W/unit/ramdisk/carplay-cluster-supervisor.log"
-    mkdir -p "$W/unit/ramdisk/carplaymaps-diagnostics"
-    { echo "bridge: MOST write failed: Not enough memory"; i=2; while [ $i -le 250 ]; do echo "bridge line $i"; i=$((i+1)); done; } \
-        > "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
+    # our supervisor's and bridge's logs in the log root (mathsls's /ramdisk logs are gone with its bridge, 2026-12-17)
+    mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo "supervisor line 1" > "$W/unit/mnt/ota/pmcp/logs/sup.log"
+    { echo "bridge: MOST write failed: Not enough memory"; i=2; while [ $i -le 2050 ]; do echo "bridge line $i"; i=$((i+1)); done; } \
+        > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
     run cp-log-save; rc_is 0; expect_out "cp-log-2.txt" "second log"; expect_out "supervisor_log=yes" "with the supervisor log"
     L2="$U/carplaymaps/logs/cp-log-2.txt"
-    grep -q "^bridge: MOST write failed: Not enough memory$" "$L2" && grep -q "^bridge line 200$" "$L2" && ! grep -q "^bridge line 201$" "$L2" \
-        && grep -q "^--- carplaymaps-diagnostics/last-supervisor.log" "$L2" && ok "log content: last bridge log, first 200 lines" || bad "cp log: last-bridge.log"
+    grep -q "^bridge: MOST write failed: Not enough memory$" "$L2" && grep -q "^bridge line 2000$" "$L2" && ! grep -q "^bridge line 2001$" "$L2" \
+        && grep -q "^--- logs/bridge.log (first 2000 lines)" "$L2" && ok "log content: pmcp-most's bridge log, first 2000 lines" || bad "cp log: bridge.log"
+    grep -q "carplaymaps-diagnostics\|carplay-cluster-supervisor.log" "$L2" && bad "cp log: a section of mathsls's logs" || ok "cp log: no mathsls log sections"
     grep -q "^supervisor line 1$" "$L2" && grep -q "^--- state: VIDEO" "$L2" && [ "$(tail -1 "$L2")" = "--- end" ] && ok "log content: state, supervisor log, complete" || bad "cp log content"
     ! grep -q "^--- logs/pmcp-kombi-view.log" "$L2" && ! grep -q "^--- logs/pmcp-ui.log" "$L2" && ok "log content: no AID view or ui section without those logs" || bad "cp log: empty view/ui section"
     JL="$W/unit/mnt/ota/pmcp/logs"; mkdir -p "$JL"   # the Java logs (2026-11-29: log root, no longer /ramdisk)
@@ -1798,32 +1799,22 @@ PEOF
     aaf() { (cd "$U/carplaymaps/aa" && for f in *; do echo "$f $(h "$f")"; done); ls "$P" 2>/dev/null | grep '^aa-ok\.\|^aa-trial\.'; ls "$RDK" 2>/dev/null | grep '^pmcp-aa-trial\.'; }
     fi   # [40]
     if want 45 17 40; then   # section [45], needs 17 40
-    echo "[45] AA 1.0: main menu 3 installs the direct set; the output switch changes no set file, no AA_BOOT, no marker (no trial)"
+    echo "[45] AA 1.0: main menu 3 installs the direct set; the AA switches change no set file, no AA_BOOT, no marker (no trial)"
     fresh_unit; factory=$(snapshot "$W/unit")
     ! grep -q '^AAX_' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && ok "no experimental AA set: AA 1.0 is the stable one" || bad "AAX_ key on the card"
-    run aa-output direct; rc_is 1; expect_out "AA_SWITCH_NEEDS_THIS_CARDS_AA_SET_ON_off" "output switch without AA refused"
+    run aa-output direct; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_aa-output" "no AA output choice (user 2026-12-17)"
     run map-install map-square-fps40; feat; run aa-install; rc_is 0; S=$(cat "$U/carplaymaps/aa/AA_BOOT")
     case "$S" in gamma-*-"$(echo "$SF" | cut -c1-8)"-*) ok "3: the set id carries the AA 1.0 feeder: $S" ;; *) bad "set $S" ;; esac
     [ "$(h "$U/carplaymaps/aa/aa-most-feeder")" = "$SF" ] && grep -qx 'PMCP_AA_OUTPUT=direct' "$U/carplaymaps/aa/feeder.conf" \
         && ok "3: AA 1.0 feeder, its feeder.conf says direct" || bad "3: feeder or feeder.conf"
+    [ ! -e "$P/aa-extra.conf" ] && ok "3: no switch file" || bad "3 wrote aa-extra.conf: $(cat "$P/aa-extra.conf")"
     new_start; o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "first connection: trial" || bad "AA: $o"
     run confirm; rc_is 0; expect_out "PMCP_AA_CONFIRM_OK set=$S" "5 confirms"
-    before=$(aaf); tree0=$(snapshot "$W/unit" | grep -v '/ramdisk/\|/mnt/persist/pmcp/aa-extra.conf\|/mnt/persist/pmcp/gem.log')
-    run aa-output ring; rc_is 0; expect_out "PMCP_AA_OUTPUT_OK output=ring" "aa-output ring"
-    ! grep -q 'TRIAL' "$W/out" && ok "no trial for an output change (A153)" || bad "trial message: $(cat "$W/out")"
-    grep -qx 'PMCP_AA_OUTPUT=ring' "$P/aa-extra.conf" && ok "aa-extra.conf: PMCP_AA_OUTPUT=ring" || bad "aa-extra.conf: $(cat "$P/aa-extra.conf" 2>&1)"
-    [ "$before" = "$(aaf)" ] && [ "$tree0" = "$(snapshot "$W/unit" | grep -v '/ramdisk/\|/mnt/persist/pmcp/aa-extra.conf\|/mnt/persist/pmcp/gem.log')" ] \
-        && ok "(a) ring: only aa-extra.conf changed (set files, AA_BOOT, markers, everything else as before)" || bad "(a) the switch changed: $(aaf)"
-    new_start; o=$(gal_start); [ "$o" = "$HOOKEDY" ] && ok "after the switch: still confirmed, hooked without a trial" || bad "AA: $o"
-    before=$(aaf)   # new_start cleared this start's RAM trial marker
-    run aa-output direct; rc_is 0; [ "$before" = "$(aaf)" ] && grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" \
-        && ok "(a) direct again: only aa-extra.conf" || bad "(a) direct: $(aaf)"
-    run aa-output bogus; rc_is 1; expect_out "AA_OUTPUT_MUST_BE_direct_OR_ring" "aa-output: unknown value refused"
-    grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" && ok "refused value: file unchanged" || bad "aa-extra.conf changed"
-    run aa-status; expect_out "^AA switches: PMCP_AA_OUTPUT=direct $" "aa-status shows the switch (no tr on the unit)"
+    before=$(aaf)
     if [ $EXPCARD = yes ]; then
-        run aa-capture 60; rc_is 0; grep -qx 'PMCP_AA_CAPTURE_S=60' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" \
-            && ok "experimental card: recording on, output kept" || bad "aa-extra.conf: $(cat "$P/aa-extra.conf")"
+        run aa-capture 60; rc_is 0; grep -qx 'PMCP_AA_CAPTURE_S=60' "$P/aa-extra.conf" \
+            && ok "experimental card: recording on" || bad "aa-extra.conf: $(cat "$P/aa-extra.conf")"
+        run aa-status; expect_out "^AA switches: PMCP_AA_CAPTURE_S=60 $" "aa-status shows the switch (no tr on the unit)"
         [ "$before" = "$(aaf)" ] && ok "recording: no marker or set file changed" || bad "recording changed: $(aaf)"
         run aa-capture 5; rc_is 1; expect_out "AA_CAPTURE_MUST_BE_60_OR_off" "aa-capture: unknown value refused"
         run aa-capture off; rc_is 0; grep -qx 'PMCP_AA_CAPTURE_S=0' "$P/aa-extra.conf" && ok "recording off" || bad "capture off"
@@ -1832,11 +1823,9 @@ PEOF
         # AA set is recognised by it)
         gal0=$(h "$U/eso/bin/apps/gal")
         run aa-regrant on; rc_is 0; expect_out "PMCP_AA_REGRANT_OK regrant=on" "aa-regrant on"
-        grep -qx 'PMCP_AA_SEC_REASSERT=3' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" \
+        grep -qx 'PMCP_AA_SEC_REASSERT=3' "$P/aa-extra.conf" \
             && grep -qx 'PMCP_AA_CAPTURE_S=0' "$P/aa-extra.conf" && ok "re-grant on: the other switches kept" || bad "aa-extra.conf: $(cat "$P/aa-extra.conf")"
         [ "$before" = "$(aaf)" ] && [ "$gal0" = "$(h "$U/eso/bin/apps/gal")" ] && ok "re-grant: no marker, set file or wrapper changed (no trial)" || bad "re-grant changed: $(aaf)"
-        run aa-output ring; rc_is 0; grep -qx 'PMCP_AA_SEC_REASSERT=3' "$P/aa-extra.conf" && ok "re-grant kept when the output changes" || bad "re-grant lost: $(cat "$P/aa-extra.conf")"
-        run aa-output direct; rc_is 0
         run aa-capture 60; rc_is 0; grep -qx 'PMCP_AA_SEC_REASSERT=3' "$P/aa-extra.conf" && ok "re-grant kept when recording changes" || bad "re-grant lost on capture"
         run aa-capture off; rc_is 0
         run aa-regrant maybe; rc_is 1; expect_out "AA_REGRANT_MUST_BE_on_OR_off" "aa-regrant: unknown value refused"
@@ -1846,7 +1835,7 @@ PEOF
         # A215-AA: feeder v17 keep-alive switch (PMCP_AA_KEEPALIVE_MS 1000|0 in aa-extra.conf), the other lines kept
         run aa-keepalive off; rc_is 0; expect_out "PMCP_AA_KEEPALIVE_OK keepalive=off" "aa-keepalive off"
         grep -qx 'PMCP_AA_KEEPALIVE_MS=0' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_SEC_REASSERT=0' "$P/aa-extra.conf" \
-            && grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_CAPTURE_S=0' "$P/aa-extra.conf" \
+            && grep -qx 'PMCP_AA_CAPTURE_S=0' "$P/aa-extra.conf" \
             && ok "keep-alive off: the other switches kept" || bad "aa-extra.conf: $(cat "$P/aa-extra.conf")"
         [ "$before" = "$(aaf)" ] && ok "keep-alive: no marker or set file changed (no trial)" || bad "keep-alive changed: $(aaf)"
         run aa-regrant on; rc_is 0; grep -qx 'PMCP_AA_KEEPALIVE_MS=0' "$P/aa-extra.conf" && ok "keep-alive kept when re-grant changes" || bad "keep-alive lost: $(cat "$P/aa-extra.conf")"
@@ -1861,8 +1850,22 @@ PEOF
     fi
     run aa-on-exp; rc_is 1; expect_out "AA_EXPERIMENTAL_NOT_ON_THIS_CARD" "aa-on-exp: no experimental set since AA 1.0"
     run aa-install; rc_is 0; expect_out "PMCP_AA_INSTALL_OK (already installed" "3 again: nothing to do"
-    grep -qx 'PMCP_AA_OUTPUT=direct' "$P/aa-extra.conf" && ok "3 with this card's set: switch kept" || bad "3 dropped the switch"
+    [ "$before" = "$(aaf)" ] && ok "3 again: no marker or set file changed" || bad "3 again changed: $(aaf)"
     run aa-remove; rc_is 0; run aa-install; rc_is 0; [ ! -e "$P/aa-extra.conf" ] && ok "3 after AA remove: no switch file, the set's default" || bad "aa-extra.conf left"
+    # (b) an earlier card's switch file with the AA output choice (gone 2026-12-17) and a recording switch: 3 drops the
+    # output line and keeps the recording switch (the feeder writes to MOST itself, direct only)
+    run aa-remove; rc_is 0
+    printf '# AA switches
+PMCP_AA_OUTPUT=ring
+PMCP_AA_CAPTURE_S=60
+' > "$P/aa-extra.conf"
+    run aa-install; rc_is 0; expect_out "AA output: pmcp's MOST writer (the only one now; the earlier output choice was dropped)" "(b) 3 says the output choice is gone"
+    ! grep -q 'PMCP_AA_OUTPUT' "$P/aa-extra.conf" && grep -qx 'PMCP_AA_CAPTURE_S=60' "$P/aa-extra.conf" && [ ! -e "$P/aa-extra.conf.pmcp-new" ] \
+        && ok "(b) 3: PMCP_AA_OUTPUT=ring gone, PMCP_AA_CAPTURE_S=60 kept" || bad "(b) aa-extra.conf: $(cat "$P/aa-extra.conf" 2>&1)"
+    grep -qx 'PMCP_AA_OUTPUT=direct' "$U/carplaymaps/aa/feeder.conf" && ok "(b) feeder.conf of the set untouched (direct)" || bad "(b) feeder.conf"
+    # only the output line: the file goes
+    run aa-remove; rc_is 0; echo "PMCP_AA_OUTPUT=direct" > "$P/aa-extra.conf"
+    run aa-install; rc_is 0; [ ! -e "$P/aa-extra.conf" ] && ok "(b) 3: a file with only the output line is removed" || bad "(b) left: $(cat "$P/aa-extra.conf")"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [45]
 
@@ -1907,22 +1910,22 @@ PEOF
     start_unit
     reinst; rc_is 0; expect_out "REINSTALL_NOTHING_INSTALLED_USE_2_3_4" "factory unit: nothing to reinstall"; expect_out "PMCP_FAIL=REINSTALL_NO_PLAN" "factory unit: stops"
     [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "factory unit: nothing changed" || bad "reinstall changed a factory unit"
-    # a unit with a non-default layout, rg + nai np sl (sl in turnto mode), AA with the CarPlay-bridge output, an earlier
-    # np and an earlier AA set (as another card left them)
+    # a unit with a non-default layout, rg + nai np sl (sl in turnto mode), AA with an earlier card's output choice ring
+    # (gone 2026-12-17), an earlier np and an earlier AA set (as another card left them)
     run map-install map-clean; rc_is 0; run rg-system-on; rc_is 0
     for p in nai np rg sl; do run java-on $p; rc_is 0; done
     new_start; unit_boot > /dev/null; run java-confirm; rc_is 0; run speedlimit-mode turnto; rc_is 0
-    run aa-install; rc_is 0; run aa-output ring; rc_is 0
+    run aa-install; rc_is 0; echo "PMCP_AA_OUTPUT=ring" > "$W/unit/mnt/persist/pmcp/aa-extra.conf"
     old_java np; printf x >> "$U/carplaymaps/aa/libgal_hook.so"; echo "gamma-0a1b2c3d-5d2a0a02-716516eb" > "$U/carplaymaps/aa/AA_BOOT"
     reinst; rc_is 0; expect_out "PMCP_REINSTALL_OK" "reinstall done"
     expect_out "PMCP_PLAN map-install map-clean" "plan keeps the map layout"; expect_out "PMCP_PLAN java-on sl" "plan keeps sl"
-    expect_out "PMCP_PLAN aa-output ring" "plan keeps the AA output"; expect_out "speed-limit mode now: turnto" "the speed-limit mode is reported"
+    grep -q "PMCP_PLAN aa-output" "$W/out" && bad "plan still has an AA output step" || ok "plan: no AA output step"; expect_out "speed-limit mode now: turnto" "the speed-limit mode is reported"
     expect_out "PMCP_RESTORE_OK" "restore ran first"
     [ "$(cat "$U/carplaymaps/VARIANT")" = map-clean ] && ok "layout map-clean back" || bad "layout: $(cat "$U/carplaymaps/VARIANT")"
     [ "$(cut -d' ' -f1 "$U/carplaymaps/HMI_BOOT")" = "$NAI+$NP+$RG+$(jid sl)" ] && ok "the same packages, this card's versions" || bad "set: $(cat "$U/carplaymaps/HMI_BOOT")"
     [ ! -e "$U/eso/hmi/lsd/jars/pmcp-np-old.jar" ] && [ "$(h "$U/eso/hmi/lsd/jars/$NPF")" = "$(jsha np)" ] && ok "earlier np gone" || bad "JARs: $(ls "$U/eso/hmi/lsd/jars" | grep pmcp | tr '\n' ' ')"
-    [ "$(h "$U/carplaymaps/aa/libgal_hook.so")" = "$(msha AA_HOOK)" ] && grep -qx 'PMCP_AA_OUTPUT=ring' "$W/unit/mnt/persist/pmcp/aa-extra.conf" \
-        && ok "this card's AA set, output ring kept" || bad "AA after reinstall"
+    [ "$(h "$U/carplaymaps/aa/libgal_hook.so")" = "$(msha AA_HOOK)" ] && ! grep -q 'PMCP_AA_OUTPUT' "$W/unit/mnt/persist/pmcp/aa-extra.conf" 2>/dev/null \
+        && ok "this card's AA set, no output choice left" || bad "AA after reinstall"
     [ ! -e "$W/unit/mnt/persist/pmcp/native-speedlimit-mode" ] && ok "speed-limit mode set again only after Confirm" || bad "mode file written without a confirmed set"
     run status; expect_out "Unit state: JAVA" "after reinstall: JAVA"; expect_out "Android Auto: on mode=gamma" "after reinstall: AA on"
     o=$(unit_boot); case "$o" in "boot=trial "*) ok "first start is a trial" ;; *) bad "boot: $o" ;; esac
@@ -1933,37 +1936,46 @@ PEOF
     fresh_unit
     fi   # [56]
 
-    if want 57; then   # section [57]
-    echo "[57] MOST bridge: pmcp-most default, mathsls fallback (every card with pmcp-most)"
+    if want 57 17; then   # section [57], needs 17
+    echo "[57] MOST bridge: pmcp-most, the only one (user 2026-12-17); an earlier card's mathsls bridge is replaced by 2 and 1"
     MAN57=$(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh")
-    msha() { echo "$MAN57" | sed -n "s/^$1 \([0-9a-f]*\) .*/\1/p"; }
-    BR_M=$(msha BRIDGE); BR_P=$(msha PMCP_MOST); WR_M=$(msha WRAPPER); WR_P=$(msha PMCP_MOST_WRAPPER)
-    SU_M=$(msha SUPERVISOR); SU_P=$(msha PMCP_MOST_SUP)
+    BR_P=$(msha PMCP_MOST); WR_P=$(msha PMCP_MOST_WRAPPER); SU_P=$(msha PMCP_MOST_SUP)
+    # mathsls's bridge, supervisor and wrapper of the cards up to 2.2.1: recognition constants in pmcp.sh (no payload file);
+    # the files themselves from upstream/mathsls (install.sh clones it for the CarPlay pairing files)
+    oldc() { sed -n "s/^.*OLD_MATHSLS_$1_SHA=\"\([0-9a-f]*\)\".*/\1/p" "$SDB/pmcp/pmcp.sh"; }
+    OLD_BR=$(oldc BRIDGE); OLD_SU=$(oldc SUP); OLD_WR=$(oldc WRAPPER)
+    MS_UP="$REPO/upstream/mathsls/$(pf mathsls_payload)"
+    MS_BR="$MS_UP/profiles/$(pf id)/$(pf cluster)/altscreen-most-bridge"; MS_SU="$MS_UP/common/carplay-cluster-supervisor"
+    MS_WR="$MS_UP/common/dio_manager.wrapper.sh"
     AB="$U/carplaymaps/altscreen-most-bridge"; LDIO="$U/eso/bin/apps/dio_manager"; MK="$W/unit/mnt/persist/pmcp/most-bridge"
     SV="$U/carplaymaps/carplay-cluster-supervisor"; SM="$W/unit/mnt/persist/pmcp/most-sup"
     MSD="$W/unit/ramdisk/most-src"
     EXP57=no; case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) EXP57=yes ;; esac
-    if [ -z "$BR_P" ]; then
-        [ "$PMCP_PROFILE" != MU1161 ] || bad "MU1161 card without the pmcp-most payload"
-        ls "$SDB/pmcp/menu" | grep -q '^bridge-' && bad "card without pmcp-most has Bridge buttons" || ok "no pmcp-most: no Bridge buttons"
-        [ ! -e "$SDB/pmcp/payload/pmcp-most" ] && [ -z "$WR_P" ] && [ -z "$SU_P" ] && ok "no pmcp-most payload, wrapper or supervisor" || bad "pmcp-most files without PMCP_MOST"
-        start_unit; run map-install map-square-fps40; rc_is 0
-        [ "$(h "$AB")" = "$BR_M" ] && [ "$(h "$LDIO")" = "$WR_M" ] && [ ! -e "$U/carplaymaps/bridge" ] && ok "install: mathsls files only" || bad "install without pmcp-most"
-        run bridge pmcp-most; rc_is 1; expect_out "BRIDGE_SWITCH_NOT_ON_THIS_CARD" "bridge switch refused without pmcp-most"
-        run status; grep -q "MOST bridge" "$W/out" && bad "status shows a MOST bridge line without pmcp-most" || ok "status: no MOST bridge line"
-        restore_exact "no pmcp-most: restore gives the exact factory tree"
-    else
-        [ -n "$SU_P" ] && [ "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup")" = "$SU_P" ] && ok "payload: pmcp-most-sup pinned" || bad "pmcp-most-sup payload"
-        [ "$(h "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge")" = "$(h "$PROJ/bridge/prebuilt/altscreen-most-bridge")" ] \
-            && [ "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup")" = "$(h "$PROJ/bridge/prebuilt/pmcp-most-sup")" ] \
-            && ok "payload: the bridge and the supervisor are bridge/prebuilt's" || bad "payload not from bridge/prebuilt"
-        if [ $EXP57 = no ]; then
-            ls "$SDB/pmcp/menu" | grep -q '^most-sup-\|^dm-' && bad "release card has most-sup or dm buttons" || ok "release card: Bridge buttons, no most-sup or dm buttons"
-            start_unit; run map-install map-square-fps40; rc_is 0
-            run most-sup pmcp; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_most-sup" "release card: no most-sup action"
-            run dm-path pmcp; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_dm-path" "release card: no dm-path action"
-            restore_exact "release card: restore from pmcp-most gives the exact factory tree"
-        fi
+    [ -n "$BR_P" ] && [ -n "$WR_P" ] && [ -n "$SU_P" ] && ok "manifest: the pmcp-most set (bridge, wrapper, supervisor)" || bad "card without the pmcp-most set"
+    echo "$MAN57" | grep -q '^BRIDGE \|^SUPERVISOR \|^WRAPPER ' && bad "manifest still has mathsls's BRIDGE, SUPERVISOR or WRAPPER" \
+        || ok "manifest: none of mathsls's bridge, supervisor, wrapper"
+    [ ! -e "$SDB/pmcp/payload/common/altscreen-most-bridge" ] && [ ! -e "$SDB/pmcp/payload/common/carplay-cluster-supervisor" ] \
+        && [ ! -e "$SDB/pmcp/payload/common/dio_manager.wrapper.sh" ] && ok "payload: none of mathsls's three files" || bad "payload: mathsls bridge files left"
+    [ -n "$(msha SEC)" ] && [ -n "$(msha PAIR_HELPER)" ] && [ -n "$(msha PAIR_CORE)" ] && ok "manifest: mathsls's CarPlay pairing files stay" || bad "pairing files missing"
+    [ "$OLD_BR" = fed7dce45f923384fec47861c448b753913f0561ed7e2a279860a5d13f8a44f4 ] && [ "$OLD_SU" = 8e6ac3a85f04c3faca4850c9f09021bdd628fa1653d718f9c3db3be9d8057569 ] \
+        && [ "$OLD_WR" = 8c12f6974adf9c8c9eb746e7d033e7fb35a9605e49c31ff2129e8ba938b2633d ] && ok "pmcp.sh: recognition constants of mathsls's bridge, supervisor, wrapper" || bad "OLD_MATHSLS constants: $OLD_BR $OLD_SU $OLD_WR"
+    _hm=$(sed -n "/^HASHMAP='/,/^'/p" "$SDB/pmcp/pmcp.sh")
+    for _x in "$OLD_BR" "$OLD_SU" "$OLD_WR"; do echo "$_hm" | grep -q "^$_x [0-9a-f]\{40\}$" || bad "HASHMAP: no SHA-1 for ${_x:0:8}"; done
+    ls "$SDB/pmcp/menu" | grep -q '^bridge-pmcp-most\|^bridge-mathsls\|^most-sup-\|^aa-output-' && bad "card has Bridge switch, most-sup or AA output buttons" \
+        || ok "no Bridge switch, most-sup or AA output buttons"
+    [ -f "$SDB/pmcp/menu/bridge-status.sh" ] && ok "Bridge status (read-only) stays" || bad "no bridge-status button"
+    [ "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup")" = "$SU_P" ] && ok "payload: pmcp-most-sup pinned" || bad "pmcp-most-sup payload"
+    [ "$(h "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge")" = "$(h "$PROJ/bridge/prebuilt/altscreen-most-bridge")" ] \
+        && [ "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup")" = "$(h "$PROJ/bridge/prebuilt/pmcp-most-sup")" ] \
+        && ok "payload: the bridge and the supervisor are bridge/prebuilt's" || bad "payload not from bridge/prebuilt"
+    start_unit; run map-install map-square-fps40; rc_is 0
+    run bridge pmcp-most; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_bridge" "no bridge switch action"
+    run most-sup pmcp; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_most-sup" "no most-sup action"
+    if [ $EXP57 = no ]; then
+        ls "$SDB/pmcp/menu" | grep -q '^dm-' && bad "release card has dm buttons" || ok "release card: no dm buttons"
+        run dm-path pmcp; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_dm-path" "release card: no dm-path action"
+    fi
+    restore_exact "restore from pmcp-most gives the exact factory tree"
         # one start of the live dio_manager file in the fake unit (supervisor and pairing helper not started); prints
         # "exec pid=N" for the pid that dio_manager would get (the wrapper's own, exec keeps it)
         dio_start() {
@@ -1977,43 +1989,36 @@ PEOF
             [ -f "$1" ] && [ "$(wc -l < "$1" | tr -d ' ')" = 1 ] && [ "$(wc -c < "$1" | tr -d ' ')" -le 255 ] \
                 && awk 'NR==1 && $1=="v=1" { for (i = 1; i <= NF; i++) if ($i !~ /^[a-z_]+=[A-Za-z0-9_-]+$/) exit 1; exit 0 } { exit 1 }' "$1"
         }
-        # the full pmcp-most set (bridge, wrapper, our supervisor) and every kept copy
+        # the full pmcp-most set (bridge, wrapper, our supervisor), its kept copies, and nothing of mathsls's bridge
         pm_set() {
             [ "$(h "$AB")" = "$BR_P" ] && [ -x "$AB" ] && [ "$(h "$LDIO")" = "$WR_P" ] && [ -x "$LDIO" ] && [ "$(h "$SV")" = "$SU_P" ] && [ -x "$SV" ]
         }
-        ms_set() {
-            [ "$(h "$AB")" = "$BR_M" ] && [ -x "$AB" ] && [ "$(h "$LDIO")" = "$WR_M" ] && [ -x "$LDIO" ] && [ "$(h "$SV")" = "$SU_M" ] && [ -x "$SV" ]
-        }
         kept_ok() {
-            [ "$(h "$U/carplaymaps/bridge/mathsls")" = "$BR_M" ] && [ "$(h "$U/carplaymaps/bridge/pmcp-most")" = "$BR_P" ] \
-                && [ "$(h "$U/carplaymaps/bridge/dio_manager.wrapper-pmcp-most.sh")" = "$WR_P" ] \
-                && [ "$(h "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls")" = "$SU_M" ] && [ "$(h "$U/carplaymaps/bridge/pmcp-most-sup")" = "$SU_P" ]
+            [ "$(h "$U/carplaymaps/bridge/pmcp-most")" = "$BR_P" ] && [ "$(h "$U/carplaymaps/bridge/dio_manager.wrapper-pmcp-most.sh")" = "$WR_P" ] \
+                && [ "$(h "$U/carplaymaps/bridge/pmcp-most-sup")" = "$SU_P" ]
+        }
+        no_ms() {
+            [ ! -e "$U/carplaymaps/bridge/mathsls" ] && [ ! -e "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls" ] \
+                && [ ! -e "$U/carplaymaps/dio_manager.wrapper.sh" ] && [ ! -e "$MK" ] && [ ! -e "$SM" ]
         }
         deadpid=$($SH -c 'echo $$')
         start_unit
-        run bridge pmcp-most; rc_is 1; expect_out "BRIDGE_NEEDS_PMCP_MAP_STATE_STOCK" "factory unit: refused"
-        if [ $EXP57 = yes ]; then
-            run teardown off; rc_is 1; expect_out "TEARDOWN_NEEDS_PMCP_MAP_STATE_STOCK" "factory unit: teardown off refused"
-            [ ! -e "$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF" ] && ok "factory unit: no teardown flag written" || bad "flag written on a factory unit"
-        fi
+        run teardown off; rc_is 1; expect_out "TEARDOWN_NEEDS_PMCP_MAP_STATE_STOCK" "factory unit: teardown off refused"
+        [ ! -e "$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF" ] && ok "factory unit: no teardown flag written" || bad "flag written on a factory unit"
         run bridge-status; rc_is 0; expect_out "^MOST bridge: none (no CarPlay map installed" "bridge-status on a factory unit: no bridge"
-        [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "factory unit: nothing written" || bad "refused switch wrote files"
-        run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge: pmcp-most with the pmcp MOST supervisor (default" "2 says pmcp-most is the default"
-        pm_set && [ ! -e "$MK" ] && [ ! -e "$SM" ] && ok "install: pmcp-most, its wrapper and our supervisor, no marker (card default)" || bad "install: bridge files"
-        kept_ok && ok "install: both bridges, both supervisors and the pmcp-most wrapper kept in carplaymaps/bridge" || bad "install: kept copies"
-        [ "$(h "$U/carplaymaps/dio_manager.wrapper.sh")" = "$WR_M" ] && ok "install: mathsls's wrapper copy in carplaymaps as before" || bad "carplaymaps/dio_manager.wrapper.sh"
+        [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "factory unit: nothing written" || bad "refused action wrote files"
+        run map-install map-square-fps40; rc_is 0; expect_out "^MOST bridge: pmcp-most with the pmcp MOST supervisor$" "2 says pmcp-most"
+        pm_set && no_ms && ok "install: pmcp-most, its wrapper and our supervisor; nothing of mathsls's bridge, no marker" || bad "install: bridge files"
+        kept_ok && ok "install: the bridge, the supervisor and the wrapper kept in carplaymaps/bridge" || bad "install: kept copies"
         [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && ok "install: no staging leftovers" || bad "leftovers: $(find "$W/unit" -name '*.pmcp-new')"
-        run status; expect_out "^MOST bridge: pmcp-most (${BR_P:0:8}, default)$" "status: pmcp-most and its sha8"
-        expect_out "dio_manager wrapper: pmcp-most (writes the MOST owner); wanted: pmcp-most (card default)" "status: pmcp-most wrapper, card default"
-        expect_out "MOST supervisor: pmcp; wanted: pmcp" "status: our supervisor"
-        grep -q "not the wanted set" "$W/out" && bad "status calls a complete install unfinished" || ok "status: set complete"
+        run status; expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "status: pmcp-most and its sha8"
+        expect_out "^  dio_manager wrapper: pmcp-most (writes the MOST owner)$" "status: pmcp-most wrapper"
+        expect_out "^  MOST supervisor: pmcp$" "status: our supervisor"
+        grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "status calls a complete install unfinished or names mathsls" || ok "status: set complete, no mathsls"
         expect_out "Unit state: VIDEO" "pmcp-most wrapper: the map part is ours (VIDEO)"
         before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
         run map-install map-square-fps40; rc_is 0; expect_out "already installed: variant map-square-fps40, nothing changed" "2 again: already installed"
         [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "2 again changes no file" || bad "2 again changed files"
-        run bridge pmcp-most; rc_is 0; expect_out "PMCP_BRIDGE_OK bridge=pmcp-most (${BR_P:0:8}) supervisor=pmcp" "Bridge pmcp-most: the choice is kept"
-        pm_set && [ "$(cat "$MK")" = pmcp-most ] && ok "Bridge pmcp-most: same files, marker pmcp-most" || bad "Bridge pmcp-most files"
-        run bridge pmcp-most; rc_is 0; expect_out "already in use, nothing changed" "Bridge pmcp-most again: already"
 
         echo "  - wrapper: MOST contract owner and wired.session"
         grep -Eq '(^|[^a-z_-])(printf|tr|cut)( |$)' "$LDIO" && bad "pmcp-most wrapper uses printf/tr/cut" || ok "pmcp-most wrapper: no printf, tr, cut"
@@ -2087,12 +2092,11 @@ PEOF
         before=$(cat "$CA" "$CA.1" "$CA.2" | shasum); : > "$W/cpalive"; ca_run "$CAL"; sleep 1; rm -f "$W/cpalive"; ca_wait_exit 5
         [ "$before" = "$(cat "$CA" "$CA.1" "$CA.2" | shasum)" ] && ok "run without carplay0: no snapshot, ring unchanged" || bad "ring changed without a session"
         # size cap: a big diagnostics file is cut at 24 KB, marked
-        mkdir -p "$W/unit/ramdisk/carplaymaps-diagnostics"
-        awk 'BEGIN { for (i = 0; i < 400; i++) { s = ""; for (j = 0; j < 20; j++) s = s "0123456789"; print i, s } }' > "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
+        awk 'BEGIN { for (i = 0; i < 400; i++) { s = ""; for (j = 0; j < 20; j++) s = s "0123456789"; print i, s } }' > "$RG/guidance-evidence.txt"
         : > "$W/cp0"; : > "$W/cpalive"; ca_run "$CAL"; sleep 1; rm -f "$W/cp0" "$W/cpalive"; ca_wait_exit 6
         sz=$(wc -c < "$CA" | tr -d ' ')
         [ "$sz" -le 24700 ] && grep -q '^--- truncated at 24576 bytes$' "$CA" && ok "snapshot capped at 24 KB ($sz B), marked" || bad "cap: $sz B"
-        rm -f "$W/unit/ramdisk/carplaymaps-diagnostics/last-bridge.log"
+        rm -f "$RG/guidance-evidence.txt"
         # the write cap (99 periodic and gone writes; here 1): the exit snapshot is still written
         rm -rf "$CAL"; mkdir -p "$CAL"; : > "$W/cp0"; : > "$W/cpalive"; CA_CAP=1 ca_run "$CAL"
         i=0; while ! grep -q 'why=periodic' "$CA" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
@@ -2120,7 +2124,8 @@ PEOF
         echo "  - teardown shim (pmcp-teardown.so, dio-teardown/)"
         TD="$U/carplaymaps/pmcp-teardown.so"; TD_P=$(msha PMCP_TEARDOWN); TOFF="$W/unit/mnt/persist/pmcp/TEARDOWN_SHIM_OFF"
         if [ -n "$TD_P" ]; then
-        # 2.2.1: every card carries the shim (car-confirmed 2026-12-17); the teardown action and buttons stay experimental
+        # 2.2.1: every card carries the shim (car-confirmed 2026-12-17); its off/on buttons on every card's diagnostics
+        # screen (supervisor finding F4, user 2026-12-17)
             # the wrapper with the flag path in the fake unit, a test log root, and the exec printing LD_PRELOAD
             dio_preload() {
                 rm -rf "$W/td-logs"; mkdir -p "$W/td-logs"
@@ -2148,31 +2153,22 @@ PEOF
             case "$o" in *pmcp-teardown*) bad "missing .so preloaded: $o" ;; "preload="*core.so*) ok "no pmcp-teardown.so: dio_manager starts as before" ;; *) bad "missing .so: $o" ;; esac
             grep -q "teardown-shim" "$W/td-logs/launcher.log" && bad "launcher.log names a missing shim" || ok "no pmcp-teardown.so: no teardown-shim line"
             run status; expect_out "^  teardown shim: not this card's file$" "status: shim missing"
-            expect_out "not the wanted set" "status: missing shim = not the wanted set"
+            expect_out "not this card's MOST bridge set" "status: missing shim = not this card's set"
             run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "2 puts a missing shim back"
             [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && pm_set && ok "2: shim back (644), pmcp-most set intact" || bad "2: shim not back"
             echo "an older shim" > "$TD"
             run map-install map-square-fps40; rc_is 0; [ "$(h "$TD")" = "$TD_P" ] && ok "2 overwrites a shim that is not this card's" || bad "foreign shim kept"
             [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && ok "shim update: no staging leftovers" || bad "leftovers: $(find "$W/unit" -name '*.pmcp-new')"
-            # Bridge pmcp-most with the shim missing: not "already in use", the shim comes back
-            rm -f "$TD"; run bridge pmcp-most; rc_is 0
-            grep -q "already in use" "$W/out" && bad "Bridge pmcp-most: 'already in use' with the shim missing" || ok "Bridge pmcp-most with the shim missing: not 'already in use'"
-            [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && ok "Bridge pmcp-most puts the shim back" || bad "Bridge pmcp-most: shim not back"
             # a stale staging copy (power loss inside map_put: the shim is not in place yet), then 2
             rm -f "$TD"; echo half > "$TD.pmcp-new"; run map-install map-square-fps40; rc_is 0
             [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && [ "$(h "$TD")" = "$TD_P" ] && ok "2 after a stale pmcp-teardown.so.pmcp-new: cleaned, shim intact" || bad "stale shim copy: $(find "$W/unit" -name '*.pmcp-new')"
-            # a corrupted shim on the card: Bridge and 2 refuse before any write
+            # a corrupted shim on the card: 2 refuses before any write
             cp "$W/sd/payload/pmcp-most/pmcp-teardown.so" "$W/td-pay.bak"; printf 'X' >> "$W/sd/payload/pmcp-most/pmcp-teardown.so"; rm -f "$TD"
             before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
-            run bridge pmcp-most; rc_is 1; expect_out "HASH_MISMATCH_PMCP_TEARDOWN" "corrupted shim on the card: Bridge refused"
             run map-install map-square-fps40; rc_is 1; expect_out "HASH_MISMATCH_PMCP_TEARDOWN" "corrupted shim on the card: 2 refused"
             [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "corrupted shim on the card: nothing changed" || bad "corrupted shim payload changed files"
             cp "$W/td-pay.bak" "$W/sd/payload/pmcp-most/pmcp-teardown.so"; run map-install map-square-fps40; rc_is 0
             [ "$(h "$TD")" = "$TD_P" ] && ok "card repaired: 2 puts the shim in place" || bad "shim after repair"
-            # mathsls and back: the shim stays, status says it is not loaded under mathsls's wrapper
-            run bridge mathsls; rc_is 0; [ "$(h "$TD")" = "$TD_P" ] && ok "Bridge mathsls keeps the shim file" || bad "mathsls removed the shim"
-            run status; expect_out "^  teardown shim: in place, not loaded (not the pmcp-most wrapper)$" "status under mathsls: shim not loaded"
-            run bridge pmcp-most; rc_is 0; pm_set && [ "$(h "$TD")" = "$TD_P" ] && ok "back to pmcp-most: set and shim intact" || bad "back to pmcp-most"
             # an install of v2.1.1 (its pmcp-most wrapper, no shim): 2 brings the new wrapper and the shim
             if git -C "$PROJ" show 908bd98:installer/pmcp-most/dio_manager.wrapper.sh > "$W/wr-211" 2>/dev/null \
                 && [ "$(h "$W/wr-211")" = 2d8ab92d3f10a3fc2cf3342716b3cd52656d94721d774b0bb3e99d3050cd6dee ]; then
@@ -2183,20 +2179,21 @@ PEOF
             else
                 echo "  (v2.1.1 wrapper from git 908bd98 not available: upgrade check skipped)"
             fi
-            if [ $EXP57 = yes ]; then
-                run teardown off; rc_is 0; expect_out "PMCP_TEARDOWN_OK shim=off" "Teardown shim: off"
-                [ -e "$TOFF" ] && ok "teardown off: flag written" || bad "teardown off: no flag"
-                run status; expect_out "switched off (TEARDOWN_SHIM_OFF)" "status after teardown off"
-                run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on: flag removed" || bad "teardown on: flag left"
-                run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on again: fine" || bad "teardown on twice"
-                run teardown maybe; rc_is 1; expect_out "TEARDOWN_MUST_BE_on_OR_off" "teardown: bad argument refused"
-                run bridge mathsls; rc_is 0; run teardown on; rc_is 0; expect_out "not loaded now: the mathsls wrapper" "teardown under mathsls: says not loaded"
-                run bridge pmcp-most; rc_is 0
-                ls "$SDB/pmcp/menu" | grep -q '^teardown-off' && ls "$SDB/pmcp/menu" | grep -q '^teardown-on' && ok "experimental card: Teardown shim buttons" || bad "teardown buttons missing"
-            else
-                run teardown off; rc_is 1; expect_out "PMCP_FAIL=UNKNOWN_ACTION_teardown" "release card: no teardown action"
-                ls "$SDB/pmcp/menu" | grep -q '^teardown-' && bad "release card has teardown buttons" || ok "release card: no teardown buttons"
-            fi
+            # (c) "Teardown shim: off/on" on every card (release too), on the diagnostics screen only (F4, user 2026-12-17)
+            run teardown off; rc_is 0; expect_out "PMCP_TEARDOWN_OK shim=off" "Teardown shim: off"
+            [ -e "$TOFF" ] && ok "teardown off: flag written" || bad "teardown off: no flag"
+            run status; expect_out "switched off (TEARDOWN_SHIM_OFF)" "status after teardown off"
+            run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on: flag removed" || bad "teardown on: flag left"
+            run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on again: fine" || bad "teardown on twice"
+            run teardown maybe; rc_is 1; expect_out "TEARDOWN_MUST_BE_on_OR_off" "teardown: bad argument refused"
+            [ "$(sed -n 's#^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh ##p' "$SDB/pmcp/menu/teardown-off.sh" 2>/dev/null)" = "teardown off" ] \
+                && [ "$(sed -n 's#^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh ##p' "$SDB/pmcp/menu/teardown-on.sh" 2>/dev/null)" = "teardown on" ] \
+                && ok "(c) Teardown shim buttons on this ${EXP57/no/release} card" || bad "(c) teardown buttons missing or wrong"
+            _dg=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen diagnostics/,/^screen features/p')
+            echo "$_dg" | grep -q 'menu/teardown-off.sh' && echo "$_dg" | grep -q 'menu/teardown-on.sh' \
+                && echo "$_dg" | grep -q '"Teardown shim: off (dio_manager without pmcp-teardown.so; from the next unit start)"' \
+                && ok "(c) Teardown shim: off/on on the diagnostics screen" || bad "(c) teardown buttons not on diagnostics"
+            [ "$(grep -c 'menu/teardown-off.sh' "$SDB/esd/Launcher-sda0.esd")" = 1 ] && ok "(c) Teardown shim buttons once (not on experimental too)" || bad "(c) teardown buttons twice"
             rm -rf "$W/td-logs" "$W/td.bak" "$W/dio-preload.sh" "$W/td-pay.bak" "$W/wr-211"
         else
         bad "card without pmcp-teardown.so (every card carries it since 2.2.1)"
@@ -2214,7 +2211,7 @@ PEOF
         echo "v=1 ready=1 pid=456 owner_gen=3 ring_gen=2 seq=10 frames=10 drops=0 overruns=0 latency_resets=0 age_ms=5 queue_pkts=0 queue_hi=9 reclaims=0 most_errno=0 up_ms=1000" > "$MSD/consumer"
         run cp-log-save; rc_is 0; expect_out "PMCP_CP_LOG_SAVED file=logs/cp-log-1.txt" "cp log saved"
         L56="$U/carplaymaps/logs/cp-log-1.txt"
-        grep -qx -- "--- MOST bridge: pmcp-most (wanted: pmcp-most, chosen by the user); supervisor: pmcp" "$L56" && ok "cp log: active bridge, choice, supervisor" || bad "cp log: bridge line"
+        grep -qx -- "--- MOST bridge: pmcp-most; supervisor: pmcp" "$L56" && ok "cp log: active bridge and supervisor" || bad "cp log: bridge line"
         [ "$(sed -n '/^--- logs\/bridge.log.1 /,/^--- logs\/bridge.log /p' "$L56" | sed -n 2p)" = "bridge: older half" ] \
             && [ "$(sed -n '/^--- logs\/bridge.log (/,/^--- logs\/sup.log /p' "$L56" | sed -n 2p)" = "bridge: newer half" ] \
             && ok "cp log: bridge.log.1 then bridge.log" || bad "cp log: bridge logs"
@@ -2229,7 +2226,7 @@ PEOF
         run status; expect_out "bridge status (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
         before=$(snapshot "$W/unit")
         run bridge-status; rc_is 0
-        expect_out "^MOST bridge: pmcp-most (${BR_P:0:8}, default)$" "bridge-status: pmcp-most and its sha8"
+        expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "bridge-status: pmcp-most and its sha8"
         expect_out "bridge status (this start): v=1 ready=1 pid=456" "bridge-status: the consumer line"
         expect_out "^  v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy$" "bridge-status: owner"
         expect_out "^  v=1 state=start gen=3 pid=123 ts_ms=0 reason=start$" "bridge-status: wired.session"
@@ -2239,43 +2236,84 @@ PEOF
         [ "$before" = "$(snapshot "$W/unit")" ] && ok "bridge-status is read-only" || bad "bridge-status changed files"
         echo "up_ms=30000 summary mem_free_kb=1" > "$PL/diag.log"
         for j in pmcp-kombi-view.log pmcp-kombi-view.log.1 pmcp-rg.log pmcp-rg.log.1 pmcp-aa-np.log pmcp-aa-np.log.1 pmcp-ui.log pmcp-ui.log.1; do echo "java $j" > "$PL/$j"; done
-        run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && [ "$(cat "$MK")" = pmcp-most ] && ok "9 deletes the CarPlay log, keeps the bridge choice (a marker)" || bad "log-clear"
+        run log-clear; rc_is 0; [ ! -e "$U/carplaymaps/logs" ] && pm_set && ok "9 deletes the CarPlay log, the bridge set stays" || bad "log-clear"
         [ -d "$PL" ] && [ -z "$(ls -A "$PL")" ] && ok "9 empties /mnt/ota/pmcp/logs (A251; also the Java logs of rg (view and change log), np, ui), the directory stays" || bad "log-clear left logs: $(ls -A "$PL")"
         rm -rf "$W/unit/mnt/ota"
 
-        echo "  - back to mathsls (kept by 2 and 10), an earlier card's install, interrupted switch, foreign file, restore"
-        run bridge mathsls; rc_is 0; expect_out "PMCP_BRIDGE_OK bridge=mathsls (${BR_M:0:8}) supervisor=mathsls" "switch back to mathsls"
-        expect_out "MOST supervisor: mathsls (the running one was stopped" "Bridge mathsls also puts mathsls's supervisor back"
-        ms_set && [ "$(cat "$MK")" = mathsls ] && [ ! -e "$SM" ] && ok "mathsls: bridge, wrapper, supervisor, marker mathsls" || bad "mathsls files"
-        rm -rf "$MSD"; dio_start > /dev/null; [ ! -e "$MSD" ] && ok "mathsls wrapper: no contract file" || bad "owner written with the mathsls wrapper"
-        run status; expect_out "^MOST bridge: mathsls (${BR_M:0:8}, fallback)$" "status: mathsls fallback"
-        expect_out "wanted: mathsls (your choice)" "status: the user's choice"
-        before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
-        run map-install map-square-fps40; rc_is 0; expect_out "already installed: variant map-square-fps40, nothing changed" "2 keeps the choice mathsls"
-        [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "2 with mathsls chosen: no file changed" || bad "2 changed the chosen mathsls"
-        run reinstall-plan map-square-fps40; rc_is 0; expect_out "^PMCP_PLAN bridge mathsls$" "10: the plan brings the choice mathsls back after 2"
-        run bridge mathsls; rc_is 0; expect_out "already in use, nothing changed" "Bridge mathsls again: already"
-        # an install of an earlier card (v1.9.0): mathsls's files, no choice; 2 brings it to this card's default
-        rm -f "$MK"
-        run status; expect_out "not the wanted set" "earlier card's install (mathsls, no choice): status says so"
-        run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge: pmcp-most (this card's default; was mathsls); supervisor: pmcp" "2 on an earlier card's install: pmcp-most"
-        expect_out "PMCP_MAP_INSTALL_OK (variant map-square-fps40 already installed; MOST bridge updated)" "2: map unchanged, bridge updated"
-        pm_set && [ ! -e "$MK" ] && kept_ok && ok "2: pmcp-most set, no marker, copies kept" || bad "2 update: files"
-        run reinstall-plan map-square-fps40; rc_is 0; grep -q "PMCP_PLAN bridge" "$W/out" && bad "10 plans a bridge step for the default" || ok "10: no bridge step for the default"
-        echo mathsls > "$MK"
-        run status; expect_out "not the wanted set" "marker and files differ: status says so"
-        run bridge mathsls; rc_is 0; ms_set && ok "pressing mathsls again finishes it" || bad "mathsls not finished"
+        echo "  - (a) an earlier card's install with mathsls's bridge (cards up to 2.2.1): ours, 2 and 1 bring pmcp-most"
+        if card_ok "$MS_BR" "mathsls bridge (upstream/mathsls)" && card_ok "$MS_SU" "mathsls supervisor" && card_ok "$MS_WR" "mathsls wrapper" \
+            && [ "$(h "$MS_BR")" = "$OLD_BR" ] && [ "$(h "$MS_SU")" = "$OLD_SU" ] && [ "$(h "$MS_WR")" = "$OLD_WR" ]; then
+            # ms_old CHOICE: what an earlier card left with mathsls's bridge in use: its bridge, supervisor and wrapper live,
+            # the copies in carplaymaps (wrapper copy, bridge/mathsls, bridge/carplay-cluster-supervisor.mathsls) and the
+            # choice marker most-bridge (mathsls | pmcp-most | none) plus, on experimental cards, most-sup
+            ms_old() {
+                cat "$MS_BR" > "$AB"; cat "$MS_SU" > "$SV"; cat "$MS_WR" > "$LDIO"; chmod 755 "$AB" "$SV" "$LDIO"
+                mkdir -p "$U/carplaymaps/bridge" "${MK%/*}"
+                cp "$MS_WR" "$U/carplaymaps/dio_manager.wrapper.sh"; cp "$MS_BR" "$U/carplaymaps/bridge/mathsls"
+                cp "$MS_SU" "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls"
+                chmod 755 "$U/carplaymaps/dio_manager.wrapper.sh" "$U/carplaymaps/bridge/mathsls" "$U/carplaymaps/bridge/carplay-cluster-supervisor.mathsls"
+                rm -f "$MK" "$SM"; [ "$1" = none ] || echo "$1" > "$MK"; [ "${2:-}" = sup ] && echo mathsls > "$SM"
+                return 0
+            }
+            ms_old mathsls sup
+            run status; expect_out "Unit state: VIDEO" "(a) mathsls's bridge (your choice): a pmcp install, map part works (VIDEO)"
+            expect_out "^MOST bridge: mathsls (${OLD_BR:0:8}, an earlier card's; " "(a) status: mathsls of an earlier card"
+            expect_out "^  dio_manager wrapper: mathsls (an earlier card's)$" "(a) status: mathsls's wrapper"
+            expect_out "^  MOST supervisor: mathsls (an earlier card's)$" "(a) status: mathsls's supervisor"
+            expect_out "files of mathsls's bridge left by an earlier card" "(a) status: leftovers named"
+            expect_out "not this card's MOST bridge set" "(a) status: not this card's set"
+            expect_out "^  teardown shim: in place, not loaded (not the pmcp-most wrapper)$" "(a) status: shim not loaded under mathsls's wrapper"
+            run teardown on; rc_is 0; expect_out "not loaded now: the live dio_manager wrapper is not this card's" "(a) teardown under mathsls's wrapper: says not loaded"
+            run reinstall-plan map-square-fps40; rc_is 0; grep -q "PMCP_PLAN bridge" "$W/out" && bad "(a) 10 plans a bridge step" || ok "(a) 10: no bridge step"
+            run java-on nai; rc_is 0; HB=$(cat "$U/carplaymaps/HMI_BOOT")
+            run map-install map-square-fps40; rc_is 0
+            expect_out "^MOST bridge: your choice mathsls (an earlier card) is not on this card any more; pmcp-most replaces it$" "(a) 2 says the choice mathsls is gone"
+            expect_out "MOST bridge: pmcp-most (was mathsls); supervisor: pmcp" "(a) 2: pmcp-most, was mathsls"
+            expect_out "PMCP_MAP_INSTALL_OK (variant map-square-fps40 already installed; MOST bridge updated)" "(a) 2: map unchanged, bridge updated"
+            grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "(a) 2 restored" || ok "(a) 2: no restore"
+            pm_set && kept_ok && no_ms && [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] \
+                && ok "(a) 2: pmcp-most set, mathsls's files and both markers gone, Java set kept, no staging leftovers" || bad "(a) 2 update: $(ls "$U/carplaymaps" "$U/carplaymaps/bridge" "${MK%/*}" | tr '\n' ' ')"
+            run status; grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "(a) status after 2 still names mathsls" || ok "(a) status after 2: this card's set"
+            run map-install map-square-fps40; rc_is 0; expect_out "already installed: variant map-square-fps40, nothing changed" "(a) 2 again: already installed"
+            run java-off nai; rc_is 0
+            # a v1.9.0-like install: mathsls's set, no carplaymaps/bridge, no choice
+            ms_old none; rm -rf "$U/carplaymaps/bridge"
+            run map-install map-square-fps40; rc_is 0
+            expect_out "^MOST bridge: mathsls of an earlier card is not on this card any more; pmcp-most replaces it$" "(a) no choice (v1.9.0-like): 2 says so"
+            pm_set && kept_ok && no_ms && ok "(a) no choice, no bridge/: 2 brings the pmcp-most set and its copies" || bad "(a) v1.9.0-like: $(ls "$U/carplaymaps")"
+            # a 2.x install with pmcp-most chosen: only mathsls's copies and the markers are left over; 2 removes them
+            ms_old pmcp-most sup
+            cat "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" > "$AB"; cat "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup" > "$SV"
+            cat "$SDB/pmcp/payload/pmcp-most/dio_manager.wrapper.sh" > "$LDIO"; pm_set || bad "(a) test setup: pmcp-most set not in place"
+            run status; expect_out "files of mathsls's bridge left by an earlier card" "(a) leftovers next to pmcp-most: status names them"
+            run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "(a) 2 with leftovers: bridge set updated"
+            grep -q "is not on this card any more" "$W/out" && bad "(a) leftovers only: 2 claims mathsls was in use" || ok "(a) leftovers only: no mathsls note"
+            pm_set && no_ms && ok "(a) 2: leftovers and markers removed, pmcp-most set intact" || bad "(a) leftovers: $(ls "$U/carplaymaps" "$U/carplaymaps/bridge" | tr '\n' ' ')"
+            # Install all over an earlier card's mathsls install: says so, then restore and everything fresh
+            if [ -f "$W/sd/menu/install-all.sh" ]; then
+                ms_old mathsls
+                iall; rc_is 0
+                expect_out "^- MOST bridge: your choice mathsls (an earlier card) is not on this card any more; pmcp-most replaces it$" "(a) 1 says the choice mathsls is gone"
+                expect_out "PMCP_RESTORE_OK" "(a) 1: restore first"; expect_out "PMCP_INSTALL_ALL_OK" "(a) 1: Install all done"
+                pm_set && kept_ok && no_ms && ok "(a) 1: fresh pmcp-most set, nothing of mathsls" || bad "(a) 1: bridge files"
+            fi
+            # restore from an earlier card's mathsls install: the exact factory tree (factory dio_manager from stock_first)
+            ms_old mathsls sup
+            restore_exact "(a) restore from an earlier card's mathsls install: exact factory tree"
+            start_unit; run map-install map-square-fps40; rc_is 0
+        fi
+        echo "  - foreign bridge and supervisor files, restore"
         echo junk >> "$AB"
         run status; expect_out "MOST bridge: not this card's file" "foreign bridge file reported"
-        run bridge pmcp-most; rc_is 0; pm_set && [ "$(cat "$MK")" = pmcp-most ] && ok "a Bridge button replaces a foreign bridge file" || bad "foreign bridge not replaced"
+        run map-install map-square-fps40; rc_is 0; pm_set && no_ms && ok "2 replaces a foreign bridge file" || bad "foreign bridge not replaced"
         # A251: a supervisor that is not this card's (an earlier card's, any file) with a Java set: 2 overwrites it, nothing
         # restored (A247 needed a list of earlier supervisors for this; car 2026-11-27, wl and AA lost)
         run java-on nai; rc_is 0; HB=$(cat "$U/carplaymaps/HMI_BOOT")
         echo "an earlier supervisor" > "$U/carplaymaps/carplay-cluster-supervisor"
-        run status; expect_out "MOST supervisor: not a file of this card; wanted: pmcp" "status: a supervisor not this card's is named"
+        run status; expect_out "^  MOST supervisor: not a file of this card$" "status: a supervisor not this card's is named"
         run map-install map-square-fps40; rc_is 0
         grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for a foreign supervisor" || ok "2 with a foreign supervisor: no restore"
-        expect_out "PMCP_MAP_INSTALL_OK (map files overwritten with this card's; variant map-square-fps40)" "2: supervisor overwritten"
+        expect_out "PMCP_MAP_INSTALL_OK (variant map-square-fps40 already installed; MOST bridge updated)" "2: supervisor overwritten (bridge set update)"
         [ "$(h "$U/carplaymaps/carplay-cluster-supervisor")" = "$(h "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup")" ] \
             && [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "2: this card's supervisor, Java set kept" || bad "2: supervisor or Java set"
         run java-off nai; rc_is 0
@@ -2295,36 +2333,14 @@ PEOF
             echo "  (93bad193 bridge from git 48926d2 not available: earlier-bridge check skipped)"
         fi
         restore_exact "restore from pmcp-most: exact factory tree"
-        start_unit; run map-install map-square-fps40; rc_is 0
+        start_unit; run map-install map-square-fps40; rc_is 0; echo junk >> "$AB"
         cp "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" "$W/pm.bak"; printf 'X' >> "$W/sd/payload/pmcp-most/altscreen-most-bridge"
         before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
-        run bridge mathsls; rc_is 1; expect_out "HASH_MISMATCH_PMCP_MOST" "corrupted payload: refused"
+        run map-install map-square-fps40; rc_is 1; expect_out "HASH_MISMATCH_PMCP_MOST" "corrupted payload: 2 refused"
         [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "corrupted payload: nothing changed" || bad "corrupted payload changed files"
         cp "$W/pm.bak" "$W/sd/payload/pmcp-most/altscreen-most-bridge"
-        restore_exact "restore after a refused switch (pmcp-most active): exact factory tree"
+        restore_exact "restore after a refused update: exact factory tree"
 
-        if [ $EXP57 = yes ]; then
-            echo "  - MOST supervisor on its own (experimental most-sup pmcp|mathsls)"
-            start_unit; run map-install map-square-fps40; rc_is 0; run bridge mathsls; rc_is 0
-            before=$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')
-            run most-sup pmcp; rc_is 1; expect_out "MOST_SUP_PMCP_NEEDS_BRIDGE_PMCP_MOST_FIRST" "our supervisor needs the pmcp-most bridge"
-            [ "$before" = "$(snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log')" ] && ok "refused: nothing changed" || bad "refused most-sup changed files"
-            run bridge pmcp-most; rc_is 0; [ "$(h "$SV")" = "$SU_P" ] && [ ! -e "$SM" ] && ok "Bridge pmcp-most: our supervisor, no supervisor marker" || bad "supervisor after Bridge pmcp-most"
-            run most-sup mathsls; rc_is 0; expect_out "PMCP_MOST_SUP_OK supervisor=mathsls (${SU_M:0:8})" "most-sup mathsls under pmcp-most"
-            [ "$(h "$SV")" = "$SU_M" ] && [ "$(cat "$SM")" = mathsls ] && ok "mathsls supervisor, marker mathsls" || bad "most-sup mathsls files"
-            run status; expect_out "MOST supervisor: mathsls; wanted: mathsls" "status: the supervisor choice"
-            run map-install map-square-fps40; rc_is 0; expect_out "already installed" "2 keeps the supervisor choice"
-            run most-sup mathsls; rc_is 0; expect_out "already in use, nothing changed" "most-sup mathsls again: already"
-            run most-sup pmcp; rc_is 0; expect_out "PMCP_MOST_SUP_OK supervisor=pmcp (${SU_P:0:8})" "most-sup pmcp"
-            [ "$(h "$SV")" = "$SU_P" ] && [ "$(cat "$SM")" = pmcp ] && ok "ours at the wrappers' path, marker pmcp" || bad "most-sup pmcp files"
-            run bridge mathsls; rc_is 0; [ "$(h "$SV")" = "$SU_M" ] && [ ! -e "$SM" ] && ok "Bridge mathsls: mathsls's supervisor, supervisor marker gone" || bad "supervisor after Bridge mathsls"
-            run bridge pmcp-most; rc_is 0
-            cp "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup" "$W/sup.bak"; printf 'X' >> "$W/sd/payload/pmcp-most/pmcp-most-sup"
-            run most-sup mathsls; rc_is 1; expect_out "HASH_MISMATCH_PMCP_MOST_SUP" "corrupted payload: refused"
-            cp "$W/sup.bak" "$W/sd/payload/pmcp-most/pmcp-most-sup"
-            restore_exact "restore with our supervisor: exact factory tree"
-        fi
-    fi
 
     # MOST supervisor stage 5 (docs 23, A218): the factory VW encoder's MOST path. Every card: the lsd.sh block makes the
     # link, and restore / the last java-off / the rescue card put the factory displaymanager.json back when it is ours
