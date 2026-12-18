@@ -423,16 +423,15 @@ class AAPhone:
         self.stopping = threading.Event()
         self.silence_until = 0.0
         self.connected_at = None
-        env = dict(car.env, FAKECAR_TAG='aa', FAKECAR_WHO='aa', PMCP_AA_MODE='most', PMCP_AA_OUTPUT='direct',
+        env = dict(car.env, FAKECAR_TAG='aa', FAKECAR_WHO='aa', PMCP_AA_MODE='most',
                    PMCP_AA_DMDT=os.path.join(HERE, 'dmdt'), PMCP_AA_ACK=self.ack_path, PMCP_AA_MOST_DEV=car.dev,
                    PMCP_AA_OWNER=os.path.join(car.src, 'isotx2'),
                    PMCP_AA_CP_READY=os.path.join(car.ram, 'carplay-bridge.ready'), PMCP_AA_RUNDIR=car.ram,
                    PMCP_AA_STATUS=os.path.join(car.ram, 'pmcp-aa-feeder.txt'),
-                   PMCP_AA_RING=os.path.join(self.dir, 'aa-ring.bin'), PMCP_AA_BRIDGE='/nonexistent/bridge',
                    PMCP_AA_CONF=os.path.join(self.dir, 'feeder.conf'),
                    PMCP_AA_CONF_EXTRA=os.path.join(self.dir, 'extra.conf'),
                    PMCP_AA_FLUSH_DEV=os.path.join(self.dir, 'flush.dev'),
-                   PMCP_AA_KF_REQ=os.path.join(self.dir, 'kf.request'), PMCP_AA_PRIO='0',
+                   PMCP_AA_PRIO='0',
                    PMCP_AA_RECLAIM_S=os.environ.get('FAKECAR_AA_RECLAIM_S', str(int(time.clock_gettime(time.CLOCK_MONOTONIC)) + 180)))
         env.update(env_add or {})
         self.lag = []            # (t, frames sent - ACKs) per frame: > 0 for long = the feeder holds ACKs

@@ -29,7 +29,7 @@ instaluje go razem z resztą (jedno „1. Install all” dla mapy na AID, Androi
 | Funkcja | Stan |
 |---|---|
 | Mapa CarPlay na AID (Mapy Apple, Google Maps), duże i małe zegary | działa |
-| Własny most MOST pmcp-most z nadzorcą MOST (domyślny od v2.0; most mathsls zostaje jako zapas: pmcp_advanced, diagnostics, „Bridge: mathsls”) | w aucie od 2026-11-22 (kabel i bez kabla); zimny start jeszcze do sprawdzenia ([szczegóły](docs/pl/07-instalator.md#własny-most-most-pmcp-most-domyślny-od-v20)) |
+| Własny most MOST pmcp-most z nadzorcą MOST (domyślny od v2.0, jedyny od następnego wydania po 2.2.1; mostu mathsls nie ma już na karcie) | w aucie od 2026-11-22 (kabel i bez kabla); zimny start jeszcze do sprawdzenia ([szczegóły](docs/pl/07-instalator.md#własny-most-most-pmcp-most-domyślny-od-v20)) |
 | NavActiveIgnore: radio nie zatrzymuje i nie blokuje nawigacji z telefonu | działa |
 | Natywne prowadzenie VW z iPhone'a: dystans i czas do celu na pasku VW i w lewej tarczy | działa |
 | Natywna strzałka manewru i dystans do manewru (pojawia się po ruszeniu) | działa |
@@ -135,7 +135,7 @@ przejściu z v1.0–v1.3 zrób też nową kartę 2: karty ratunkowe sprzed v1.4 
 Pozostałe główne przyciski karty wydania: „2. Status (read-only)”, „3. Remove everything (back to factory files)”,
 „4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”.
 Niżej jest `pmcp_advanced`: diagnostyka (także „Check card and unit (read-only)”), zapis logów, pojedyncze funkcje
-włącz/wyłącz (także opcjonalna paczka `sl`), zapasowy most mathsls i szczegóły Android Auto.
+włącz/wyłącz (także opcjonalna paczka `sl`), „Bridge status (read-only)”, „Teardown shim: off/on” i szczegóły Android Auto.
 
 Wcześniej potrzebny jest [M.I.B. w radiu i backup](docs/pl/01-mib-instalacja-backup.md). Instalator na karcie najpierw
 sprawdza każdy plik radia; przy innym firmware zatrzymuje się i niczego nie zmienia.
@@ -236,9 +236,8 @@ Co działa (sprawdzone w aucie, Samsung Galaxy A16 z Androidem 16):
 
 *Utwór z Android Auto na AID (1.1), czas i dystans do celu w lewym zegarze.*
 
-Wyjście: „AA output: pmcp MOST writer (default, from the next connection)” albo „AA output: CarPlay bridge (fallback,
-from the next connection)” w `aa_advanced` (także na stronie ustawień). Działa od następnego podłączenia telefonu, bez
-restartu i bez 5.
+Wyjście: feeder sam zapisuje mapę do MOST (pmcp MOST writer). Zapasowej drogi przez most CarPlay z wcześniejszych
+wydań już nie ma, jej przełącznika też; „1. Install all” usuwa wybór zapisany przez wcześniejszą kartę.
 
 Ograniczenia:
 - znany problem z v1.8.0 (AID gubił mapę Android Auto, gdy telefon nie wysyłał obrazu przez około 15-18 s, np. po dłuższym

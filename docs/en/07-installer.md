@@ -178,7 +178,7 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
    - "5. Remove everything (back to factory files)" → `restore`;
    - "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)" (`log-clear`), the only delete
      button: the AA and CarPlay logs, the recorded phone video, a half-written AA switch file, `boot.log` and
-     `boot.log.1`, the older half of `gem.log`; the chosen AA output and every install marker stay;
+     `boot.log.1`, the older half of `gem.log`; the AA switches and every install marker stay;
    - sub-screen `pmcp_advanced` ("Advanced" on the screen, below 6) with three sub-screens:
      `diagnostics` (read-only and log buttons only): "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
      self test), "Start timeline: …", "RG last maneuver: …" (what the iPhone sent and which VW arrow the strict mapping
@@ -194,7 +194,7 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
      `aa_advanced` (Android Auto details): "AA Confirm: AA works (only in the start of the AA trial; 2 does the same)", "AA Try again: the next
      AA connection is a new trial", "AA status and stream analysis (read-only)", "AA save log: …", "AA remove (factory Android Auto back)". Experimental cards (not releases) add their experimental
      Android Auto software only on this screen.
-     The bridge fallback mathsls is in `diagnostics` (see "Own MOST bridge" below). Experimental cards keep the old part buttons
+     `diagnostics` ends with "Bridge status (read-only)" and "Teardown shim: off/on" (see "Own MOST bridge" below). Experimental cards keep the old part buttons
      (Check, Install CarPlay, Install Android Auto, Install additional features, Reinstall) on the main screen.
    No action needs an unlock file (until v1.1.0 the Java and route guidance actions needed `pmcp/ODBLOKUJ_ETAP_B`).
 3. The result is on the GEM screen. The SD card is read-only in GEM (even `mount -uw` fails), so the log cannot be written to the
@@ -234,37 +234,38 @@ unplug test without the WL receiver.
   mathsls's `dio_manager.wrapper.sh` unchanged plus one block before the `exec`: it writes the MOST contract owner
   `v=1 src=wired pid=<its pid> gen=<previous+1, 0 skipped> since_ms=0 kind=proxy` and `wired.session`
   (`v=1 state=start gen=<same> pid=<same> ts_ms=0 reason=start`) to `/ramdisk/most-src/` (tmp + rename). The `exec`
-  keeps the pid, so the owner lives as long as dio_manager. mathsls's bridge, supervisor and wrapper stay on the card as
-  the fallback.
+  keeps the pid, so the owner lives as long as dio_manager. Since the release after 2.2.1 pmcp-most is the only bridge:
+  mathsls's bridge, supervisor and wrapper are no longer on the card (its CarPlay pairing files stay).
 - "1. Install all" on a factory unit installs pmcp-most, its wrapper and our supervisor (at the paths the wrappers
-  use: `carplaymaps/altscreen-most-bridge`, `carplaymaps/carplay-cluster-supervisor`), with verified copies of all five
-  files in `carplaymaps/bridge/`. On an install of an earlier card (mathsls, no choice) it puts the pmcp-most set in
-  place and says so; then restart (the wrapper is read once per unit start).
-- GEM `pmcp_advanced` → `diagnostics`: "Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)",
-  "Bridge: mathsls (fallback; from the next phone connection)" (`pmcp.sh bridge pmcp-most|mathsls`) and "Bridge status
-  (read-only)" (`pmcp.sh bridge-status`). A Bridge button puts the bridge, its wrapper and the matching supervisor in
-  place (pmcp-most → ours, mathsls → mathsls's), each with one verified rename; it stops a running supervisor whose file
-  changed (it gives the MOST channel back). No trial, no Confirm; from the next phone connection, the wrapper from the
-  next unit start.
-- Choice: `/mnt/persist/pmcp/most-bridge` (`pmcp-most` or `mathsls`; none = the card's default, pmcp-most). "1. Install all"
-  starts from the card's default, so a choice of mathsls is made again in `pmcp_advanced` afterwards. "4. Status" shows the active
-  bridge with its sha8, the wrapper, the supervisor, what is wanted and this start's bridge status
-  (`/ramdisk/most-src/consumer`).
+  use: `carplaymaps/altscreen-most-bridge`, `carplaymaps/carplay-cluster-supervisor`), with verified copies of the three
+  files in `carplaymaps/bridge/`.
+- An install of an earlier card with mathsls's bridge (any card up to 2.2.1, with or without the choice "Bridge:
+  mathsls") is still recognised (`pmcp.sh` knows the three mathsls files by hash only, constants `OLD_MATHSLS_*`): the
+  map part counts as installed, "4. Status" and "Bridge status (read-only)" name the mathsls files, and the main
+  button 2 (experimental cards) or "1. Install all" puts the pmcp-most set in place, says that mathsls's bridge is not on
+  this card any more, and removes the leftovers (`carplaymaps/dio_manager.wrapper.sh`, `carplaymaps/bridge/mathsls`,
+  `carplaymaps/bridge/carplay-cluster-supervisor.mathsls`, the choice markers `/mnt/persist/pmcp/most-bridge` and
+  `most-sup`). A user who chose mathsls gets pmcp-most. Then restart (the wrapper is read once per unit start).
+- GEM `pmcp_advanced` → `diagnostics`: "Bridge status (read-only)" (`pmcp.sh bridge-status`): the active bridge with its
+  sha8, the wrapper, the teardown shim, the supervisor, leftovers of mathsls's bridge and this start's bridge status
+  (`/ramdisk/most-src/consumer`). There is no bridge switch any more; a set that is not this card's is repaired by
+  "1. Install all" (or 2 on experimental cards).
+- Teardown shim (`pmcp-teardown.so`, every card since 2.2.1): "Teardown shim: off (dio_manager without pmcp-teardown.so;
+  from the next unit start)" and "Teardown shim: on (default; from the next unit start)" on the `diagnostics` screen of
+  every card, release cards too (`pmcp.sh teardown off|on`, flag `/mnt/persist/pmcp/TEARDOWN_SHIM_OFF`).
 - The VW encoder keeps its factory MOST path: the supervisor takes the channel from it and gives it back with `dmdt`.
   The encoder path through our link (`dm-path`) stays on experimental cards only (A226).
-- Experimental cards also have "MOST supervisor: pmcp|mathsls" on its own (`pmcp.sh most-sup`, kept in
-  `/mnt/persist/pmcp/most-sup`); a Bridge button sets the matching supervisor again.
 - CarPlay logs live in `/mnt/ota/pmcp/logs` (`bridge.log`, `events.log`, `sup.log`, `diag.log`, `launcher.log`), at most
   512 KB, and nothing is written below 1 MB free; there are no logs in `/ramdisk`. "CP save log" copies them (and
   `most-src/owner`, `wired.session`, `wireless.session`, `isotx2`, `consumer`); "6. Delete saved logs" empties them.
-- Android Auto's output "CarPlay bridge" (ring) starts whichever bridge is at `carplaymaps/altscreen-most-bridge`;
-  pmcp-most accepts AA's guardian as its parent (the ring mode) and backs off from a live AA holder of the channel.
+- Android Auto writes to MOST itself (feeder, "direct"); the output choice through the CarPlay bridge is gone, and main
+  menu 3 drops a `PMCP_AA_OUTPUT` line an earlier card left in `/mnt/persist/pmcp/aa-extra.conf`.
 - "5. Remove everything" removes it all (carplaymaps, the markers); the tree is the factory one again.
-- Power loss during a switch or during 1: the supervisor's path always holds one of the two verified bridges,
-  `carplay-cluster-supervisor` one of the two verified supervisors, dio_manager one of the two verified wrappers
-  (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); the same button again finishes it.
-- Tests: `run_tests.sh` section [57] (default install, switch both ways, an earlier card's install, wrapper lines,
-  CarPlay log, restore exact; experimental: most-sup).
+- Power loss during 2 or 1 over an earlier card's mathsls install: the supervisor's path always holds one of the two
+  verified bridges, `carplay-cluster-supervisor` one of the two verified supervisors, dio_manager one of the two verified
+  wrappers (`fault_inject.sh`, `PMCP_FAULT_SCOPE=bridge`); the same button again finishes it.
+- Tests: `run_tests.sh` section [57] (default install, an earlier card's mathsls install with and without the choice,
+  leftovers, teardown buttons, wrapper lines, CarPlay log, restore exact).
 
 ## Host tests
 

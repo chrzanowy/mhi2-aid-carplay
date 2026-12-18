@@ -44,7 +44,8 @@ FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
 PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
-# (AA record, AA output switches are in every card since AA 1.0). Same payload otherwise, so it never forces another set.
+# (AA record; the teardown shim switches are on every card since 2026-12-17). Same payload otherwise, so it never forces
+# another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
     PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
@@ -55,7 +56,7 @@ PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: sa
 BACKUP_ROOT = pathlib.Path(os.environ.get("PMCP_BACKUP", REPO / "backup" / FW["backup_dir"]))
 BACKUP = BACKUP_ROOT / FW["appimg"]
 SYSTEM = BACKUP_ROOT / FW["system"]
-MATHSLS = REPO / "upstream/mathsls" / FW["mathsls_payload"]  # pinned commit: profile mathsls_commit
+MATHSLS = REPO / "upstream/mathsls" / FW["mathsls_payload"]  # pinned commit: profile mathsls_commit (CarPlay pairing files)
 TUNING = PROJ / "build" / FW["version_tag"] / "tuning"
 # The GEM menu file. The unit links engdefs/z_Launcher-sda0.esd to esd/Launcher-sda0.esd on the card (made when M.I.B.
 # was first used), so the file on the card is the whole menu. A251 (user 2026-11-28): only our menu; the screen keeps
@@ -67,7 +68,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612172334", "zoom": "202612162358",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612172335", "wl": "202612121212"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612182142", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -205,18 +206,15 @@ STOCK = {k: ((SYSTEM / path[len("@system/"):]) if path.startswith("@system/") el
 # the unit, so they are not in profile.json). key -> (source, sha256, size, path inside payload/)
 PAYLOAD_BY_PROFILE = {}
 PAYLOAD_BY_PROFILE["MU1161"] = {
-    "BRIDGE": (MATHSLS / "profiles" / FW["id"] / FW["cluster"] / "altscreen-most-bridge",
-               "fed7dce45f923384fec47861c448b753913f0561ed7e2a279860a5d13f8a44f4", 67835, "common/altscreen-most-bridge"),
-    "SUPERVISOR": (MATHSLS / "common/carplay-cluster-supervisor",
-                   "8e6ac3a85f04c3faca4850c9f09021bdd628fa1653d718f9c3db3be9d8057569", 56849, "common/carplay-cluster-supervisor"),
+    # mathsls's CarPlay pairing files (GPL-3.0, credit in README). Its MOST bridge, supervisor and dio_manager wrapper
+    # (BRIDGE, SUPERVISOR, WRAPPER) left the card on 2026-12-17 (user): pmcp-most below is the only bridge; pmcp.sh only
+    # recognises them on an earlier card's install (OLD_MATHSLS below).
     "SEC": (MATHSLS / "common/libcarplay-security-bridge.so",
             "1cef6a3906ae781710a939246eea6c84b40545c04bdd0fd3b0871f195c7808e9", 52642, "common/libcarplay-security-bridge.so"),
     "PAIR_HELPER": (MATHSLS / "common/carplay-pairing-helper",
                     "ffb7d4df6d1e262f175276d43c8c5de7d54a63701dc3adc91d7e1b70ef7f44f7", 62527, "common/carplay-pairing-helper"),
     "PAIR_CORE": (MATHSLS / "common/libCarPlayPairingCore.so",
                   "90c348f99abcc54b5a486c8394d9a5cf0f484a4b68d91b222ffa6e96cc6e3b0d", 881665, "common/libCarPlayPairingCore.so"),
-    "WRAPPER": (MATHSLS / "common/dio_manager.wrapper.sh",
-                "8c12f6974adf9c8c9eb746e7d033e7fb35a9605e49c31ff2129e8ba938b2633d", 2063, "common/dio_manager.wrapper.sh"),
     # v2 (2026-10-22, review 2): every hook call guarded, RefCheck against the unit's java.* classes
     "JAR_nai": (PROJ / "build/nai-mu1161-v2/NavActiveIgnore.jar",
             "dbd031ecb28a2ec91c4704e133f4e2126cf1fe11498f673bc2e07fc0b1aaa7ab", 13285, "jars/NavActiveIgnore.jar"),
@@ -263,12 +261,13 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # speed-limit hint names the GEM screen "features" (was features_advanced).
     # 202612152319 (2.2, issue #12): row "Road name on AID" (Current road / Next road, ROAD_NAME_NEXT; Next needs rg >= 202612152307); our page scrolls when
     # the note would not fit under its rows (five rows); was 7b491919.
-    # 202612172049: row "Android Auto output" removed from our page (pmcp.sh aa-output still works); four rows, no
-    # scrolling; was 860962ae.
+    # 202612172049: row "Android Auto output" removed from our page; four rows, no scrolling; was 860962ae.
     # 202612172335: row "Time on AID" (Remaining time / Arrival time, AID_TIME_ARRIVAL; Arrival needs rg >= 202612172334);
     # five rows again, the page scrolls; was f7b44820.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612172335/pmcp-ui.jar",
-               "67861f05d765af9bad4c6a90e6e157ec87d350d9350d75726269081ae5ce660a", 50750, "jars/pmcp-ui-202612172335.jar"),
+    # 202612182142: same page; the unused AaOutputSetting class is gone (source removed with the AA output choice); was
+    # 67861f05.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612182142/pmcp-ui.jar",
+               "aae577a7c0d244107a3aca1d78f2cd89c78ceec737a4cd20bf23d728afe78cbd", 47951, "jars/pmcp-ui-202612182142.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
@@ -294,20 +293,22 @@ PAYLOAD_BY_PROFILE["MU1161"].update({
     # v1.7.0: feeder v15 = v14 + MOST taken back when the factory encoder grabs isoTX2 early after boot (A166; in the car
     # with cards b542b2d4 and 9c0c4493)
     # v23 (A255-AA): 202612091900, the settings page switch AID_MAP_OFF (+ CP's A251 late-AU counters in aa/most)
-    "AA_FEEDER": (PROJ / "aa/prebuilt/aa-most-feeder", "2b28911fd197cee8aad77e9e101c7a14ecf61e02d514a2bb7eaf384331db417c", 76840, "aa/aa-most-feeder"),
+    # v24 (A256-AA, user 2026-12-17): 202612172300, the direct output is the only one (ring output, bridge, pacing, K/C IDR
+    # requests and PMCP_AA_OUTPUT removed with mathsls's bridge); was 2b28911f (v23)
+    "AA_FEEDER": (PROJ / "aa/prebuilt/aa-most-feeder", "7481fd439e6b2cb45c3b309b47e770ad113f7b518d60c7bdb156840d1fdefc4d", 66096, "aa/aa-most-feeder"),
     "AA_HOOK_CONF": (PROJ / "aa/unit/gal-hook-gamma.conf", "716516eb36b50f7b7230ff36ad8057713ba2b1c97c2fd0b55afe2c8f17559173", 1839, "aa/gal-hook.conf"),
-    "AA_MODE": (PROJ / "aa/unit/feeder-gamma.conf", "08daec96ae34f93557792ef2289e968b049f45c1b1f30802095302eae1a40a47", 1566, "aa/feeder.conf"),
+    # feeder v24: direct-only settings (start hold PMCP_AA_SYNC_HOLD_MS=1500 = v14-v23's direct hold); was 08daec96
+    "AA_MODE": (PROJ / "aa/unit/feeder-gamma.conf", "40a93c80319e8508da298163a245fbfa64e493f77ac61e515ee369671d528c9f", 844, "aa/feeder.conf"),
 })
-# pmcp-most (bridge/, docs 23-wlasny-most.md): our build of the MOST bridge, every MU1161 card since v2.0 (A227), next to
-# mathsls's BRIDGE (pmcp.sh bridge pmcp-most|mathsls, GEM diagnostics; default pmcp-most). Prebuilt and pinned in
-# bridge/prebuilt (README there), so install.sh needs no QNX toolchain. The ONE line to change after a rebuild:
+# pmcp-most (bridge/, docs 23-wlasny-most.md): our build of the MOST bridge, every MU1161 card since v2.0 (A227); the only
+# bridge since 2026-12-17 (user: mathsls's bridge, its "Bridge: mathsls" switch and most-sup removed). Prebuilt and pinned
+# in bridge/prebuilt (README there), so install.sh needs no QNX toolchain. The ONE line to change after a rebuild:
 # bridge/build.sh OUTDIR prints the size and sha256; copy the file to bridge/prebuilt.
 # Since 2026-11-16 (A203): stage 2 (PMCP_MOST_LIB=1, src/pmcp_most_lib.c on the AA MOST output library); stage 1c was 8c104a06.
 # 2026-11-18: stage 2 with thread priority 14 and the rotated event file (was 175eee71).
 PMCP_MOST_PIN = ("bridge/prebuilt/altscreen-most-bridge", "9459148f171e56e6b19406e08d6b1c13744a1c31d7540686447a195447c6bfca", 43268)
 # MOST supervisor v1 (stage 5, bridge/src/pmcp_most_sup.c; PMCP_MOST_SUP=1 bridge/build.sh OUTDIR, then bridge/prebuilt):
-# every MU1161 card, it goes with pmcp-most (bridge pmcp-most|mathsls sets the matching supervisor); experimental cards
-# also have pmcp.sh most-sup pmcp|mathsls on its own
+# every MU1161 card, it goes with pmcp-most
 # 2026-12-09: AID_MAP_OFF (settings page "Navigation map on AID"): no takeover / immediate giveback while the file exists
 # pmcp-teardown.so (dio-teardown/build.sh OUTDIR, then dio-teardown/prebuilt; idea: luka-dev/mib2q-carplay-rgi 04148b8)
 PMCP_TEARDOWN_PIN = ("dio-teardown/prebuilt/pmcp-teardown.so", "997ca2cbe7d9eee77d03d90c943390d3701a93744a75aaf7bc04b2e06201c797", 10156)
@@ -316,7 +317,8 @@ if PROFILE_ID == "MU1161":
     PAYLOAD_BY_PROFILE["MU1161"].update({
         "PMCP_MOST": (PROJ / PMCP_MOST_PIN[0], PMCP_MOST_PIN[1], PMCP_MOST_PIN[2], "pmcp-most/altscreen-most-bridge"),
         "PMCP_MOST_SUP": (PROJ / PMCP_MOST_SUP_PIN[0], PMCP_MOST_SUP_PIN[1], PMCP_MOST_SUP_PIN[2], "pmcp-most/pmcp-most-sup"),
-        # mathsls's WRAPPER + the contract owner block (src=wired kind=proxy, wired.session): live with pmcp-most only;
+        # mathsls's dio_manager wrapper (GPL-3.0, OLD_MATHSLS WRAPPER) + the contract owner block (src=wired kind=proxy,
+        # wired.session);
         # 2026-11-28: launcher.log in the log root /mnt/ota/pmcp/logs (16 KB + .1), no longer in /ramdisk
         # 2026-12-12: dio exit watcher, dio-exit.log in the log root (16 KB + .1): thread states after carplay0 goes
         # 2026-12-15: preloads pmcp-teardown.so first when it is in carplaymaps and not empty (TEARDOWN_SHIM_OFF: not preloaded);
@@ -329,8 +331,9 @@ if PROFILE_ID == "MU1161":
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the
     # cable is unplugged; goes with the pmcp-most set to carplaymaps/pmcp-teardown.so (644). Every card since 2.2.1
     # (confirmed in the car 2026-12-17: three unplugs, action=shutdown, clean exit; user: on release cards too). The
-    # "Teardown shim: off/on" buttons stay on experimental cards only; the flag TEARDOWN_SHIM_OFF is honoured by the
-    # wrapper on every card, and restore removes the file with the rest of carplaymaps.
+    # "Teardown shim: off/on" buttons (flag TEARDOWN_SHIM_OFF, honoured by the wrapper) are on the diagnostics screen of
+    # every card with the shim (supervisor finding F4, user 2026-12-17: the way back from it without removing
+    # everything); restore removes the file with the rest of carplaymaps.
     PAYLOAD_BY_PROFILE["MU1161"]["PMCP_TEARDOWN"] = (PROJ / PMCP_TEARDOWN_PIN[0], PMCP_TEARDOWN_PIN[1],
                                                     PMCP_TEARDOWN_PIN[2], "pmcp-most/pmcp-teardown.so")
 # WL_INSTALLER: this card carries WL's sub-installer (manifest key WL_SH) and runs it in Install all, Remove everything,
@@ -365,6 +368,18 @@ elif IS_EXP and PROFILE_ID == "MU1161":
 # button for that part (2 map, 3 Android Auto, 4 route guidance and Java).
 if PROFILE_ID not in PAYLOAD_BY_PROFILE:
     sys.exit("no PAYLOAD pins for profile %s in build_sd.py (PAYLOAD_BY_PROFILE)" % PROFILE_ID)
+# pmcp-most is the only MOST bridge (2026-12-17): a profile needs its set
+if not all(k in PAYLOAD_BY_PROFILE[PROFILE_ID] for k in ("PMCP_MOST", "PMCP_MOST_SUP", "PMCP_MOST_WRAPPER")):
+    sys.exit("profile %s: no pmcp-most set (PMCP_MOST, PMCP_MOST_SUP, PMCP_MOST_WRAPPER) in build_sd.py" % PROFILE_ID)
+# Recognition only (user 2026-12-17), no payload file: mathsls's MOST bridge, supervisor and dio_manager wrapper of the
+# cards up to 2.2.1 (upstream/mathsls cdd576b0, the BRIDGE / SUPERVISOR / WRAPPER pins those cards had). pmcp.sh calls an
+# install with them ours (OLD_MATHSLS_* constants, SHA-1 in HASHMAP), and main menu 2 / Install all replace them with the
+# pmcp-most set. Key -> (sha256, sha1, size); never change these values.
+OLD_MATHSLS = {
+    "BRIDGE": ("fed7dce45f923384fec47861c448b753913f0561ed7e2a279860a5d13f8a44f4", "82e077e6fb8fb0f303f6683fb268f51d75d23f84", 67835),
+    "SUP": ("8e6ac3a85f04c3faca4850c9f09021bdd628fa1653d718f9c3db3be9d8057569", "e21d558a01ce1f8c0dfe02ef651e8d1108fedba1", 56849),
+    "WRAPPER": ("8c12f6974adf9c8c9eb746e7d033e7fb35a9605e49c31ff2129e8ba938b2633d", "330733fc374cfb63bb487e4526def2ebecffa996", 2063),
+}
 PAYLOAD = {k: v for k, v in PAYLOAD_BY_PROFILE[PROFILE_ID].items()
            if not (k.startswith("JAR_") and k[4:] not in FW["packages"])
            and not (k.startswith("AA_") and "aa" not in FW["packages"])
@@ -797,17 +812,18 @@ def menu_entries():
             ("speedlimit-status", "speedlimit-status", "Speed limit status: mode and native VW limit data (read-only)"),
             ] + [("verify", "verify", "Check card and unit (read-only)")]
     feat = [e for e in feat if not (e[0] == "speedlimit-status" and "sl" not in FW["packages"])]
-    # v2.0 (A227): the MOST bridge on every card with pmcp-most; each switch also sets the matching MOST supervisor; no
-    # card confirm, no trial (the supervisor starts the chosen bridge at the next phone connection)
-    if "PMCP_MOST" in PAYLOAD:
-        feat += [("bridge-pmcp-most", "bridge pmcp-most", "Bridge: pmcp-most (default, own MOST bridge; from the next phone connection)"),
-                 ("bridge-mathsls", "bridge mathsls", "Bridge: mathsls (fallback; from the next phone connection)"),
-                 ("bridge-status", "bridge-status", "Bridge status (read-only)")]
+    # the MOST bridge (pmcp-most, the only one since 2026-12-17: no Bridge switch; main menu 1 repairs or updates it)
+    feat += [("bridge-status", "bridge-status", "Bridge status (read-only)")]
     # RC rescue button (2.2.2-rc.1, WL request 2026-12-17): WL's dnsmasq-auth switch off via this card's wlcp.sh.
     # Drop for the next stable (WL then lists DNSMASQ_AUTH_OFF in OBSOLETE_SWITCH_FILES).
     if WL_INSTALLER:
         feat += [("wl-dnsmasq-auth-off", "wl-dnsmasq-auth-off",
                   "WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)")]
+    # the dio_manager teardown shim (dio-teardown/): flag file only, the wrapper reads it at the next unit start. Every card
+    # with the shim (supervisor finding F4, user 2026-12-17: the way back from the shim without removing everything)
+    if "PMCP_TEARDOWN" in PAYLOAD:
+        feat += [("teardown-off", "teardown off", "Teardown shim: off (dio_manager without pmcp-teardown.so; from the next unit start)"),
+                 ("teardown-on", "teardown on", "Teardown shim: on (default; from the next unit start)")]
     onoff = ([("rg-system-on", "rg-system-on", "Route guidance system on (iAP2 driver, iap2.cfg, reader)"),
               ("rg-system-off", "rg-system-off", "Route guidance system off (factory iAP2 driver and iap2.cfg)")]
              if "rg" in FW["packages"] else []) + \
@@ -820,28 +836,17 @@ def menu_entries():
 # Android Auto details, screen aa_advanced. The stable set is installed by main menu 3 (aa-install); the main menu's
 # 5 and 6 confirm / try again Android Auto too. Release cards keep the AA logs and status (support).
 AA_MENU = [("aa-confirm", "aa-confirm", "AA Confirm: AA works (only in the start of the AA trial; 5 does the same)"),
-           # AA 1.0: the output, no trial (also on the settings page); direct is the set's default
-           ("aa-output-direct", "aa-output direct", "AA output: pmcp MOST writer (default, from the next connection)"),
-           ("aa-output-ring", "aa-output ring", "AA output: CarPlay bridge (fallback, from the next connection)"),
            ("aa-retry", "aa-retry", "AA Try again: the next AA connection is a new trial"),
            ("aa-status", "aa-status", "AA status and stream analysis (read-only)"),
            ("aa-log-save", "aa-log-save", "AA save log: copy this start's AA log to the unit (for the log card)"),
            ("aa-remove", "aa-remove", "AA remove (factory Android Auto back)")]
-# experimental builds only (empty on release cards): screen experimental, the MOST supervisor on its own (the bridge
-# switch is on diagnostics on every card since v2.0), the VW encoder path, then the AA tests
+# experimental builds only (empty on release cards): screen experimental, the map keyframe A/B, the VW encoder path, then
+# the AA tests
 EXP_MENU = [] if not IS_EXP else [
     # keyframe A/B (docs 28): core.so only, a full unit reboot after each; a release card's main 2 puts its default back
     ("map-kf10", "switch " + START_VARIANT, "Map keyframe A/B: 30 fps, IDR every 10 frames (default; reboot after)"),
     ("map-kf5", "switch " + KF_AB[0], "Map keyframe A/B: 30 fps, IDR every 5 frames (test; reboot after)"),
-    ("map-kf30", "switch " + KF_AB[1], "Map keyframe A/B: 30 fps, IDR every 30 frames, about 1 s (test; reboot after)")] + ([
-    # MOST supervisor v1 (stage 5) on its own; a Bridge button sets the matching one again
-    ("most-sup-pmcp", "most-sup pmcp", "MOST supervisor: pmcp (needs Bridge pmcp-most; from the next phone connection)"),
-    ("most-sup-mathsls", "most-sup mathsls", "MOST supervisor: mathsls (test; from the next phone connection)")]
-    if "PMCP_MOST" in PAYLOAD else []) + ([
-    # the dio_manager teardown shim (dio-teardown/): flag file only, the wrapper reads it at the next unit start
-    ("teardown-off", "teardown off", "Teardown shim: off (dio_manager without pmcp-teardown.so; from the next unit start)"),
-    ("teardown-on", "teardown on", "Teardown shim: on (default; from the next unit start)")]
-    if "PMCP_TEARDOWN" in PAYLOAD else []) + [
+    ("map-kf30", "switch " + KF_AB[1], "Map keyframe A/B: 30 fps, IDR every 30 frames, about 1 s (test; reboot after)"),
     # MOST supervisor stage 5 (docs 23, A218): the factory VW encoder's MOST path. dm-path from the next unit start;
     # dm-link only for this start (the lsd.sh block makes the link again at every start); dm-diag read-only
     ("dm-diag", "dm-diag", "VW encoder: MOST path, link, its log lines and open files (read-only, saved for the log card)"),
@@ -905,11 +910,11 @@ def esd_block(version, top, feat, onoff, aa, exp):
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
-    out += kv("1. diagnostics: checks, CarPlay log, speed limit status, MOST bridge (pmcp-most or mathsls).")
+    out += kv("1. diagnostics: checks, CarPlay log, speed limit status, MOST bridge status, teardown shim off/on.")
     out += kv("2. features: route guidance system and single packages on/off.")
     out += kv("3. aa_advanced: Android Auto details and logs.")
     if exp:
-        out += kv("4. experimental: MOST supervisor, VW encoder MOST path, AA tests (experimental cards only).")
+        out += kv("4. experimental: map keyframe A/B, VW encoder MOST path, AA tests (experimental cards only).")
     out += ['screen diagnostics pmcp_advanced', '']
     for n, _, l in feat:
         out += sc(n, l)
@@ -1030,6 +1035,8 @@ def main():
     pairs = {sha(selftest): hashlib.sha1(selftest).hexdigest()}
     for data in stock.values():
         pairs[sha(data)] = hashlib.sha1(data).hexdigest()
+    for h256, h1, _size in OLD_MATHSLS.values():   # recognition only (no payload file)
+        pairs[h256] = h1
     for key, h, size, rel in rows:
         data = (pm / "payload" / rel).read_bytes()
         assert sha(data) == h and len(data) == size, key
@@ -1065,6 +1072,8 @@ def main():
         "@@STOCK_DRV_SHA@@": STOCK["IAP2DRV"][1], "@@STOCK_DRV_SIZE@@": str(STOCK["IAP2DRV"][2]),
         "@@STOCK_CFG_SHA@@": STOCK["IAP2CFG"][1], "@@STOCK_CFG_SIZE@@": str(STOCK["IAP2CFG"][2]),
         "@@STOCK_DMJ_SHA@@": STOCK["DMJSON"][1], "@@STOCK_DMJ_SIZE@@": str(STOCK["DMJSON"][2]),
+        **{"@@OLD_MATHSLS_%s_SHA@@" % k: v[0] for k, v in OLD_MATHSLS.items()},
+        **{"@@OLD_MATHSLS_%s_SIZE@@" % k: str(v[2]) for k, v in OLD_MATHSLS.items()},
     }.items():
         assert k in tpl, k
         tpl = tpl.replace(k, v)

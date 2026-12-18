@@ -22,10 +22,11 @@ Nie ma startu próbnego i nie ma nic do potwierdzania. Co zainstalujesz, zostaje
 (Karty eksperymentalne, których wersja zawiera „-exp-”, nadal mają stary start próbny z Confirm. Ten poradnik dotyczy kart wydania.)
 
 Niżej jest `pmcp_advanced` (diagnostyka z „Check card and unit (read-only)”, zapis logów, pojedyncze funkcje włącz/wyłącz
-z opcjonalną paczką `sl`, zapasowy most mathsls, szczegóły Android Auto).
+z opcjonalną paczką `sl`, „Bridge status (read-only)”, „Teardown shim: off/on”, szczegóły Android Auto).
 Od 2.2.1 instalacja dodaje też małą bibliotekę do fabrycznego `dio_manager`, dzięki czemu odpięcie kabla CarPlay kończy
-sesję czysto (bez czarnego ekranu). Gdyby po odpięciu CarPlay działał źle: „3. Remove everything (back to factory files)”, a w razie
-potrzeby potem karta 1 poprzedniego wydania.
+sesję czysto (bez czarnego ekranu). Gdyby po odpięciu CarPlay działał źle: `pmcp_advanced` → `diagnostics` → „Teardown shim: off
+(dio_manager without pmcp-teardown.so; from the next unit start)”, potem restart; „Teardown shim: on (default; from the
+next unit start)” przywraca bibliotekę. Usuwa ją też „3. Remove everything (back to factory files)”.
 
 ## Karty
 
