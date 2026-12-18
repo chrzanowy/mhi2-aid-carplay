@@ -1238,8 +1238,9 @@ PEOF
     [ "$(h "$AAD/gal.real")" = $STOCK_GAL ] && ok "factory gal copied" || bad "gal.real"
     [ "$(h "$U/eso/bin/apps/gal")" != $STOCK_GAL ] && head -1 "$U/eso/bin/apps/gal" | grep -q '^#!/bin/sh' && ok "gal is the wrapper" || bad "gal not replaced"
     grep -q '^GAL_PMCP_RG=1$' "$AAD/gal-hook.conf" && grep -q '^GAL_DUALSCREEN_AAP_MINOR=7$' "$AAD/gal-hook.conf" && ok "hook settings: 1.7 + rg feed" || bad "gal-hook.conf"
-    grep -q '^PMCP_AA_MODE=most$' "$AAD/feeder.conf" && grep -q '^PMCP_AA_PACE_KBPS=6000$' "$AAD/feeder.conf" && grep -q '^PMCP_AA_SYNC_HOLD_MS=3000$' "$AAD/feeder.conf" \
-        && ! grep -q 'KF_METHOD\|KF_TAKE' "$AAD/feeder.conf" && ok "feeder settings: MOST, pacing, start sync, no probe" || bad "feeder.conf"
+    grep -q '^PMCP_AA_MODE=most$' "$AAD/feeder.conf" && grep -q '^PMCP_AA_SYNC_HOLD_MS=1500$' "$AAD/feeder.conf" \
+        && ! grep -q 'PACE\|KF_\|PMCP_AA_OUTPUT\|RATE_KBPS\|BURST' "$AAD/feeder.conf" \
+        && ok "feeder settings (v24): MOST, start sync 1.5 s, no pacing/KF/output keys" || bad "feeder.conf"
     [ -x "$AAD/aa-most-feeder" ] && [ -x "$AAD/gal.real" ] && [ ! -e "$U/carplaymaps/.aa-new" ] && ok "executables, no staging leftovers" || bad "aa files"
     case "$(cat "$AAD/AA_BOOT")" in gamma-8cf95553-*-716516eb) ok "set id gamma-hook-feeder-conf" ;; *) bad "AA_BOOT $(cat "$AAD/AA_BOOT")" ;; esac
     run status; expect_out "Unit state: VIDEO" "still VIDEO with AA"; expect_out "Android Auto: on mode=gamma" "status: AA on"
@@ -2302,6 +2303,9 @@ PMCP_AA_CAPTURE_S=60
             ms_old mathsls sup
             restore_exact "(a) restore from an earlier card's mathsls install: exact factory tree"
             start_unit; run map-install map-square-fps40; rc_is 0
+        elif [ -e "$MS_BR" ] && [ -e "$MS_SU" ] && [ -e "$MS_WR" ]; then
+            # present but not the files earlier cards installed: the migration test would silently prove nothing
+            bad "(a) upstream/mathsls files differ from OLD_MATHSLS_* (earlier cards' set): migration test not run"
         fi
         echo "  - foreign bridge and supervisor files, restore"
         echo junk >> "$AB"

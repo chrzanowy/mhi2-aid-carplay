@@ -162,13 +162,17 @@ BR_M=$(oldc BRIDGE); WR_M=$(oldc WRAPPER); SU_M=$(oldc SUP)
 MS_UP="$REPO/upstream/mathsls/$(pf mathsls_payload)"
 MS_BR="$MS_UP/profiles/$(pf id)/$(pf cluster)/altscreen-most-bridge"; MS_SU="$MS_UP/common/carplay-cluster-supervisor"
 MS_WR="$MS_UP/common/dio_manager.wrapper.sh"
-h256() { shasum -a 256 < "$1" 2>/dev/null | cut -d' ' -f1; }
+h256() { [ -f "$1" ] || return 0; shasum -a 256 < "$1" 2>/dev/null | cut -d' ' -f1; }   # a missing file (kill before install) hashes to ""
 XBR=()
 if [ -n "$BR_P" ] && [ "$(h256 "$MS_BR")" = "$BR_M" ] && [ "$(h256 "$MS_SU")" = "$SU_M" ] && [ "$(h256 "$MS_WR")" = "$WR_M" ]; then
     XBR=("map-install map-square-fps40" "aa-install" "java-on nai" "fx:bridge-earlier" "map-install map-square-fps40" \
          "fx:bridge-earlier" "restore")
 else
-    echo "(no mathsls bridge files in $MS_UP: the earlier-card bridge chain is skipped)"
+    if [ "${PMCP_REQUIRE_OLD_CARDS:-0}" = 1 ]; then
+        bad "no earlier-card mathsls bridge files in $MS_UP (or they differ from OLD_MATHSLS_*): the bridge migration chain cannot run"
+    else
+        echo "(no mathsls bridge files in $MS_UP: the earlier-card bridge chain is skipped; PMCP_REQUIRE_OLD_CARDS=1 makes this a failure)"
+    fi
 fi
 [ ${#XBR[@]} -gt 0 ] && OWN+=("${XBR[@]}")   # bash 3.2 (macOS): an empty array is unbound under set -u
 # earlier versions made from this card (A188): java-update and 4 over an earlier np and a renamed rg, 3 over an earlier
