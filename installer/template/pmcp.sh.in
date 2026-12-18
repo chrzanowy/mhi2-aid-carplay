@@ -314,23 +314,31 @@ manifest_get() {
 # places itself (/mnt/app/wlcp, /mnt/persist/wlcp, the btstack wrapper; user rule 2026-12-09): it only runs WL's wlcp.sh,
 # after checking it against this card's manifest; wlcp.sh checks its own payload and the factory btstack. A WL failure
 # leaves CarPlay and Android Auto as they are.
-wl_card() { [ -n "`manifest_get WL_SH`" ]; }
+# The joint experimental card (user 2026-12-18) carries WL's card tree next to pmcp/ instead: WL_CARD_SH = "SHA256 SIZE
+# PATH" of its wlcp/wlcp.sh, PATH relative to the card root (the folder holding pmcp/; any medium, no fixed mount path).
+WL_CARD_SH='@@WL_CARD_SH@@'
+CARD_ROOT="$SD/.."
+wl_card() { [ -n "`manifest_get WL_SH`" ] || [ -n "$WL_CARD_SH" ]; }
 
 # wl_run ACTION [ARG [ARG2]]: run wlcp.sh ACTION (ARG, ARG2 passed on when given); its lines are shown indented
 # ("  wl: ..."). Returns its exit status (1 when this card's wlcp.sh does not verify). WL_RESULT = its last
 # WLCP_FAIL=... or ..._OK line; WL_RESLINE = its last RESULT=... line (wlcp.sh switch).
 wl_run() {
     WL_RESULT=""; WL_RESLINE=""; _w_x1=${2:-}; _w_x2=${3:-}
-    set -- "$1" `manifest_get WL_SH`
-    if ! matches "$PAYLOAD/$4" "$2" "$3"; then
+    if [ -n "$WL_CARD_SH" ]; then
+        set -- "$1" $WL_CARD_SH; _w_dir=$CARD_ROOT
+    else
+        set -- "$1" `manifest_get WL_SH`; _w_dir=$PAYLOAD
+    fi
+    if ! matches "$_w_dir/$4" "$2" "$3"; then
         WL_RESULT="WLCP_FAIL=WL_SH_DOES_NOT_VERIFY_ON_THIS_CARD"
         say "  wl: $WL_RESULT"
         return 1
     fi
     if [ -n "${PMCP_TEST_ROOT:-}" ]; then
-        _w_out=`WLCP_TEST_ROOT="$PMCP_TEST_ROOT" ${PMCP_TEST_KSH:-/bin/ksh} "$PAYLOAD/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
+        _w_out=`WLCP_TEST_ROOT="$PMCP_TEST_ROOT" ${PMCP_TEST_KSH:-/bin/ksh} "$_w_dir/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
     else
-        _w_out=`/bin/ksh "$PAYLOAD/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
+        _w_out=`/bin/ksh "$_w_dir/$4" "$1" ${_w_x1:+"$_w_x1"} ${_w_x2:+"$_w_x2"} 2>&1`; _w_rc=$?
     fi
     while read _w_l; do
         [ -n "$_w_l" ] || continue
@@ -435,6 +443,12 @@ verify_payload() {
 $MANIFEST
 EOF
     [ "$_v_n" -gt 0 ] || fail "EMPTY_MANIFEST"
+    # the joint card: WL's wlcp.sh at the card root, checked with the rest before anything changes (WL checks its own files)
+    if [ -n "$WL_CARD_SH" ]; then
+        set -- $WL_CARD_SH
+        check "$CARD_ROOT/$3" "$1" "$2" WL_CARD_SH
+        _v_n=$((_v_n + 1))
+    fi
     say "  $_v_n payload files ok"
 }
 

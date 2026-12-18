@@ -145,6 +145,8 @@ fresh_unit() {
     cp "$BK/eso/hmi/lsd/jars/"* "$W/unit/mnt/app/eso/hmi/lsd/jars/"
     echo "factory persist content" > "$W/unit/mnt/persist/etc/ffs3.2ver"
     cp -R "$SDB/pmcp" "$W/sd"
+    # the joint experimental card: WL's tree next to pmcp/ (pmcp.sh finds it at its card root, $W/sd/..)
+    rm -rf "$W/wlcp"; [ ! -d "$SDB/wlcp" ] || cp -R "$SDB/wlcp" "$W/wlcp"
     awk -v inc="$T/no_printf.inc" '{print} /^unset LD_PRELOAD$/ && !done {while ((getline l < inc) > 0) print l; done=1}' \
         "$W/sd/pmcp.sh" > "$W/sd/pmcp.sh.t" && mv "$W/sd/pmcp.sh.t" "$W/sd/pmcp.sh"
     grep -q '^printf() {' "$W/sd/pmcp.sh" || { echo "no_printf.inc not applied"; exit 99; }
@@ -206,6 +208,9 @@ wl_join_tests() {
     echo "[70] joint installer: WL's own wlcp.sh from the card's WL bundle (Install all, Status, Remove everything, log-clear)"
     WLC="$W/unit/ramdisk/wl-calls.log"
     case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) EXPC=yes ;; *) EXPC=no ;; esac
+    # the joint experimental card (user 2026-12-18): WL's card tree next to pmcp/ (WL_CARD_SH), run like a release card's WL
+    JOINT=no; grep -q "^WL_CARD_SH='[0-9a-f]\{64\} [0-9]* wlcp/wlcp.sh'\$" "$SDB/pmcp/pmcp.sh" && JOINT=yes
+    WLSH="$W/sd/payload/wlcp/wlcp.sh"; [ $JOINT = no ] || WLSH="$W/wlcp/wlcp.sh"
     export PMCP_TEST_KSH=$(command -v "$SH"); unset WL_FAKE_FAIL   # full path: pmcp.sh sets the unit's PATH
     fails() { if [ -n "$1" ]; then export WL_FAKE_FAIL=$1; else unset WL_FAKE_FAIL; fi; }
     wl_iall() {
@@ -214,7 +219,22 @@ wl_join_tests() {
     }
     calls() { [ -f "$WLC" ] && tr '\n' ' ' < "$WLC"; }
     # experimental card (user 2026-12-14): only the wl JAR from the bundle; WL itself belongs to the WLTEST card
-    if [ $EXPC = yes ]; then
+    if [ $JOINT = yes ]; then
+        [ $EXPC = yes ] && ok "joint card is an experimental card" || bad "joint card on a release build"
+        [ -z "$(msha WL_SH)" ] && [ ! -e "$SDB/pmcp/payload/wlcp" ] && [ -f "$SDB/wlcp/wlcp.sh" ] && [ -f "$SDB/wlcp/payload/bt/wlcpd" ] \
+            && [ -f "$SDB/WLCP_CARD_MANIFEST.txt" ] && [ -f "$SDB/WLCP_README.txt" ] && [ ! -e "$SDB/esd/wl" ] \
+            && ok "joint card: WL's tree at the card root, no WL_SH" || bad "joint card: WL tree layout"
+        _wv=$(head -1 "$SDB/WLCP_CARD_MANIFEST.txt")
+        [ "$_wv" = "wlcp-$(jdate wl)" ] && ok "joint card: WL tree version = the wl JAR's bundle version ($_wv)" || bad "joint: tree $_wv, JAR $(jdate wl)"
+        (cd "$SDB" && sed 1d WLCP_CARD_MANIFEST.txt | grep -v ' esd/Launcher-sda0.esd$' | while read hh ss rr; do
+            [ "$(shasum -a 256 < "$rr" | cut -d' ' -f1) $(wc -c < "$rr" | tr -d ' ')" = "$hh $ss" ] || echo "$rr"; done) > "$W/wlbad"
+        [ ! -s "$W/wlbad" ] && ok "joint card: every WL file byte for byte as WLCP_CARD_MANIFEST.txt" || bad "joint: WL files differ: $(cat "$W/wlbad")"
+        grep -q 'screen WL =>M.I.B.<=' "$SDB/esd/Launcher-sda0.esd" && ok "joint card: WL screen in the one menu file" || bad "joint: no WL screen"
+        _nb=$(sed -n 's/.*"buttons":\[\(.*\)\]}$/\1/p' "$SDB/wlcp/menu/wl-screen.json" | grep -o '"rel":"[^"]*"' | wc -l | tr -d ' ')
+        _ne=$(sed -n '/^screen WL /,$p' "$SDB/esd/Launcher-sda0.esd" | grep -c 'value   sys 1 0x0100 "/net/mmx/fs/sda0/wlcp/menu/')
+        [ "$_nb" -gt 0 ] && [ "$_nb" = "$_ne" ] && ok "joint card: WL screen has every wl-screen.json button ($_ne)" || bad "joint: $_nb buttons, $_ne in the screen"
+        grep -q 'wireless CarPlay' "$SDB/esd/Launcher-sda0.esd" && ok "joint: button 1 names wireless CarPlay" || bad "joint: button 1 label without WL"
+    elif [ $EXPC = yes ]; then
         [ -z "$(msha WL_SH)" ] && [ ! -e "$SDB/pmcp/payload/wlcp" ] && ok "exp card: no WL_SH, no WL sub-installer" || bad "exp card carries WL's installer"
         [ -n "$(jsha wl)" ] && [ "$(jdate wl)" = 202612091200 ] && ok "exp card: wl JAR from the bundle, date = bundle version" || bad "wl JAR date $(jdate wl)"
         [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "exp card: WL NOTICE kept (for the wl JAR)" || bad "exp card: WL NOTICE missing"
@@ -238,8 +258,8 @@ wl_join_tests() {
         unset PMCP_TEST_KSH
         return 0
     fi
-    [ -n "$(msha WL_SH)" ] && [ -f "$SDB/pmcp/payload/wlcp/wlcp.sh" ] && [ -f "$SDB/pmcp/payload/wlcp/payload/bt/wlcpd" ] \
-        && ok "card: WL_SH in the manifest, WL's tree in payload/wlcp" || bad "card: WL tree"
+    [ $JOINT = yes ] || { [ -n "$(msha WL_SH)" ] && [ -f "$SDB/pmcp/payload/wlcp/wlcp.sh" ] && [ -f "$SDB/pmcp/payload/wlcp/payload/bt/wlcpd" ] \
+        && ok "card: WL_SH in the manifest, WL's tree in payload/wlcp" || bad "card: WL tree"; }
     [ -f "$SDB/pmcp/notice/wl/LICENSE" ] && ok "card: WL NOTICE in pmcp/notice/wl" || bad "card: WL NOTICE missing"
     grep -q 'wireless CarPlay' "$SDB/esd/Launcher-sda0.esd" && ok "button 1 names wireless CarPlay" || bad "button 1 label without WL"
     [ -n "$(jsha wl)" ] && [ "$(jdate wl)" = 202612091200 ] && ok "wl JAR from the bundle, date = bundle version" || bad "wl JAR date $(jdate wl)"
@@ -263,6 +283,10 @@ wl_join_tests() {
     run status; rc_is 0
     expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
     # RC rescue button (2.2.2-rc.1): diagnostics "WL dnsmasq authoritative off", this card's wlcp.sh switch dnsmasq-auth off
+    # (the joint card has WL's own switch button on the screen WL instead)
+    if [ $JOINT = yes ]; then
+        ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "joint card: CP's dnsmasq button" || ok "joint card: no CP dnsmasq button (WL's own sw-dnsmasq-auth)"
+    else
     grep -q 'WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)' "$SDB/esd/"*.esd \
         && ok "RC card: WL dnsmasq button on diagnostics" || bad "RC card: no WL dnsmasq button"
     grep -q 'pmcp.sh wl-dnsmasq-auth-off' "$W/sd/menu/wl-dnsmasq-auth-off.sh" 2>/dev/null \
@@ -272,6 +296,7 @@ wl_join_tests() {
     expect_out "PMCP_WL_DNSMASQ_AUTH_OFF_OK" "dnsmasq off: OK after RESULT=SWITCH_dnsmasq-auth_OFF"
     rm -f "$WLC"; fails switch; run wl-dnsmasq-auth-off; rc_is 1; fails ""
     expect_out "WL_DNSMASQ_AUTH_OFF_FAILED_FAKE_switch" "dnsmasq off: WL failure shown"
+    fi
     mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo x > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
     rm -f "$WLC"; fails logs-clear; run log-clear; rc_is 1; fails ""
     expect_out "LOG_CLEAR_WL_FAILED_FAKE_logs-clear" "log-clear: WL failure stops"
@@ -288,7 +313,7 @@ wl_join_tests() {
     start_unit; run restore; rc_is 0
     expect_out "PMCP_RESTORE_OK (wireless CarPlay removed" "WL only: Remove everything OK"
     # a changed wlcp.sh on the card: Install all stops at its payload check, nothing changed
-    start_unit; echo "# changed" >> "$W/sd/payload/wlcp/wlcp.sh"
+    start_unit; echo "# changed" >> "$WLSH"
     wl_iall; rc_is 0
     expect_out "PMCP_FAIL=" "changed wlcp.sh: Install all refused"
     [ ! -e "$U/carplaymaps" ] && [ ! -e "$WLC" ] && ok "changed wlcp.sh: nothing installed, wlcp.sh never run" || bad "changed wlcp.sh: something ran"

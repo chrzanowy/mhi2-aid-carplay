@@ -4,6 +4,8 @@
 # wlcp.sh only records its calls, then this project's card built with it (PMCP_WL_BUNDLE_PIN). Host test tree only, never
 # for a car. The bundle's JAR is the pinned WL JAR of build_sd.py (WL_JAR_PIN), so the Java checks see a real wl package.
 # Usage: installer/test/wl_card.sh OUT_DIR   (OUT_DIR must not exist; other env as for build_sd.py)
+#        PMCP_WL_TEST_JOINT=1 (with PMCP_BUILD_EXPERIMENTAL=1): also a fake WL card tree (OUT_DIR/wl-tree, WL's
+#        build_card.py layout with wl-screen.json and package.json) and the joint experimental card built with it
 #        then: PMCP_TEST_SCOPE=wl installer/test/run_tests.sh OUT_DIR/card ksh mksh
 set -eu
 T=$(cd "$(dirname "$0")" && pwd); PROJ=$(cd "$T/../.." && pwd)
@@ -11,7 +13,7 @@ OUT=${1:?out dir}; [ ! -e "$OUT" ] || { echo "exists: $OUT"; exit 2; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 JAR="$PROJ/$(sed -n 's/^WL_JAR_PIN = ("\([^"]*\)".*/\1/p' "$PROJ/installer/build_sd.py")"
 [ -f "$JAR" ] || { echo "no WL JAR at $JAR"; exit 2; }
-python3 -I - "$T/../wl_bundle.py" "$JAR" "$OUT/wl-bundle-test.tar" <<'PY'
+python3 -I - "$T/../wl_bundle.py" "$JAR" "$OUT/wl-bundle-test.tar" "${PMCP_WL_TEST_JOINT:+$OUT/wl-tree}" <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("wl_bundle", sys.argv[1])
 W = importlib.util.module_from_spec(spec)
@@ -35,9 +37,32 @@ exit 0
 files = {"wlcp/wlcp.sh": sh, "wlcp/payload/bt/wlcpd": b"fake daemon\n", "wlcp/bin/selftest.bin": bytes(range(256)),
          "jar/pmcp-wl.jar": open(sys.argv[2], "rb").read(), "NOTICE/LICENSE": b"GPL-3.0 (test)\n"}
 open(sys.argv[3], "wb").write(W.make("202612091200", "0" * 40, files))
+if sys.argv[4]:
+    # a fake WL card tree (WL's card/build_card.py layout): the bundle's wlcp/ files, menu scripts, wl-screen.json,
+    # package.json, WLCP_README.txt, WL's own esd file and WLCP_CARD_MANIFEST.txt
+    import hashlib, json, pathlib
+    t = pathlib.Path(sys.argv[4]); ver = "wlcp-202612091200"
+    tf = {p: d for p, d in files.items() if p.startswith("wlcp/")}
+    btn = []
+    for i, label in (("wl-install", "WL install"), ("wl-status", "WL status (read-only)"), ("sw-dnsmasq-auth", "WL dnsmasq authoritative: on/off")):
+        rel = "wlcp/menu/%s.sh" % i
+        tf[rel] = ("#!/bin/ksh\n/bin/ksh /net/mmx/fs/sda0/wlcp/wlcp.sh %s\n" % i).encode()
+        btn.append({"id": i, "script": "/net/mmx/fs/sda0/" + rel, "rel": rel, "label": label})
+    tf["wlcp/menu/wl-screen.json"] = (json.dumps({"v": 1, "screen": "WL", "version": ver, "notes": ["Test note one.", "Test note two."],
+                                                  "buttons": btn}, separators=(",", ":")) + "\n").encode()
+    tf["wlcp/package.json"] = (json.dumps({"v": 1, "id": "wl", "provider": "WL", "version": ver, "build": "test0000", "kind": "delegated",
+        "label": "Wireless CarPlay (test)", "shell": "/bin/ksh", "command": "wlcp/wlcp.sh wl-install", "result_ok_prefix": "WL_INSTALL_OK ",
+        "result_fail_prefix": "WLCP_FAIL=", "uninstall_command": "wlcp/wlcp.sh wl-uninstall", "uninstall_ok_prefix": "WLCP_UNINSTALL_OK",
+        "manifest": "WLCP_CARD_MANIFEST.txt", "restart": "unit", "exit_status_authoritative": True,
+        "pairs_with": {"id": "wl-jar", "note": "test"}}, separators=(",", ":")) + "\n").encode()
+    tf["WLCP_README.txt"] = b"WL test card\n"
+    tf["esd/Launcher-sda0.esd"] = b"# WL's own menu (test)\r\n"
+    for p, d in tf.items():
+        (t / p).parent.mkdir(parents=True, exist_ok=True); (t / p).write_bytes(d)
+    (t / "WLCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "".join("%s  %8d  %s\n" % (hashlib.sha256(d).hexdigest(), len(d), p) for p, d in sorted(tf.items())))
 PY
 B="$OUT/wl-bundle-test.tar"
-PMCP_WL_BUNDLE_PIN="$B $(shasum -a 256 "$B" | cut -d' ' -f1) $(wc -c < "$B" | tr -d ' ')" \
+${PMCP_WL_TEST_JOINT:+env PMCP_WL_CARD_TREE=$OUT/wl-tree} PMCP_WL_BUNDLE_PIN="$B $(shasum -a 256 "$B" | cut -d' ' -f1) $(wc -c < "$B" | tr -d ' ')" \
     python3 -I "$PROJ/installer/build_sd.py" "$OUT/card" > "$OUT/build.log"
 tail -1 "$OUT/build.log" > /dev/null
 head -1 "$OUT/card/BUILD-MANIFEST.txt"

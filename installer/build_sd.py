@@ -363,6 +363,25 @@ elif IS_EXP and PROFILE_ID == "MU1161":
     # the WL HMI hook (Java package wl, experimental only; see WL_JAR_PIN)
     PAYLOAD_BY_PROFILE["MU1161"]["JAR_wl"] = (PROJ / WL_JAR_PIN[0], WL_JAR_PIN[1], WL_JAR_PIN[2],
                                              "jars/pmcp-wl-%s.jar" % JAR_DATES["wl"])
+# WL_JOINT (user 2026-12-18): the joint experimental card. PMCP_WL_CARD_TREE names the WL project's card tree (its
+# build_card.py output); its wlcp/, WLCP_CARD_MANIFEST.txt and WLCP_README.txt go onto this card byte for byte, its screen
+# (wlcp/menu/wl-screen.json) is rendered into this card's menu file (screen WL), and "1. Install all", Status, Remove
+# everything and the log-clear button run the card's wlcp/wlcp.sh as a release card runs its bundled copy (WL_CARD_SH).
+# Fail-closed (installer/wl_card_tree.py): the tree must be the pinned bundle's version with the bundle's wlcp/ files, and
+# its package.json / wl-screen.json must be valid. Experimental builds only; the wl JAR comes from the same bundle.
+WL_JOINT = None
+if os.environ.get("PMCP_WL_CARD_TREE"):
+    if not IS_EXP:
+        sys.exit("PMCP_WL_CARD_TREE: the joint card is an experimental card (set PMCP_BUILD_EXPERIMENTAL=1)")
+    if not WL_BUNDLE or PROFILE_ID != "MU1161":
+        sys.exit("PMCP_WL_CARD_TREE needs the pinned WL bundle (PMCP_WL_BUNDLE_OFF is set or another profile)")
+    _spec = importlib.util.spec_from_file_location("pmcp_wl_card_tree", HERE / "wl_card_tree.py")
+    wl_card_tree = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(wl_card_tree)
+    try:
+        WL_JOINT = wl_card_tree.load(pathlib.Path(os.environ["PMCP_WL_CARD_TREE"]), WL_BUNDLE, "/net/mmx/fs/sda0")  # = MEDIA_ROOT
+    except (OSError, wl_card_tree.TreeError) as e:
+        sys.exit("WL card tree %s: %s" % (os.environ["PMCP_WL_CARD_TREE"], e))
 # Experimental AA set (AAX_FEEDER: an experimental feeder next to the stable one, pmcp.sh aa-on-exp, set id
 # gamma-<hook>-<that feeder>-<hook settings>): none since AA 1.0, whose stable set has the v13/v14 feeder. pmcp.sh keeps
 # the mechanism for the next experimental feeder: add the key here again (experimental builds only, own feeder file).
@@ -793,7 +812,7 @@ def menu_entries():
            ("reinstall", REINSTALL, "10. Reinstall: remove everything, then this card's versions of what was on")]
     if True:   # every card since 2026-11-29 (user): one installer; experimental extras on the experimental screen
         top = [("install-all", INSTALL_ALL, ("1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
-                                             if WL_INSTALLER else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
+                                             if WL_INSTALLER or WL_JOINT else "1. Install all: CarPlay map, route guidance, extras, Android Auto (factory first, then everything fresh; reboot after)")),
                ("confirm", "confirm", "2. Confirm: keep everything (any time after 1, no test needed)"),
                ("retry", "retry", "3. Try again: the next start is a new trial"),
                ("status", "status", "4. Status (read-only)"),
@@ -910,6 +929,8 @@ def esd_block(version, top, feat, onoff, aa, exp):
     out += kv(version) + kv("Every button checks all files first and changes nothing on a mismatch. Photograph each result.")
     out += kv("1 removes any earlier install first (factory files back), then installs everything fresh. Then restart.")
     out += kv("Advanced: pmcp_advanced (below %d): diagnostics, saving logs, single features on/off, Android Auto details." % len(top))
+    if WL_JOINT:
+        out += kv("WL (below, after pmcp_advanced): the wireless CarPlay project's own buttons, %s." % WL_JOINT["version"])
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
@@ -944,6 +965,10 @@ def esd_block(version, top, feat, onoff, aa, exp):
         out += kv("Experimental card only. A release card has none of these buttons: before it, VW encoder: factory MOST path.")
         for n, _, l in exp:
             out += sc(n, l)
+    if WL_JOINT:
+        # the WL project's screen (wl-screen.json v1), rendered as WL's own esd_file() renders it; its buttons run the
+        # card's wlcp/menu scripts. Header and place are ours: GEM main -> =>M.I.B.<= -> WL.
+        out += wl_card_tree.render_screen(WL_JOINT["screen"], 'screen WL %s' % MIB_SCREEN)
     return "\r\n".join(out) + "\r\n"
 
 
@@ -982,6 +1007,22 @@ def main():
                 sys.exit("WL bundle file %s collides with a card file" % p)
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(data)
+
+    if WL_JOINT:
+        # the joint card: WL's tree next to pmcp/ (card root), byte for byte; WL's esd file is replaced by ours below
+        assert MEDIA_ROOT == "/net/mmx/fs/sda0"
+        for p, data in sorted(WL_JOINT["files"].items()):
+            dst = out / p
+            if dst.exists() or p.startswith(("pmcp/", "esd/")):
+                sys.exit("WL card tree file %s collides with a card file" % p)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+        if out.joinpath("wlcp/wlcp.sh").read_bytes() != WL_BUNDLE["files"]["wlcp/wlcp.sh"]:
+            sys.exit("joint card: wlcp/wlcp.sh is not the pinned bundle's")
+    wl_card_sh = ""
+    if WL_JOINT:
+        _d = WL_JOINT["files"]["wlcp/wlcp.sh"]
+        wl_card_sh = "%s %d wlcp/wlcp.sh" % (sha(_d), len(_d))
 
     # Java packages are loaded together (one -Xbootclasspath/p list): no two may replace the same class.
     owner = {}
@@ -1044,6 +1085,9 @@ def main():
         data = (pm / "payload" / rel).read_bytes()
         assert sha(data) == h and len(data) == size, key
         pairs[h] = hashlib.sha1(data).hexdigest()
+    if WL_JOINT:   # pmcp.sh checks the card's wlcp/wlcp.sh with the unit's sha1sum before it runs it
+        _d = WL_JOINT["files"]["wlcp/wlcp.sh"]
+        pairs[sha(_d)] = hashlib.sha1(_d).hexdigest()
     hashmap = "\n".join("%s %s" % kv for kv in sorted(pairs.items()))
     # build id: payload manifest, installer template and the whole menu (labels and button scripts)
     menus = menu_entries()
@@ -1051,6 +1095,7 @@ def main():
     global PMCP_VERSION, PMCP_CONTENT_ID
     PMCP_CONTENT_ID = sha((manifest + "\n" + jar_dates + "\n"
                            + (("wl-bundle %s\n" % WL_BUNDLE_SHA) if WL_BUNDLE_SHA else "")
+                           + (("wl-card %s\n" % sha(WL_JOINT["files"]["WLCP_CARD_MANIFEST.txt"])) if WL_JOINT else "")
                            + template_for_id((HERE / "template/pmcp.sh.in").read_text())
                            + menu_text).encode())[:8]
     # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it
@@ -1066,6 +1111,7 @@ def main():
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest, **BUTTON_NAMES,
         "@@INSTALL_ALL_STEPS@@": "\n".join(INSTALL_ALL_STEPS), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
+        "@@WL_CARD_SH@@": wl_card_sh,
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
         "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,
         "@@STOCK_JXE_SIZE@@": str(FW["lsd_jxe"]["size"]), "@@PROFILE_ID@@": FW["id"], "@@PROFILE_CLUSTER@@": FW["cluster"],
