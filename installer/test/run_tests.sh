@@ -93,6 +93,8 @@ NAI=$(jid nai); NP=$(jid np); RG=$(jid rg); ZOOM=$(jid zoom); DN=$(jid dn); UI=$
 jf() { sed -n "s#^JAR_$1 [0-9a-f]* [0-9]* jars/##p" "$SDB/pmcp/pmcp.sh"; }
 NPF=$(jf np); RGF=$(jf rg); ZOOMF=$(jf zoom); DNF=$(jf dn); SLF=$(jf sl); UIF=$(jf ui)
 msha() { sed -n "s/^$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
+# 1. Install all's steps (since 2.2.2-rc.2 the card's package list: PKG lines marked yes, WL's own package left out)
+ia_steps() { sed -n "/^PACKAGES='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | awk '$1=="PKG" && $6=="yes" && $3!="delegated" { s=$8; if ($9!="") s=s" "$9; print s }'; }
 # the dio_manager wrapper button 2 installs: pmcp-most's (writes the MOST owner; the only bridge since 2026-12-17)
 WR_LIVE=$(msha PMCP_MOST_WRAPPER)
 # Make this card's package $1 in the unit's set another JAR of ours (A251: not this card's, whatever it is). Part name $2
@@ -715,7 +717,7 @@ PY
         fi
         if [ "$(basename "$m")" = install-all.sh ]; then
             _wls=""; [ -n "$(jsha wl)" ] && _wls="java-on wl|"
-            steps=$(sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | sed '1d;$d' | grep -v '^$' | tr '\n' '|')
+            steps=$(ia_steps | tr '\n' '|')
             [ "$steps" = "map-install $MAINV|rg-system-on|java-on nai|java-on np|java-on rg|java-on zoom|java-on dn|java-on ui|${_wls}aa-install|" ] \
                 && grep -q '^/bin/ksh $PMCP install-all 2>&1 | while read L; do$' "$m" && grep -q '^PMCP=/net/mmx/fs/sda0/pmcp/pmcp.sh$' "$m" \
                 && ok "button 1 Install all: one pmcp.sh run; steps map $MAINV, RG system, nai np rg zoom dn ui${_wls:+ wl}, Android Auto (sl optional)" || bad "install-all: $steps"
@@ -1774,7 +1776,7 @@ PEOF
     if want 40 17; then   # section [40], needs 17
     echo "[40] package ui (AID navigation configuration page, Save of trial starts): own JAR, in main 4, java-off and restore exact, shares the mode file"
     UI=$(jid ui)
-    sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | grep -q '^java-on ui$' && ok "Install all installs ui (Save on the page)" || bad "Install all leaves ui out"
+    ia_steps | grep -q '^java-on ui$' && ok "Install all installs ui (Save on the page)" || bad "Install all leaves ui out"
     tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen features/,/^screen aa_advanced/p' > "$W/feat.esd"
     grep -q '"On ui: AID navigation configuration in App-Connect settings, saves trial starts without the card"' "$W/feat.esd" \
         && grep -q '"Off ui: AID navigation configuration in App-Connect settings, saves trial starts without the card"' "$W/feat.esd" \
@@ -2517,7 +2519,7 @@ PMCP_AA_CAPTURE_S=60
     if [ -n "$(jsha wl)" ]; then
         WL=$(jid wl); WLF=$(jf wl)
         [ "$WLF" = "pmcp-wl-$(jdate wl).jar" ] && [ "$(h "$SDB/pmcp/payload/jars/$WLF")" = "$(jsha wl)" ] && ok "payload: $WLF" || bad "wl payload"
-        sed -n "/^INSTALL_ALL_STEPS='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | grep -q '^java-on wl$' && ok "wl in Install all (experimental card: all its changes)" || bad "wl not in Install all"
+        ia_steps | grep -q '^java-on wl$' && ok "wl in Install all (experimental card: all its changes)" || bad "wl not in Install all"
         [ -f "$SDB/pmcp/menu/java-on-wl.sh" ] && [ -f "$SDB/pmcp/menu/java-off-wl.sh" ] && ok "wl on/off buttons" || bad "wl buttons"
         start_unit; run map-install map-square-fps40; rc_is 0; run java-on nai; rc_is 0
         run java-on wl; rc_is 0; expect_out "PMCP_JAVA_ON_OK package=wl set=$NAI+$WL" "java-on wl: set nai+wl"
@@ -2650,6 +2652,78 @@ PMCP_AA_CAPTURE_S=60
     restore_exact "release card without trial: remove everything gives the exact factory tree"
     fi   # [71]
     fi
+
+    if want 80 17; then   # section [80], needs 17 (iall)
+    echo "[80] packages (2.2.2-rc.2): Install all = the package list, register INSTALLED, pkg-install (experimental cards)"
+    case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _x80=yes ;; *) _x80=no ;; esac
+    REGF="$U/carplaymaps/INSTALLED"
+    # the tree without the register and /ramdisk (a simulated start and the action lock write there)
+    tree80() { snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v ' ./mnt/app/carplaymaps/INSTALLED$'; }
+    pkgl() { sed -n "/^PACKAGES='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | awk -v t="$1" '$1==t'; }
+    pver() { pkgl PKG | awk -v i="$1" '$2==i {print $4}'; }
+    [ -n "$(pkgl PKG)" ] && [ "$(pkgl PKG | awk '$6=="yes" && $3!="delegated" {print $2}' | head -1)" = map ] \
+        && ok "package list in pmcp.sh, map first" || bad "no package list"
+    grep -l 'pkg-install' "$W/sd/menu/"*.sh > "$W/pkgbtn" 2>/dev/null; grep -c 'pkg-install' "$SDB/esd/Launcher-sda0.esd" > "$W/pkgesd"
+    [ ! -s "$W/pkgbtn" ] && [ "$(cat "$W/pkgesd")" = 0 ] && ok "no button runs pkg-install" || bad "a button runs pkg-install: $(cat "$W/pkgbtn")"
+    grep -q '/net/mmx/fs/sda0' <(sed -n '/^# ---------------------------------------------------------------- packages/,/^# Java packages known to this build/p' "$W/sd/pmcp.sh") \
+        && bad "package core names a fixed mount path" || ok "package core: no fixed mount path"
+    # the steps one by one (pmcp.sh actions, as the per-part buttons did up to 2.0.0) = 1. Install all on a factory unit
+    start_unit
+    while read _a _b; do run $_a $_b; [ "$(cat "$W/rc")" = 0 ] || bad "single step $_a $_b: $(tail -2 "$W/out")"; done <<STEPS
+$(ia_steps)
+STEPS
+    _one=$(tree80)
+    start_unit; iall; rc_is 0; expect_out "PMCP_INSTALL_ALL_OK steps=$(ia_steps | wc -l | tr -d ' ')" "Install all: one step per package"
+    _all=$(tree80)
+    [ "$_one" = "$_all" ] && ok "Install all (package list) = its steps one by one: the same unit tree" \
+        || { bad "Install all differs from its steps"; diff <(echo "$_one") <(echo "$_all") | head -6 | sed 's/^/       | /'; }
+    _want=$(pkgl PKG | awk '$6=="yes" && $3!="delegated" {print $2" "$4}')
+    _got=$(awk '{print $1" "$2}' "$REGF" 2>/dev/null)
+    [ "$_got" = "$_want" ] && ok "register INSTALLED: every package of Install all with this card's version" || bad "register: $(tr '\n' '|' < "$REGF" 2>/dev/null)"
+    grep -q " card=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "$REGF" && ok "register names this card" || bad "register card field: $(head -1 "$REGF")"
+    iall; rc_is 0
+    [ "$(tree80)" = "$_all" ] && [ "$(awk '{print $1" "$2}' "$REGF")" = "$_want" ] && ok "Install all over an install: the same tree and register" || bad "second Install all differs"
+    run status; rc_is 0
+    expect_out "Installed packages (carplaymaps/INSTALLED):" "Status shows the register"
+    expect_out "  ui $(pver ui) (card=" "Status: ui line"
+    expect_out "This card's packages: map=" "Status shows this card's packages"
+    if [ $_x80 = no ]; then
+        run pkg-install nai; rc_is 1; expect_out "UNKNOWN_ACTION_pkg-install" "release card: no pkg-install action"
+        restore_exact "release: Remove everything removes the register with carplaymaps"
+    else
+        _t=$(snapshot "$W/unit" | grep -v '/ramdisk/')
+        run pkg-install nai; rc_is 0; expect_out "PMCP_PKG_ALREADY id=nai" "pkg-install of this card's JAR in the set: nothing to do"
+        [ "$_t" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "already: unit unchanged" || bad "already changed the unit"
+        run pkg-install nosuch; rc_is 1; expect_out "PKG_NOT_ON_THIS_CARD_nosuch" "unknown package refused"
+        run pkg-install rg-system; rc_is 0; expect_out "PMCP_PKG_ALREADY id=rg-system" "rg-system on: already"
+        run pkg-install sl; rc_is 0; expect_out "PMCP_PKG_OK id=sl version=$(pver sl)" "pkg-install sl (not in Install all): java-on"
+        grep -q "$SLF" "$U/carplaymaps/HMI_BOOT" && grep -q "^sl $(pver sl) " "$REGF" && ok "sl in the set and in the register" || bad "sl: $(cat "$U/carplaymaps/HMI_BOOT")"
+        run java-off sl; rc_is 0
+        grep -q '^sl ' "$REGF" && bad "java-off sl left sl in the register" || ok "java-off: register follows the Java set"
+        old_java np
+        run pkg-install np; rc_is 0; expect_out "^- java-update" "earlier np JAR in the set: java-update"
+        expect_out "PMCP_PKG_OK id=np version=$(pver np)" "pkg-install np OK"
+        jar_replaced pmcp-np-old.jar "$NPF" np "earlier np JAR replaced by this card's"
+        grep -q "^np $(pver np) " "$REGF" && ok "register: np at this card's date" || bad "register np: $(grep '^np ' "$REGF")"
+        cp "$REGF" "$W/reg.keep"; grep -v '^rg ' "$W/reg.keep" > "$REGF"
+        run pkg-install ui; rc_is 1; expect_out "PKG_ui_NEEDS_rg$" "requires: ui without rg in the register refused"
+        { grep -v '^rg ' "$W/reg.keep"; echo "rg 202601010000 card=old"; } > "$REGF"
+        run pkg-install ui; rc_is 1; expect_out "PKG_ui_NEEDS_rg_$(pkgl PKG | awk '$2=="ui" {print $7}' | sed 's/.*>=//')_UNIT" "requires: ui with an older rg refused"
+        expect_out "UNIT_HAS_202601010000" "requires: the unit's rg version shown"
+        cp "$W/reg.keep" "$REGF"
+        run pkg-install ui; rc_is 0; expect_out "PMCP_PKG_ALREADY id=ui" "requires met: ui already"
+        run pkg-install map; rc_is 0; expect_out "PMCP_PKG_OK id=map version=$(pver map)" "pkg-install map: map-install, OK"
+        run pkg-install aa; rc_is 0; expect_out "PMCP_PKG_OK id=aa" "pkg-install aa: aa-install, OK"
+        [ "$(tree80)" = "$_all" ] && ok "after the single packages: the tree of a fresh Install all" || { bad "single packages left another tree"; diff <(echo "$_all") <(tree80) | head -6 | sed 's/^/       | /'; }
+        _t=$(snapshot "$W/unit" | grep -v '/ramdisk/'); printf x >> "$W/sd/payload/$(sed -n 's/^JAR_zoom [0-9a-f]* [0-9]* //p' "$W/sd/pmcp.sh")"
+        run pkg-install zoom; rc_is 1; expect_out "HASH_MISMATCH_JAR_zoom\|SIZE_MISMATCH_JAR_zoom\|PMCP_FAIL=.*JAR_zoom" "changed card file: refused"
+        [ "$_t" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "changed card file: unit unchanged" || bad "changed card file changed the unit"
+        restore_exact "pkg-install, then Remove everything: the exact factory tree"
+        run pkg-install nai; rc_is 1; expect_out "PKG_NEEDS_INSTALL_ALL_FIRST_STATE_STOCK" "factory unit: pkg-install refused"
+        [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "factory unit: nothing written" || bad "pkg-install changed a factory unit"
+        fresh_unit
+    fi
+    fi   # [80]
 
     [ -n "$(msha WL_SH)" ] && wl_join_tests
 

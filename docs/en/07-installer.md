@@ -267,6 +267,27 @@ unplug test without the WL receiver.
 - Tests: `run_tests.sh` section [57] (default install, an earlier card's mathsls install with and without the choice,
   leftovers, teardown buttons, wrapper lines, CarPlay log, restore exact).
 
+## Packages and the joint experimental card (2.2.2-rc.2)
+
+- **Packages.** Every card installs a list of packages (`installer/packages.json` for CP, AA and the wl JAR, plus WL's own
+  `wlcp/package.json`). `build_sd.py` checks the descriptors and writes one `PKG` line per package into `pmcp.sh` and
+  into `PMCP_CARD_MANIFEST.txt`. "1. Install all" removes everything, then installs the packages of that list in order;
+  the build refuses a list that does not give the same steps as before.
+- **Register.** `carplaymaps/INSTALLED` holds one line per package that was installed (`id version card=...`). "Status"
+  shows it on every card. "Remove everything" removes it with `carplaymaps`.
+- **Single packages.** Experimental cards have the action `pmcp.sh pkg-install <id>`. There is no button for it yet.
+  It checks the package's files on the card and refuses on a factory unit. It also refuses when a required package is
+  missing from the register, e.g. `ui` needs `rg` 202612172334 or newer. Java packages change the set with one rename.
+- **Joint experimental card.** Build with `PMCP_WL_CARD_TREE=<WL card tree>`. WL's `wlcp/`, `WLCP_CARD_MANIFEST.txt` and
+  `WLCP_README.txt` are copied byte for byte. The build refuses the tree when:
+  - its version is not the pinned WL bundle's;
+  - its `wlcp/` files differ from the bundle's;
+  - its `wl-screen.json` or `package.json` is invalid.
+
+  WL's buttons appear on the screen "WL" (=>M.I.B.<= -> WL), rendered from `wlcp/menu/wl-screen.json`. "1. Install all",
+  "Status", "Remove everything" and the log-clear button also run the card's `wlcp/wlcp.sh`, as on a release card.
+  `card1_swap.py` and `verify_card.py` check both manifests.
+
 ## Host tests
 
 `installer/test/run_tests.sh SD_BUILD mksh ksh` (with `PMCP_RESCUE_SD=<rescue card>`): the unit's file tree from the backup (real

@@ -34,13 +34,20 @@ case "$1" in
 esac
 exit 0
 '''
-files = {"wlcp/wlcp.sh": sh, "wlcp/payload/bt/wlcpd": b"fake daemon\n", "wlcp/bin/selftest.bin": bytes(range(256)),
+import json
+# WL's package descriptor (wlcp/package.json, v1): pmcp checks it against the contract it implements
+pkg = (json.dumps({"v": 1, "id": "wl", "provider": "WL", "version": "wlcp-202612091200", "build": "test0000", "kind": "delegated",
+    "label": "Wireless CarPlay (test)", "shell": "/bin/ksh", "command": "wlcp/wlcp.sh wl-install", "result_ok_prefix": "WL_INSTALL_OK ",
+    "result_fail_prefix": "WLCP_FAIL=", "uninstall_command": "wlcp/wlcp.sh wl-uninstall", "uninstall_ok_prefix": "WLCP_UNINSTALL_OK",
+    "manifest": "WLCP_CARD_MANIFEST.txt", "restart": "unit", "exit_status_authoritative": True,
+    "pairs_with": {"id": "wl-jar", "note": "test"}}, separators=(",", ":")) + "\n").encode()
+files = {"wlcp/wlcp.sh": sh, "wlcp/package.json": pkg, "wlcp/payload/bt/wlcpd": b"fake daemon\n", "wlcp/bin/selftest.bin": bytes(range(256)),
          "jar/pmcp-wl.jar": open(sys.argv[2], "rb").read(), "NOTICE/LICENSE": b"GPL-3.0 (test)\n"}
 open(sys.argv[3], "wb").write(W.make("202612091200", "0" * 40, files))
 if sys.argv[4]:
     # a fake WL card tree (WL's card/build_card.py layout): the bundle's wlcp/ files, menu scripts, wl-screen.json,
     # package.json, WLCP_README.txt, WL's own esd file and WLCP_CARD_MANIFEST.txt
-    import hashlib, json, pathlib
+    import hashlib, pathlib
     t = pathlib.Path(sys.argv[4]); ver = "wlcp-202612091200"
     tf = {p: d for p, d in files.items() if p.startswith("wlcp/")}
     btn = []
@@ -50,11 +57,6 @@ if sys.argv[4]:
         btn.append({"id": i, "script": "/net/mmx/fs/sda0/" + rel, "rel": rel, "label": label})
     tf["wlcp/menu/wl-screen.json"] = (json.dumps({"v": 1, "screen": "WL", "version": ver, "notes": ["Test note one.", "Test note two."],
                                                   "buttons": btn}, separators=(",", ":")) + "\n").encode()
-    tf["wlcp/package.json"] = (json.dumps({"v": 1, "id": "wl", "provider": "WL", "version": ver, "build": "test0000", "kind": "delegated",
-        "label": "Wireless CarPlay (test)", "shell": "/bin/ksh", "command": "wlcp/wlcp.sh wl-install", "result_ok_prefix": "WL_INSTALL_OK ",
-        "result_fail_prefix": "WLCP_FAIL=", "uninstall_command": "wlcp/wlcp.sh wl-uninstall", "uninstall_ok_prefix": "WLCP_UNINSTALL_OK",
-        "manifest": "WLCP_CARD_MANIFEST.txt", "restart": "unit", "exit_status_authoritative": True,
-        "pairs_with": {"id": "wl-jar", "note": "test"}}, separators=(",", ":")) + "\n").encode()
     tf["WLCP_README.txt"] = b"WL test card\n"
     tf["esd/Launcher-sda0.esd"] = b"# WL's own menu (test)\r\n"
     for p, d in tf.items():

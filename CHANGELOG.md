@@ -8,6 +8,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 - **Wireless CarPlay: music is lowered during navigation prompts** (#11, WL bundle `202612182203`, WL source
   3ac2086; public tag `wl-202612182203` is pushed by the WL project when this release is published). The phone's
   duck/unduck requests reach the radio through `airplayd` and the `wl` JAR; both come from the same bundle.
+- **Packages and the register `INSTALLED`.** "1. Install all" now installs the card's package list. The steps are the
+  same as before, and a test compares the result. "Status" shows which packages, in which versions, a card installed.
+- **Joint experimental card** (experimental only): the CarPlay installer and the WL project's card on one SD card.
+  WL's buttons are on the screen "WL". "1. Install all" installs wireless CarPlay too.
 - **pmcp-most is the only MOST bridge.** mathsls's bridge, its supervisor and its `dio_manager` wrapper are no longer
   on the card, and the "Bridge: pmcp-most" / "Bridge: mathsls" buttons are gone ("Bridge status (read-only)" stays;
   the experimental "MOST supervisor" buttons are gone too). An install of an earlier card with mathsls's bridge is

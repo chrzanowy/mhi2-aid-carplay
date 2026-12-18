@@ -145,7 +145,12 @@ def main():
             sys.exit("install card must not contain %s" % bad)
     lines = ["%s  %8d  %s" % (sha(p.read_bytes()), p.stat().st_size, p.relative_to(out))
              for p in sorted(out.rglob("*")) if p.is_file()]
-    (out / "PMCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "\n".join(lines) + "\n")
+    # the card's packages (pmcp.sh PACKAGES, PKG lines only): which package and version this card installs (2.2.2-rc.2)
+    sh = (out / "pmcp/pmcp.sh").read_text()
+    pkgs = [l for l in sh[sh.index("\nPACKAGES='\n") + 12:].split("\n'\n", 1)[0].splitlines() if l.startswith("PKG ")]
+    if not pkgs:
+        sys.exit("pmcp.sh has no PKG lines")
+    (out / "PMCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "\n".join(lines) + "\n" + "\n".join(pkgs) + "\n")
     print(ver, "files:", len(lines))
 
 

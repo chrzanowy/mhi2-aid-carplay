@@ -13,8 +13,10 @@ plus OUT_DIR/BUILD-MANIFEST.txt with every output hash.
 """
 import hashlib
 import importlib.util
+import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -369,15 +371,15 @@ elif IS_EXP and PROFILE_ID == "MU1161":
 # everything and the log-clear button run the card's wlcp/wlcp.sh as a release card runs its bundled copy (WL_CARD_SH).
 # Fail-closed (installer/wl_card_tree.py): the tree must be the pinned bundle's version with the bundle's wlcp/ files, and
 # its package.json / wl-screen.json must be valid. Experimental builds only; the wl JAR comes from the same bundle.
+_spec = importlib.util.spec_from_file_location("pmcp_wl_card_tree", HERE / "wl_card_tree.py")
+_wct = wl_card_tree = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wl_card_tree)
 WL_JOINT = None
 if os.environ.get("PMCP_WL_CARD_TREE"):
     if not IS_EXP:
         sys.exit("PMCP_WL_CARD_TREE: the joint card is an experimental card (set PMCP_BUILD_EXPERIMENTAL=1)")
     if not WL_BUNDLE or PROFILE_ID != "MU1161":
         sys.exit("PMCP_WL_CARD_TREE needs the pinned WL bundle (PMCP_WL_BUNDLE_OFF is set or another profile)")
-    _spec = importlib.util.spec_from_file_location("pmcp_wl_card_tree", HERE / "wl_card_tree.py")
-    wl_card_tree = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(wl_card_tree)
     try:
         WL_JOINT = wl_card_tree.load(pathlib.Path(os.environ["PMCP_WL_CARD_TREE"]), WL_BUNDLE, "/net/mmx/fs/sda0")  # = MEDIA_ROOT
     except (OSError, wl_card_tree.TreeError) as e:
@@ -769,8 +771,120 @@ BUTTON_NAMES = {"@@B_MAP@@": "1. Install all", "@@B_AA@@": "1. Install all", "@@
 if NO_TRIAL:   # release cards: 1 Install all, 2 Status, 3 Remove everything, 4 Delete saved logs (no Confirm, no Try again)
     BUTTON_NAMES.update({"@@B_CONFIRM@@": "Confirm (experimental cards only)", "@@B_RETRY@@": "Try again (experimental cards only)",
                          "@@B_REMOVE@@": "3. Remove everything", "@@B_LOGS@@": "main menu 4"})
+# The steps of 1. Install all up to 2.2.2-rc.1 (one list per card). Since 2.2.2-rc.2 Install all runs the card's package
+# list (PACKAGES below); this list stays only as the build-time check that the package list gives the very same steps.
 INSTALL_ALL_STEPS = ["map-install " + START_VARIANT] + (["rg-system-on"] if "rg" in FW["packages"] else []) \
     + ["java-on " + n for n, _ in JAVA_PACKAGES if n != "sl"] + (["aa-install"] if HAS_AA else [])
+
+# ---- packages (user 2026-12-18; design work/drafts-20261218/per-package-install.md) ---------------------------------
+# One core for every card: pmcp.sh installs a card's packages one by one (pkg_install), 1. Install all = remove everything,
+# then every package of the list marked install_all, in list order. Cards differ only by their package list and menus:
+# the experimental card also has the GEM action pkg-install <id> (no button yet). Descriptors: installer/packages.json
+# (CP, AA, the wl JAR) plus WL's own delegated package from wlcp/package.json (the joint card's WL tree, or the release
+# card's WL bundle). pmcp.sh gets one line per package:
+#   PKG <id> <kind> <version> <restart> <install_all yes|no> <requires: id or id>=YYYYMMDDHHMM, comma list, or -> <step> [arg]
+#   PKGF <id> <manifest key>...   (the card files pkg_install checks first)
+# Version: a Java package's JAR date, WL's wlcp version, otherwise the build time of this card (@@BUILD_STAMP@@).
+PKG_KINDS = ("ours", "java", "factory", "delegated")
+PKG_RESTARTS = ("unit", "hmi", "phone", "none")
+PKG_STEPS = {"map-install", "rg-system-on", "java-on", "aa-install"}   # the pmcp.sh actions a package step may be
+
+
+def _pkg_text_ok(t):
+    return isinstance(t, str) and t != "" and all(32 <= ord(c) < 127 and c != '"' for c in t)
+
+
+def load_packages():
+    doc = json.loads((HERE / "packages.json").read_text())
+    if doc.get("v") != 1 or set(doc) != {"v", "note", "packages"}:
+        sys.exit("packages.json: version 1 with keys v, note, packages")
+    keys = {"id", "provider", "kind", "label", "step", "requires", "restart", "install_all", "files"}
+    out, seen = [], {}
+    # the card's manifest keys: the payload plus the files main() makes (lsd.sh with our block; experimental: dm json)
+    known = list(PAYLOAD) + ["LSD_JAVA"] + (["DM_JSON"] if IS_EXP else [])
+    for p in doc["packages"]:
+        if not isinstance(p, dict) or set(p) != keys:
+            sys.exit("packages.json: package keys must be %s: %r" % (sorted(keys), p))
+        i = p["id"]
+        if not isinstance(i, str) or not re.match(r"^[a-z][a-z0-9-]*$", i) or i in seen or i == "wl":
+            sys.exit("packages.json: bad or repeated id %r (wl is WL's own package)" % (i,))
+        if p["kind"] not in PKG_KINDS[:3] or p["restart"] not in PKG_RESTARTS or not isinstance(p["install_all"], bool):
+            sys.exit("packages.json %s: kind (ours/java/factory), restart or install_all" % i)
+        if p["provider"] not in ("CP", "AA", "WL") or not _pkg_text_ok(p["label"]):
+            sys.exit("packages.json %s: provider or label" % i)
+        step = p["step"].replace("@START_VARIANT@", START_VARIANT).split()
+        if not step or step[0] not in PKG_STEPS or len(step) > 2:
+            sys.exit("packages.json %s: step %r is not one of %s" % (i, p["step"], sorted(PKG_STEPS)))
+        if (p["kind"] == "java") != (step[0] == "java-on"):
+            sys.exit("packages.json %s: a java package's step is java-on <name>, and only its" % i)
+        # on this card when all its required files are (a * pattern needs one match), absent when none of its own are
+        files, need, have = [], 0, 0
+        for pat in p["files"]:
+            opt = pat.endswith("?")
+            pat = pat.rstrip("?")
+            hit = sorted(k for k in known if (k.startswith(pat[:-1]) if pat.endswith("*") else k == pat))
+            if not opt and pat != "LSD_JAVA":   # LSD_JAVA (lsd.sh with our block) is shared by map and every Java package
+                need += 1
+                have += 1 if hit else 0
+            files += [k for k in hit if k not in files]
+        if have == 0:
+            continue
+        if have != need:
+            sys.exit("packages.json %s: only some of its files are on this card" % i)
+        if p["kind"] == "java" and "JAR_" + step[1] not in files:
+            sys.exit("packages.json %s: its JAR JAR_%s is not in its files" % (i, step[1]))
+        req = []
+        for r in p["requires"]:
+            m = re.match(r"^([a-z][a-z0-9-]*)(>=(\d{12}))?$", r) if isinstance(r, str) else None
+            if not m or m.group(1) not in seen:
+                sys.exit("packages.json %s: requires %r: an earlier package of this card [>=YYYYMMDDHHMM]" % (i, r))
+            req.append(r)
+        version = JAR_DATES[step[1]] if p["kind"] == "java" else "@@BUILD_STAMP@@"
+        for r in req:
+            if ">=" in r:
+                n, v = r.split(">=")
+                if seen[n]["version"] < v:
+                    sys.exit("packages.json %s: requires %s, this card has %s" % (i, r, seen[n]["version"]))
+        e = {"id": i, "kind": p["kind"], "version": version, "restart": p["restart"], "all": p["install_all"],
+             "requires": req, "step": step, "files": files}
+        seen[i] = e
+        out.append(e)
+    covered = {k for e in out for k in e["files"]}
+    left = sorted(k for k in PAYLOAD if k not in covered and k != "WL_SH")
+    if left:
+        sys.exit("packages.json: card files in no package: %r" % left)
+    # WL's own package (delegated): its descriptor from WL, checked against the contract pmcp.sh implements (wl_run)
+    wl = WL_JOINT["package"] if WL_JOINT else None
+    if WL_INSTALLER:
+        try:
+            _wpj = WL_BUNDLE["files"]["wlcp/package.json"]
+            if not _wpj.endswith(b"\n") or b"\n" in _wpj[:-1]:
+                raise ValueError("not one line")
+            wl = json.loads(_wpj.decode("ascii"))
+            _wct.check_package(wl, "wlcp-" + WL_BUNDLE["version"])
+        except (KeyError, ValueError, UnicodeDecodeError, _wct.TreeError) as e:
+            sys.exit("WL bundle: wlcp/package.json: %s" % e)
+    if wl:
+        out.append({"id": "wl", "kind": "delegated", "version": wl["version"], "restart": wl["restart"], "all": True,
+                    "requires": [], "step": ["wl-install"], "files": ["WL_SH"] if WL_INSTALLER else []})
+    # the same steps as 1. Install all up to 2.2.2-rc.1
+    if [" ".join(e["step"]) for e in out if e["all"] and e["kind"] != "delegated"] != INSTALL_ALL_STEPS:
+        sys.exit("package list differs from the Install all steps: %r" % [" ".join(e["step"]) for e in out if e["all"]])
+    return out
+
+
+def packages_text(pkgs, stamp):
+    lines = []
+    for e in pkgs:
+        lines.append(" ".join(["PKG", e["id"], e["kind"], e["version"].replace("@@BUILD_STAMP@@", stamp), e["restart"],
+                               "yes" if e["all"] else "no", ",".join(e["requires"]) or "-"] + e["step"]))
+    for e in pkgs:
+        if e["files"]:
+            lines.append(" ".join(["PKGF", e["id"]] + e["files"]))
+    return "\n".join(lines)
+
+
+PACKAGES = load_packages()
 INSTALL_ALL_SCRIPT = """#!/bin/ksh
 # pmcp GEM button: %(label)s (generated by build_sd.py)
 if [ -f /net/rcc/dev/shmem/backup.mib ] || [ -f /net/rcc/dev/shmem/reboot.mib ] || [ -f /net/rcc/dev/shmem/flash.mib ]; then
@@ -1096,6 +1210,7 @@ def main():
     PMCP_CONTENT_ID = sha((manifest + "\n" + jar_dates + "\n"
                            + (("wl-bundle %s\n" % WL_BUNDLE_SHA) if WL_BUNDLE_SHA else "")
                            + (("wl-card %s\n" % sha(WL_JOINT["files"]["WLCP_CARD_MANIFEST.txt"])) if WL_JOINT else "")
+                           + packages_text(PACKAGES, "@@BUILD_STAMP@@") + "\n"
                            + template_for_id((HERE / "template/pmcp.sh.in").read_text())
                            + menu_text).encode())[:8]
     # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it
@@ -1110,7 +1225,7 @@ def main():
     unsup_values = {"@@UNSUP_PKGS@@": " ".join(UNSUPPORTED)} if UNSUPPORTED else {}
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest, **BUTTON_NAMES,
-        "@@INSTALL_ALL_STEPS@@": "\n".join(INSTALL_ALL_STEPS), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
+        "@@PACKAGES@@": packages_text(PACKAGES, stamp), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
         "@@WL_CARD_SH@@": wl_card_sh,
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
         "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,

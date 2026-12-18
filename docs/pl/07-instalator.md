@@ -261,6 +261,30 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
 - Testy: `run_tests.sh` sekcja [57] (domyślna instalacja, instalacja wcześniejszej karty z mathsls z wyborem i bez,
   resztki, przyciski teardown, linie wrappera, log CP, dokładny powrót do fabryki).
 
+## Pakiety i wspólna karta eksperymentalna (2.2.2-rc.2)
+
+- **Pakiety.** Każda karta instaluje listę pakietów. Opisy pakietów CP, AA i JAR-a wl są w `installer/packages.json`,
+  WL ma własny `wlcp/package.json`. `build_sd.py` sprawdza te opisy i zapisuje po jednej linii `PKG` na pakiet do
+  `pmcp.sh` i `PMCP_CARD_MANIFEST.txt`. „1. Install all” usuwa wszystko, potem instaluje pakiety z tej listy po kolei.
+  Build odrzuca listę, która nie daje tych samych kroków co wcześniej.
+- **Rejestr.** `carplaymaps/INSTALLED` ma jedną linię na każdy zainstalowany pakiet (`id wersja card=...`). „Status”
+  pokazuje go na każdej karcie. „Remove everything” usuwa go razem z `carplaymaps`.
+- **Pojedyncze pakiety.** Karta eksperymentalna ma akcję `pmcp.sh pkg-install <id>`, na razie bez przycisku. Akcja:
+  - sprawdza pliki pakietu na karcie;
+  - odmawia na fabrycznym radiu;
+  - odmawia, gdy w rejestrze brakuje wymaganego pakietu (np. `ui` wymaga `rg` w wersji 202612172334 lub nowszej).
+
+  Pakiety Java zmieniają zestaw jednym `mv`.
+- **Wspólna karta eksperymentalna.** Budowanie z `PMCP_WL_CARD_TREE=<drzewo karty WL>`. Pliki `wlcp/`,
+  `WLCP_CARD_MANIFEST.txt` i `WLCP_README.txt` są kopiowane bajt w bajt. Build odrzuca drzewo, gdy:
+  - jego wersja nie jest wersją przypiętej paczki WL;
+  - pliki w `wlcp/` różnią się od plików z paczki;
+  - `wl-screen.json` lub `package.json` jest błędny.
+
+  Przyciski WL są na ekranie „WL” (=>M.I.B.<= -> WL), generowanym z `wlcp/menu/wl-screen.json`. „1. Install all”,
+  „Status”, „Remove everything” i przycisk usuwania logów uruchamiają też `wlcp/wlcp.sh` z karty, tak jak na karcie
+  wydania. `card1_swap.py` i `verify_card.py` sprawdzają oba manifesty.
+
 ## Testy na hoście
 
 `installer/test/run_tests.sh SD_BUILD mksh ksh` (z `PMCP_RESCUE_SD=<karta ratunkowa>`): drzewo jednostki z backupu (prawdziwe
