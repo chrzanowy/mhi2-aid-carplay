@@ -42,12 +42,12 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record; the teardown shim switches are on every card since 2026-12-17). Same payload otherwise, so it never forces
 # another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.2-rc.1-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
@@ -137,7 +137,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 202612172109 + faster first connection (wlcpd re-sends CarPlayStartSession after a session without RECORD, no join
 # re-send while a session is offered/up, airplayd MFi certificate prefetch), guard makes the hotspot dnsmasq
 # authoritative (default ON, rescue switch dnsmasq-auth); wl JAR unchanged (fb6fe9bc).
-WL_BUNDLE_PIN = ("build/wl-bundle-202612172351.tar", "86d38c1f33e4a3aeb575c64d0fc681e5c725f9584932e9bd896225770e75a7ea", 1638400)
+# 2.2.2-rc.2 (user 2026-12-18, not car-tested): WL bundle 202612182203 (WL 3ac2086, tag wl-202612182203 after the
+# user's "tak") = 202612172351 + nav-prompt ducking (#11: airplayd relays duckAudio/unduckAudio to the wl JAR over
+# UDP 57345; needs BOTH the new airplayd and the new JAR b99ee5f5) + card-side wl-screen.json / package.json.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612182203.tar", "9735698b0f60ae8dbd510601e68eeea60c0bd09eea8f5450a304ec363d4d49bd", 1648640)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle

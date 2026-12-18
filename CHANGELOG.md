@@ -3,8 +3,11 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## Unreleased (2.2.2-rc.2)
 
+- **Wireless CarPlay: music is lowered during navigation prompts** (#11, WL bundle `202612182203`, WL source
+  3ac2086; public tag `wl-202612182203` is pushed by the WL project when this release is published). The phone's
+  duck/unduck requests reach the radio through `airplayd` and the `wl` JAR; both come from the same bundle.
 - **pmcp-most is the only MOST bridge.** mathsls's bridge, its supervisor and its `dio_manager` wrapper are no longer
   on the card, and the "Bridge: pmcp-most" / "Bridge: mathsls" buttons are gone ("Bridge status (read-only)" stays;
   the experimental "MOST supervisor" buttons are gone too). An install of an earlier card with mathsls's bridge is
