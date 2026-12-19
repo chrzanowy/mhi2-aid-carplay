@@ -138,6 +138,13 @@ def main():
                                                               "steps": STEPS_EXP if "-exp-" in ver else STEPS_RELEASE,
                                                               "wl": WL_NOTE % wl_ver if wl else ""})
     shutil.copyfile(sdb / "BUILD-MANIFEST.txt", out / "BUILD-MANIFEST.txt")   # run_tests.sh reads it from the card root
+    # the card's packages (2.2.2-rc.2): PMCP_PACKAGES.txt = the version, then pmcp.sh's PKG lines (which package and
+    # version this card installs). Its own file, listed in the card manifest: every manifest line stays "SHA SIZE PATH".
+    sh = (out / "pmcp/pmcp.sh").read_text()
+    pkgs = [l for l in sh[sh.index("\nPACKAGES='\n") + 12:].split("\n'\n", 1)[0].splitlines() if l.startswith("PKG ")]
+    if not pkgs:
+        sys.exit("pmcp.sh has no PKG lines")
+    (out / "PMCP_PACKAGES.txt").write_text(ver + "\n" + "\n".join(pkgs) + "\n")
     # 3. final guards and the card manifest
     for bad in ("Swdlautorun.txt", "pmcp-rescue", "PMCP_RESCUE_README.txt", "pmcp-ratunek", "PMCP_RATUNEK_README.txt",
                 "pmcp/ODBLOKUJ_ETAP_B"):
@@ -145,12 +152,7 @@ def main():
             sys.exit("install card must not contain %s" % bad)
     lines = ["%s  %8d  %s" % (sha(p.read_bytes()), p.stat().st_size, p.relative_to(out))
              for p in sorted(out.rglob("*")) if p.is_file()]
-    # the card's packages (pmcp.sh PACKAGES, PKG lines only): which package and version this card installs (2.2.2-rc.2)
-    sh = (out / "pmcp/pmcp.sh").read_text()
-    pkgs = [l for l in sh[sh.index("\nPACKAGES='\n") + 12:].split("\n'\n", 1)[0].splitlines() if l.startswith("PKG ")]
-    if not pkgs:
-        sys.exit("pmcp.sh has no PKG lines")
-    (out / "PMCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "\n".join(lines) + "\n" + "\n".join(pkgs) + "\n")
+    (out / "PMCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "\n".join(lines) + "\n")
     print(ver, "files:", len(lines))
 
 

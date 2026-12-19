@@ -29,8 +29,15 @@ GIT_ONLY = {".git-blame-ignore-revs", ".gitattributes", ".github/FUNDING.yml",
             ".github/ISSUE_TEMPLATE/bug_report.md", ".gitignore"}
 MIB_ESD_SHA = "22739f7226f36d089e2e0485fe2b6874aba2ee6b7b57c807de7bc25c0fdc9121"   # M.I.B. 3.6.0 esd/Launcher-sda0.esd
 APPLEDOUBLE = b"\x00\x05\x16\x07"
-# install card files outside pmcp/ that replace or add to the M.I.B. tree
-OVERLAY = {"BUILD-MANIFEST.txt", "PMCP_INSTRUKCJA.txt", "esd/Launcher-sda0.esd"}
+# install card files outside pmcp/ that replace or add to the M.I.B. tree; the joint experimental card (2.2.2-rc.2) also
+# carries WL's card tree (wlcp/, WLCP_CARD_MANIFEST.txt, WLCP_README.txt)
+OVERLAY = {"BUILD-MANIFEST.txt", "PMCP_INSTRUKCJA.txt", "PMCP_PACKAGES.txt", "esd/Launcher-sda0.esd",
+           "WLCP_CARD_MANIFEST.txt", "WLCP_README.txt"}
+
+
+def ours(rel):
+    """a file of this installer's card (not of the M.I.B. tree)"""
+    return rel.startswith(("pmcp/", "wlcp/")) or rel in OVERLAY
 
 
 def say(msg):
@@ -91,14 +98,14 @@ def check(kind, src, card):
         say("  ok: card is empty")
         return ver, ent, ent
     # install card
-    for bad in ("Swdlautorun.txt", "pmcp", "pmcp-rescue", "PMCP_RESCUE_README.txt", "pmcp-ratunek", "PMCP_RATUNEK_README.txt",
+    for bad in ("Swdlautorun.txt", "pmcp", "wlcp", "pmcp-rescue", "PMCP_RESCUE_README.txt", "pmcp-ratunek", "PMCP_RATUNEK_README.txt",
                 "PMCP_CARD_MANIFEST.txt"):
         if (card / bad).exists():
             stop("the card already holds %s. Use an empty card, or a card with only M.I.B. 3.6.0 on it." % bad)
     if not present:
         say("  ok: card is empty")
         return ver, ent, ent
-    mib = [e for e in ent if not e[2].startswith("pmcp/") and e[2] not in OVERLAY]
+    mib = [e for e in ent if not ours(e[2])]
     known = {e[2] for e in ent}
     extra = [r for r in present if r not in known and not r.startswith("backup/")]
     if extra:
