@@ -535,7 +535,7 @@ pkg_single() {
     if [ "$_ps_k" = delegated ]; then
         wl_card || fail "PKG_${_ps_id}_NO_INSTALLER_ON_THIS_CARD"
         say "- wl-install"
-        wl_run wl-install </dev/null || { reg_put "$_ps_id"; fail "PKG_${_ps_id}_FAILED_${WL_RESULT#WLCP_FAIL=}"; }
+        wl_run wl-install </dev/null || { reg_put "$_ps_id" unsure "failed=$_ps_v"; fail "PKG_${_ps_id}_FAILED_${WL_RESULT#WLCP_FAIL=}"; }
         reg_put "$_ps_id" "$_ps_v"
         flush
         say "PMCP_PKG_OK id=$_ps_id version=$_ps_v (restart: $_ps_rs)"

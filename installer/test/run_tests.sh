@@ -296,6 +296,10 @@ wl_join_tests() {
     run status; rc_is 0
     expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
     if [ $JOINT = yes ]; then
+        # pkg-install wl failing: the register says wl unsure failed=<version>, as Install all does
+        fails wl-install; run pkg-install wl; rc_is 1; fails ""
+        grep -q '^wl unsure failed=wlcp-' "$U/carplaymaps/INSTALLED" && ok "pkg-install wl failing: register wl unsure failed=" \
+            || bad "register after pkg-install wl failure: $(tr '\n' '|' < "$U/carplaymaps/INSTALLED")"
         # Remove everything: a saved factory displaymanager.json that does not verify refuses BEFORE WL goes
         _dmj="$W/unit/mnt/system/etc/eso/production/displaymanager.json"; cp "$_dmj" "$W/dmj.factory"
         cp "$_dmj" "$U/carplaymaps/rollback/displaymanager.json"; printf x >> "$U/carplaymaps/rollback/displaymanager.json"; printf y >> "$_dmj"
