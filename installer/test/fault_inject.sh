@@ -155,7 +155,7 @@ OWN+=("${XAA[@]}")
 # (java-update through pkg-install np), rg-system already on; each with the register write (INSTALLED, tmp + mv)
 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*)
     OWN+=("map-install map-square-fps40" "rg-system-on" "java-on rg" "java-on np" "pkg-install sl" "fx:java-old" "pkg-install np" \
-          "pkg-install rg-system" "restore") ;; esac
+          "fx:rg-unknown" "pkg-install rg-system" "restore") ;; esac
 # pmcp-most is the only MOST bridge (user 2026-12-17): main menu 2 brings an earlier card's install with mathsls's bridge
 # to pmcp-most; while it runs, the supervisor's path must always hold one of the two verified bridges,
 # carplay-cluster-supervisor one of the two verified supervisors and dio_manager one of the two verified wrappers

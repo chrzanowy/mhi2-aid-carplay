@@ -2658,7 +2658,8 @@ PMCP_AA_CAPTURE_S=60
     case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _x80=yes ;; *) _x80=no ;; esac
     REGF="$U/carplaymaps/INSTALLED"
     # the tree without the register and /ramdisk (a simulated start and the action lock write there)
-    tree80() { snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v ' ./mnt/app/carplaymaps/INSTALLED$'; }
+    # (and without WL's files: a card with WL installs them in Install all's last step, which has no single action)
+    tree80() { snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v ' ./mnt/app/carplaymaps/INSTALLED$' | grep -v ' ./mnt/[a-z]*/wlcp/'; }
     pkgl() { sed -n "/^PACKAGES='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | awk -v t="$1" '$1==t'; }
     pver() { pkgl PKG | awk -v i="$1" '$2==i {print $4}'; }
     [ -n "$(pkgl PKG)" ] && [ "$(pkgl PKG | awk '$6=="yes" && $3!="delegated" {print $2}' | head -1)" = map ] \
@@ -2677,7 +2678,7 @@ STEPS
     _all=$(tree80)
     [ "$_one" = "$_all" ] && ok "Install all (package list) = its steps one by one: the same unit tree" \
         || { bad "Install all differs from its steps"; diff <(echo "$_one") <(echo "$_all") | head -6 | sed 's/^/       | /'; }
-    _want=$(pkgl PKG | awk '$6=="yes" && $3!="delegated" {print $2" "$4}')
+    _want=$(pkgl PKG | awk '$6=="yes" {print $2" "$4}')
     _got=$(awk '{print $1" "$2}' "$REGF" 2>/dev/null)
     [ "$_got" = "$_want" ] && ok "register INSTALLED: every package of Install all with this card's version" || bad "register: $(tr '\n' '|' < "$REGF" 2>/dev/null)"
     grep -q " card=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "$REGF" && ok "register names this card" || bad "register card field: $(head -1 "$REGF")"

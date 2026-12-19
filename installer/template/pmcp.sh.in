@@ -3245,9 +3245,10 @@ case "$ACTION" in
     status)     do_status ;;
     *) fail "UNKNOWN_ACTION_$ACTION" ;;
 esac
+# the register first: a stop between the two leaves an unmarked (trial) set, never a marked set the action did not finish
+reg_after "$ACTION"
 # release cards: a single change from pmcp_advanced stays at once too (Install all marks inside do_install_all)
 case "$ACTION" in
     java-on|java-off|java-update|aa-install|aa-on) mark_sets_ok ;;
 esac
-reg_after "$ACTION"
 exit 0

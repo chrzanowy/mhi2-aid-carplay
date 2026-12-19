@@ -64,7 +64,7 @@ if sys.argv[4]:
     (t / "WLCP_CARD_MANIFEST.txt").write_text(ver + "\n" + "".join("%s  %8d  %s\n" % (hashlib.sha256(d).hexdigest(), len(d), p) for p, d in sorted(tf.items())))
 PY
 B="$OUT/wl-bundle-test.tar"
-${PMCP_WL_TEST_JOINT:+env PMCP_WL_CARD_TREE=$OUT/wl-tree} PMCP_WL_BUNDLE_PIN="$B $(shasum -a 256 "$B" | cut -d' ' -f1) $(wc -c < "$B" | tr -d ' ')" \
+env ${PMCP_WL_TEST_JOINT:+PMCP_WL_CARD_TREE=$OUT/wl-tree} PMCP_WL_BUNDLE_PIN="$B $(shasum -a 256 "$B" | cut -d' ' -f1) $(wc -c < "$B" | tr -d ' ')" \
     python3 -I "$PROJ/installer/build_sd.py" "$OUT/card" > "$OUT/build.log"
 tail -1 "$OUT/build.log" > /dev/null
 head -1 "$OUT/card/BUILD-MANIFEST.txt"
