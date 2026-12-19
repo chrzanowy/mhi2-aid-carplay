@@ -2747,6 +2747,10 @@ do_restore() {
         if [ -d "$ROOT" ] && aa_present && pmcp_root && ! matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE"; then
             matches "$ROOT/aa/gal.real" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" || fail "AA_REMOVE_FACTORY_GAL_COPY_NOT_VERIFIED"
         fi
+        # dm_json_off's check of the saved factory displaymanager.json, before WL goes
+        if [ -f "$ROOT/rollback/displaymanager.json" ] && ! matches "$DMJ" "$STOCK_DMJ_SHA" "$STOCK_DMJ_SIZE"; then
+            check "$ROOT/rollback/displaymanager.json" "$STOCK_DMJ_SHA" "$STOCK_DMJ_SIZE" SAVED_FACTORY_DM_JSON
+        fi
         say "Wireless CarPlay: taking it off first"
         wl_run wl-uninstall </dev/null || fail "WL_UNINSTALL_FAILED_${WL_RESULT#WLCP_FAIL=}_NOTHING_OF_CARPLAY_OR_ANDROID_AUTO_CHANGED"
         reg_put wl

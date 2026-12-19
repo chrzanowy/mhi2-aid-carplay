@@ -295,6 +295,15 @@ wl_join_tests() {
     [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "WL failure: CarPlay set stays installed" || bad "WL failure undid CarPlay"
     run status; rc_is 0
     expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
+    if [ $JOINT = yes ]; then
+        # Remove everything: a saved factory displaymanager.json that does not verify refuses BEFORE WL goes
+        _dmj="$W/unit/mnt/system/etc/eso/production/displaymanager.json"; cp "$_dmj" "$W/dmj.factory"
+        cp "$_dmj" "$U/carplaymaps/rollback/displaymanager.json"; printf x >> "$U/carplaymaps/rollback/displaymanager.json"; printf y >> "$_dmj"
+        rm -f "$WLC"; run restore; rc_is 1
+        expect_out "SAVED_FACTORY_DM_JSON" "Remove everything: bad saved displaymanager.json refused"
+        [ -z "$(calls)" ] && ok "bad saved displaymanager.json: refused before wl-uninstall" || bad "calls: $(calls)"
+        cp "$W/dmj.factory" "$_dmj"; rm -f "$U/carplaymaps/rollback/displaymanager.json"
+    fi
     # RC rescue button (2.2.2-rc.1): diagnostics "WL dnsmasq authoritative off", this card's wlcp.sh switch dnsmasq-auth off
     # (the joint card has WL's own switch button on the screen WL instead)
     if [ $JOINT = yes ]; then
