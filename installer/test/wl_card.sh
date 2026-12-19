@@ -24,9 +24,10 @@ R="${WLCP_TEST_ROOT:?test only}"
 mkdir -p "$R/ramdisk"; echo "$*" >> "$R/ramdisk/wl-calls.log"
 if [ "${WL_FAKE_FAIL:-}" = "$1" ]; then echo "WLCP_FAIL=FAKE_$1"; exit 1; fi
 case "$1" in
-    wl-install) mkdir -p "$R/mnt/app/wlcp/bt" "$R/mnt/persist/wlcp"; echo fake > "$R/mnt/app/wlcp/bt/wlcpd"; echo "WL_INSTALL_OK version=test" ;;
-    wl-uninstall) rm -f "$R/mnt/app/wlcp/bt/wlcpd"; echo "WLCP_UNINSTALL_OK (fake)" ;;
-    wl-status) echo "WL: on"; echo "WLCP_STATUS_OK" ;;
+    wl-install) mkdir -p "$R/mnt/app/wlcp/bt" "$R/mnt/persist/wlcp"; echo fake > "$R/mnt/app/wlcp/bt/wlcpd"
+                echo "version wlcp-202612091200" > "$R/mnt/app/wlcp/bt/INSTALLED"; echo "WL_INSTALL_OK version=test" ;;
+    wl-uninstall) rm -f "$R/mnt/app/wlcp/bt/wlcpd" "$R/mnt/app/wlcp/bt/INSTALLED"; echo "WLCP_UNINSTALL_OK (fake)" ;;
+    wl-status) echo "WL: on"; echo "  a WL status line much longer than the forty-eight characters GEM shows on one line"; echo "WLCP_STATUS_OK" ;;
     logs-clear) echo "WLCP_LOGS_CLEAR_OK" ;;
     wl-logs-save|telnet-wifi-on|telnet-wifi-off) echo "WLCP_DIAG_OK $1" ;;
     switch) case "$3" in on) echo "RESULT=SWITCH_${2}_ON (fake)" ;; off) echo "RESULT=SWITCH_${2}_OFF (fake)" ;; *) echo "RESULT=SWITCH_${2}_TOGGLED (fake)" ;; esac ;;

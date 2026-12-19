@@ -216,9 +216,41 @@ set --
 [ -n "$LOG" ] || [ -n "$GEMLOG" ] || echo "PMCP_WARN=NO_LOG_WRITABLE (photograph the screen)"
 
 say() {
-    echo "$*"
-    [ -n "$LOG" ] && { echo "$*" >> "$LOG"; } 2>/dev/null
-    [ -n "$GEMLOG" ] && { echo "$*" >> "$GEMLOG"; } 2>/dev/null
+    if [ -n "${SAY_W:-}" ]; then say_wrap "$*"; else say_line "$*"; fi
+    return 0
+}
+
+say_line() {
+    echo "$1"
+    [ -n "$LOG" ] && { echo "$1" >> "$LOG"; } 2>/dev/null
+    [ -n "$GEMLOG" ] && { echo "$1" >> "$GEMLOG"; } 2>/dev/null
+    return 0
+}
+
+# GEM does not wrap long lines (user 2026-12-19): Status sets SAY_W, then every line is at most 48 characters. A long line
+# goes on at its indent + 2 spaces, broken between words; a word too long for a line is cut with "..." (ASCII only: the
+# GEM font). fit TEXT MAX -> TEXT, cut to MAX characters with "..." when longer.
+SAY_MAX=48
+fit() {
+    _ft_t=$1
+    [ ${#_ft_t} -le $2 ] && { echo "$_ft_t"; return 0; }
+    while [ ${#_ft_t} -gt $(($2 - 3)) ]; do _ft_t=${_ft_t%?}; done
+    echo "$_ft_t..."
+}
+
+say_wrap() {
+    _sw_t=$1
+    if [ ${#_sw_t} -le $SAY_MAX ]; then say_line "$_sw_t"; return 0; fi
+    _sw_i=${_sw_t%%[! ]*}; _sw_c="$_sw_i  "; _sw_l=""
+    set -f
+    for _sw_w in $_sw_t; do
+        if [ -z "$_sw_l" ]; then _sw_n="$_sw_i$_sw_w"; else _sw_n="$_sw_l $_sw_w"; fi
+        if [ ${#_sw_n} -le $SAY_MAX ]; then _sw_l=$_sw_n; continue; fi
+        [ -z "$_sw_l" ] || say_line "$_sw_l"
+        _sw_l=`fit "$_sw_c$_sw_w" $SAY_MAX`
+    done
+    set +f
+    [ -z "$_sw_l" ] || say_line "$_sw_l"
     return 0
 }
 
@@ -558,20 +590,95 @@ reg_after() {
 }
 
 # Status: the register and this card's packages
+# short_ver VERSION -> a card version (pmcp-...-YYYYMMDDHHMM) as its date, any other as it is
+short_ver() {
+    case "$1" in pmcp-*-[0-9]*) echo "${1##*-}" ;; *) echo "$1" ;; esac
+}
+
 pkg_status() {
     if [ -s "$REG" ]; then
         say "Installed packages (carplaymaps/INSTALLED):"
-        while read _st_i _st_v _st_c; do [ -n "$_st_i" ] && say "  $_st_i $_st_v ($_st_c)"; done < "$REG"
+        while read _st_i _st_v _st_c; do
+            [ -n "$_st_i" ] || continue
+            case "$_st_c" in
+                "card=$PMCP_VERSION") _st_m="" ;;
+                failed=*) _st_m=" (last install failed)" ;;
+                *) _st_m=" (earlier card)" ;;
+            esac
+            say "  $_st_i: `short_ver "$_st_v"`$_st_m"
+        done < "$REG"
     else
-        say "Installed packages: no register (nothing installed, or installed by a card before 2.2.2-rc.2)"
+        say "Installed packages: no register"
+        say "  (nothing installed, or a card before"
+        say "  2.2.2-rc.2 installed it)"
     fi
     # WL's own screen (joint card) installs and removes WL without this register: WL's status below is the live one
-    wl_card && say "  wl: the register shows this installer's last WL step; WL's own status follows (the WL screen does not write the register)"
-    _st_l=""
-    while read _p_t _p_i _p_k _p_v _p_r; do [ "$_p_t" = PKG ] && _st_l="$_st_l $_p_i=$_p_v"; done <<PKGEOF
+    if wl_card; then
+        say "  WL screen buttons do not write it:"
+        say "  WL's own status follows below"
+    fi
+    say "This card's packages:"
+    while read _p_t _p_i _p_k _p_v _p_r; do
+        [ "$_p_t" = PKG ] && say "  $_p_i: `short_ver "$_p_v"`"
+    done <<PKGEOF
 $PACKAGES
 PKGEOF
-    say "This card's packages:$_st_l"
+    return 0
+}
+
+# status_versions: Status's first block, one item per line: CP, WL, AA, every JAR of the Java set in boot order, lsd.sh,
+# the MOST bridge set, the iAP2 driver, gal, then the register (detect_state ran before)
+status_versions() {
+    say "Versions on the unit:"
+    if [ -s "$ROOT/PMCP_VERSION" ]; then
+        say "CP: `cat "$ROOT/PMCP_VERSION"`"
+        _sv_v=`cat "$ROOT/VARIANT" 2>/dev/null`
+        [ -z "$_sv_v" ] || say "CP map layout: $_sv_v"
+    else
+        say "CP: not installed"
+    fi
+    _sv_k=""; _sv_w=""
+    [ -s "$APP/wlcp/bt/INSTALLED" ] && read _sv_k _sv_w < "$APP/wlcp/bt/INSTALLED"
+    if [ "$_sv_k" = version ] && [ -n "$_sv_w" ]; then say "WL: $_sv_w"
+    elif [ -d "$APP/wlcp/bt" ]; then say "WL: installed, no version record"
+    else say "WL: not installed"; fi
+    case "$AASYS" in
+        on) say "AA: `aa_set_id $AAMODE`" ;;
+        off) say "AA: not installed" ;;
+        *) say "AA: not this card's ($AASYS)" ;;
+    esac
+    _sv_id=`boot_set_id`
+    if [ -z "$_sv_id" ]; then
+        say "Java: none loaded (factory start)"
+    else
+        for _sv_p in `split_on + "$_sv_id"`; do
+            _sv_n=${_sv_p%-*}; _sv_d=${_sv_p##*-}; _sv_m=""
+            [ "$_sv_d" = "`jar_date "$_sv_n"`" ] || _sv_m=" (not this card's)"
+            say "Java $_sv_n: $_sv_d$_sv_m"
+        done
+    fi
+    if matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"; then _sv_l=factory
+    else
+        set -- `manifest_get LSD_JAVA`
+        _sv_l=other; [ -n "$1" ] && matches "$LSD" "$1" "$2" && _sv_l="this card's"
+    fi
+    say "lsd.sh: $_sv_l"
+    bridge_status
+    if [ -n "`manifest_get RG_DRIVER`" ]; then
+        set -- `manifest_get RG_DRIVER`
+        _sv_d=other
+        matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" && _sv_d=factory
+        matches "$DRV" "$1" "$2" && _sv_d="this card's"
+        say "iAP2 driver: $_sv_d"
+    fi
+    if [ -n "`manifest_get AA_WRAPPER`" ]; then
+        set -- `manifest_get AA_WRAPPER`
+        _sv_g=other
+        matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" && _sv_g=factory
+        matches "$GAL" "$1" "$2" && _sv_g="AA wrapper (this card's)"
+        say "gal: $_sv_g"
+    fi
+    pkg_status
 }
 
 # Java packages known to this build, in manifest order: "name jarfile" per line
@@ -2747,33 +2854,56 @@ EOF
     say "PMCP_REINSTALL_PLAN_OK"
 }
 
+# Status (user 2026-12-19): GEM does not wrap, so every line is at most 48 characters (SAY_W) and holds one fact. First the
+# versions (status_versions), then the state and what to do about it, trial markers and the boot log (lines cut with
+# "..."), then WL's own status (its lines wrapped here; WL's files unchanged). PMCP_STATUS_OK stays last.
 do_status() {
     firmware_identity
     detect_state
+    status_versions
     say "Unit state: $STATE"
     [ -n "$STATE_WHY" ] && say "  $STATE_WHY"
-    [ -s "$ROOT/PMCP_VERSION" ] && say "Installed: `cat "$ROOT/PMCP_VERSION"` variant `cat "$ROOT/VARIANT" 2>/dev/null`"
-    [ "$STATE" = JAVA ] && say "Java set: `boot_set_id`"
-    [ -n "$JAVA_OLD_SET" ] && say "  packages whose JAR is not this card's: $JAVA_OLD_SET ($B_FEAT replaces them)"
-    [ -n "$JAVA_STRAY" ] && say "  unused JAR files (not loaded): $JAVA_STRAY ($B_FEAT removes them)"
-    [ -n "$LSD_OLD" ] && say "  lsd.sh neither factory nor this card's ($B_FEAT replaces it)"
+    if [ -n "$JAVA_OLD_SET" ]; then
+        say "Java packages not this card's:"
+        for _st_p in $JAVA_OLD_SET; do say "  $_st_p"; done
+        say "  ($B_FEAT replaces them)"
+    fi
+    if [ -n "$JAVA_STRAY" ]; then
+        say "Unused JAR files (not loaded):"
+        for _st_p in $JAVA_STRAY; do say "  $_st_p"; done
+        say "  ($B_FEAT removes them)"
+    fi
+    if [ -n "$LSD_OLD" ]; then
+        say "lsd.sh neither factory nor this card's"
+        say "  ($B_FEAT replaces it)"
+    fi
     say "Route guidance system: $RGSYS"
-    [ "$RGSYS" = old ] && say "  driver, iap2.cfg or reader not this card's ($B_FEAT replaces them)"
+    if [ "$RGSYS" = old ]; then
+        say "  driver, iap2.cfg or reader"
+        say "  not this card's ($B_FEAT replaces them)"
+    fi
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
     _st_dm=`dm_path_state`
-    [ "$_st_dm" = factory ] || say "VW encoder MOST path: $_st_dm (displaymanager.json; factory: dm-path factory or $B_REMOVE)"
-    bridge_status
+    if [ "$_st_dm" != factory ]; then
+        say "VW encoder MOST path: $_st_dm"
+        say "  (displaymanager.json; factory again:"
+        say "  dm-path factory or $B_REMOVE)"
+    fi
     if [ -d "$PERSIST" ]; then
-        say "Trial markers: `ls "$PERSIST" 2>/dev/null`"
-        [ -s "$PERSIST/last-boot" ] && say "This boot: `cat "$PERSIST/last-boot"`"
+        say "Trial markers:"
+        for _st_p in `ls "$PERSIST" 2>/dev/null`; do say "  `fit "$_st_p" 46`"; done
+        if [ -s "$PERSIST/last-boot" ]; then
+            say "This boot:"
+            _st_lb=`cat "$PERSIST/last-boot"`
+            say "  `fit "$_st_lb" 46`"
+        fi
         if [ -s "$PERSIST/boot.log" ]; then
             say "Boot log (/mnt/persist/pmcp/boot.log):"
-            while read l; do say "  $l"; done < "$PERSIST/boot.log"
+            while read l; do say "  `fit "$l" 46`"; done < "$PERSIST/boot.log"
         fi
     fi
-    pkg_status
     if wl_card; then
-        say "Wireless CarPlay (this card's WL installer, read-only):"
+        say "Wireless CarPlay (WL's own status):"
         wl_run wl-status </dev/null || say "  wl: status not available ($WL_RESULT)"
     fi
     say "PMCP_STATUS_OK"
@@ -3009,17 +3139,20 @@ bridge_status() {
     [ -n "`manifest_get PMCP_MOST`" ] || return 0
     case "`bridge_active`" in
         pmcp-most) set -- `manifest_get PMCP_MOST`; say "MOST bridge: pmcp-most (`first8 $1`)" ;;
-        mathsls) say "MOST bridge: mathsls (`first8 $OLD_MATHSLS_BRIDGE_SHA`, an earlier card's; $B_MAP replaces it with pmcp-most)" ;;
-        *) say "MOST bridge: not this card's file ($B_MAP replaces it)" ;;
+        mathsls) say "MOST bridge: mathsls (`first8 $OLD_MATHSLS_BRIDGE_SHA`)"
+                 say "  an earlier card's: $B_MAP puts"
+                 say "  pmcp-most in place" ;;
+        *) say "MOST bridge: not this card's file"
+           say "  ($B_MAP replaces it)" ;;
     esac
-    _bs_dw=other; bridge_wrapper_ok && _bs_dw="pmcp-most (writes the MOST owner)"
-    matches "$DIO" "$OLD_MATHSLS_WRAPPER_SHA" "$OLD_MATHSLS_WRAPPER_SIZE" && _bs_dw="mathsls (an earlier card's)"
+    _bs_dw=other; bridge_wrapper_ok && _bs_dw="pmcp-most"
+    matches "$DIO" "$OLD_MATHSLS_WRAPPER_SHA" "$OLD_MATHSLS_WRAPPER_SIZE" && _bs_dw="mathsls (earlier card)"
     say "  dio_manager wrapper: $_bs_dw"
     if [ -n "`manifest_get PMCP_TEARDOWN`" ]; then
         _bs_t="not this card's file"; teardown_ok && _bs_t="in place"
-        bridge_wrapper_ok || _bs_t="$_bs_t, not loaded (not the pmcp-most wrapper)"
-        [ -e "$PERSIST/TEARDOWN_SHIM_OFF" ] && _bs_t="$_bs_t, switched off (TEARDOWN_SHIM_OFF)"
         say "  teardown shim: $_bs_t"
+        bridge_wrapper_ok || say "  teardown shim: not loaded"
+        [ -e "$PERSIST/TEARDOWN_SHIM_OFF" ] && say "  teardown shim: switched off"
     fi
     case "`sup_active`" in
         pmcp) _bs_s=pmcp ;;
@@ -3027,12 +3160,20 @@ bridge_status() {
         *) _bs_s="not a file of this card" ;;
     esac
     say "  MOST supervisor: $_bs_s"
-    [ -n "`bridge_leftovers`" ] && say "  files of mathsls's bridge left by an earlier card: $B_MAP removes them"
+    if [ -n "`bridge_leftovers`" ]; then
+        say "  mathsls bridge files of an earlier card"
+        say "    ($B_MAP removes them)"
+    fi
     if ! bridge_set_ok; then
-        say "  not this card's MOST bridge set (an earlier card's install or an interrupted update): $B_MAP puts it in place"
+        say "  not this card's MOST bridge set"
+        say "    (an earlier card's or interrupted)"
+        say "    ($B_MAP puts it in place)"
     fi
     _bs_cs=`cat "$RAMDISK/most-src/consumer" 2>/dev/null`
-    [ -n "$_bs_cs" ] && say "  bridge status (this start): $_bs_cs"
+    if [ -n "$_bs_cs" ]; then
+        say "  bridge (this start):"
+        say "    $_bs_cs"
+    fi
     return 0
 }
 
@@ -3203,7 +3344,13 @@ do_dm_diag() {
     say "PMCP_DM_DIAG_OK file=logs/dm-diag-$_dd_n.txt (log card; $B_LOGS deletes it)"
 }
 #@@EXP_END
-say "pmcp $PMCP_VERSION: $ACTION $ARG"
+if [ "$ACTION" = status ]; then
+    SAY_W=1   # Status: every line at most 48 characters (GEM does not wrap)
+    say "pmcp status, card:"
+    say "$PMCP_VERSION"
+else
+    say "pmcp $PMCP_VERSION: $ACTION $ARG"
+fi
 #@@NOAA_BEGIN
 # This firmware profile has no Android Auto package yet: the menu is the same as on every card, and every Android Auto
 # action says so and changes nothing (aa-log-clear and log-clear also delete the saved CarPlay logs, so they stay)

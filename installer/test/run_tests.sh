@@ -126,7 +126,8 @@ unit_boot() {
 
 ok()   { echo "  ok   $*"; }
 bad()  { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
-expect_out() { grep -q -- "$1" "$W/out" && ok "$2" || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
+expect_out() { { grep -q -- "$1" "$W/out" || tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; } && ok "$2" \
+    || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
 # one shasum process for the whole tree (same lines as one per file)
 # a WL card: WL's installer in the payload (WL_SH) or WL's tree at the card root (joint card, WLCP_CARD_MANIFEST.txt)
 WLCARD=""; WLJOINT=""
@@ -565,7 +566,7 @@ PY
     run switch card-clean; rc_is 0; expect_out "PMCP_SWITCH_OK variant=card-clean" "switch ok"
     run switch card-clean; rc_is 1; expect_out "SWITCH_ALREADY_card-clean" "same map again: already, nothing done"
     [ "$(h "$U/carplaymaps/core.so")" = a4054ff9f1e7175ef9365e9f51990eb4ed3c58121ccfe4a6651e039e362552ac ] && ok "core.so card-clean" || bad "core.so after switch"
-    run status; expect_out "variant card-clean" "status shows variant"
+    run status; expect_out "^CP map layout: card-clean$" "status shows variant"
     fi   # [5]
 
     if want 6 5; then   # section [6], needs 5
@@ -1109,11 +1110,11 @@ PEOF
     # np and rg with other content and dates, ui with this card's content under another file name and date
     old_java np; old_java rg; old_java ui ui pmcp-ui2.jar same
     run status; expect_out "Unit state: JAVA" "JARs not this card's: JAVA"
-    expect_out "packages whose JAR is not this card's: np rg ui" "np, rg and ui reported as not this card's"
+    expect_out "Java packages not this card's: np rg ui" "np, rg and ui reported as not this card's"
     o=$(unit_boot); case "$o" in "boot=yes "*pmcp-np-old.jar*pmcp-rg-old.jar*pmcp-ui2.jar) ok "the confirmed set still loads" ;; *) bad "boot: $o" ;; esac
     # interrupted before the HMI_BOOT switch (a new JAR already there): the old confirmed set loads, java-update finishes
     cp "$W/sd/payload/jars/$NPF" "$U/eso/hmi/lsd/jars/$NPF"
-    run status; expect_out "Unit state: JAVA" "new JAR before the switch: JAVA"; expect_out "packages whose JAR is not this card's: np" "old np still reported"
+    run status; expect_out "Unit state: JAVA" "new JAR before the switch: JAVA"; expect_out "Java packages not this card's: np" "old np still reported"
     run java-update; rc_is 0; expect_out "PMCP_JAVA_UPDATE_OK set=$NAI+$NP+$RG+$(jid sl)+$UI" "java-update: this card's np, rg and ui"
     jar_replaced pmcp-np-old.jar "$NPF" np "old np gone, this card's np in place"
     jar_replaced pmcp-rg-old.jar "$RGF" rg "other rg -> this card's rg"
@@ -1123,7 +1124,7 @@ PEOF
     run java-update; rc_is 1; expect_out "JAVA_UPDATE_ALREADY_CURRENT" "second java-update: already current"
     # interrupted after the HMI_BOOT switch (old JAR still there): JAVA, trial confirmable, java-update removes the JAR
     echo "old" > "$U/eso/hmi/lsd/jars/pmcp-rg.jar"
-    run status; expect_out "Unit state: JAVA" "unused old JAR: still JAVA"; expect_out "unused JAR files (not loaded): pmcp-rg.jar" "unused JAR reported"
+    run status; expect_out "Unit state: JAVA" "unused old JAR: still JAVA"; expect_out "Unused JAR files (not loaded): pmcp-rg.jar" "unused JAR reported"
     case " $(cat "$U/carplaymaps/HMI_BOOT") " in *" pmcp-rg.jar "*) bad "unused JAR in HMI_BOOT" ;; *) ok "unused JAR not in the boot list" ;; esac
     run java-confirm; rc_is 0; expect_out "PMCP_JAVA_CONFIRM_OK" "trial set confirmable with an unused JAR"
     run java-update; rc_is 0; expect_out "unused JARs of an interrupted update removed" "java-update removes the unused JAR"
@@ -1788,7 +1789,7 @@ PEOF
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [39]
 
-    if want 40 17; then   # section [40], needs 17
+    if want 40 17 22; then   # section [40], needs 17 22 (SLL/SLM)
     echo "[40] package ui (AID navigation configuration page, Save of trial starts): own JAR, in main 4, java-off and restore exact, shares the mode file"
     UI=$(jid ui)
     ia_steps | grep -q '^java-on ui$' && ok "Install all installs ui (Save on the page)" || bad "Install all leaves ui out"
@@ -2068,7 +2069,7 @@ PMCP_AA_CAPTURE_S=60
         kept_ok && ok "install: the bridge, the supervisor and the wrapper kept in carplaymaps/bridge" || bad "install: kept copies"
         [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && ok "install: no staging leftovers" || bad "leftovers: $(find "$W/unit" -name '*.pmcp-new')"
         run status; expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "status: pmcp-most and its sha8"
-        expect_out "^  dio_manager wrapper: pmcp-most (writes the MOST owner)$" "status: pmcp-most wrapper"
+        expect_out "^  dio_manager wrapper: pmcp-most$" "status: pmcp-most wrapper"
         expect_out "^  MOST supervisor: pmcp$" "status: our supervisor"
         grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "status calls a complete install unfinished or names mathsls" || ok "status: set complete, no mathsls"
         expect_out "Unit state: VIDEO" "pmcp-most wrapper: the map part is ours (VIDEO)"
@@ -2204,7 +2205,7 @@ PMCP_AA_CAPTURE_S=60
             mkdir -p "${TOFF%/*}"; : > "$TOFF"; o=$(dio_preload)
             case "$o" in *pmcp-teardown*) bad "TEARDOWN_SHIM_OFF: still preloaded: $o" ;; "preload="*core.so*) ok "TEARDOWN_SHIM_OFF: not preloaded, dio_manager starts" ;; *) bad "flag: $o" ;; esac
             grep -q "teardown-shim=off" "$W/td-logs/launcher.log" && ok "launcher.log: teardown-shim=off" || bad "launcher.log flag: $(cat "$W/td-logs/launcher.log" 2>&1)"
-            run status; expect_out "^  teardown shim: in place, switched off (TEARDOWN_SHIM_OFF)$" "status: switched off"
+            run status; expect_out "^  teardown shim: switched off$" "status: switched off"
             rm -f "$TOFF"; mv "$TD" "$W/td.bak"; o=$(dio_preload)
             case "$o" in *pmcp-teardown*) bad "missing .so preloaded: $o" ;; "preload="*core.so*) ok "no pmcp-teardown.so: dio_manager starts as before" ;; *) bad "missing .so: $o" ;; esac
             grep -q "teardown-shim" "$W/td-logs/launcher.log" && bad "launcher.log names a missing shim" || ok "no pmcp-teardown.so: no teardown-shim line"
@@ -2279,11 +2280,11 @@ PMCP_AA_CAPTURE_S=60
             && grep -qx "2026-12-13 21:54:37.953 pid=50 teardown action=shutdown n=1" "$L56" && ok "cp log: dio-teardown.log.1 then dio-teardown.log" || bad "cp log: teardown log"
         grep -qx "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" "$L56" && grep -qx "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" "$L56" \
             && grep -q "^v=1 ready=1 pid=456 " "$L56" && [ "$(tail -1 "$L56")" = "--- end" ] && ok "cp log: owner, wired.session, consumer; complete" || bad "cp log: contract files"
-        run status; expect_out "bridge status (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
+        run status; expect_out "bridge (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
         before=$(snapshot "$W/unit")
         run bridge-status; rc_is 0
         expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "bridge-status: pmcp-most and its sha8"
-        expect_out "bridge status (this start): v=1 ready=1 pid=456" "bridge-status: the consumer line"
+        expect_out "bridge (this start): v=1 ready=1 pid=456" "bridge-status: the consumer line"
         expect_out "^  v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy$" "bridge-status: owner"
         expect_out "^  v=1 state=start gen=3 pid=123 ts_ms=0 reason=start$" "bridge-status: wired.session"
         expect_out "^  boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 " "bridge-status: the event file"
@@ -2314,11 +2315,11 @@ PMCP_AA_CAPTURE_S=60
             ms_old mathsls sup
             run status; expect_out "Unit state: VIDEO" "(a) mathsls's bridge (your choice): a pmcp install, map part works (VIDEO)"
             expect_out "^MOST bridge: mathsls (${OLD_BR:0:8}, an earlier card's; " "(a) status: mathsls of an earlier card"
-            expect_out "^  dio_manager wrapper: mathsls (an earlier card's)$" "(a) status: mathsls's wrapper"
+            expect_out "^  dio_manager wrapper: mathsls (earlier card)$" "(a) status: mathsls's wrapper"
             expect_out "^  MOST supervisor: mathsls (an earlier card's)$" "(a) status: mathsls's supervisor"
-            expect_out "files of mathsls's bridge left by an earlier card" "(a) status: leftovers named"
+            expect_out "mathsls bridge files of an earlier card" "(a) status: leftovers named"
             expect_out "not this card's MOST bridge set" "(a) status: not this card's set"
-            expect_out "^  teardown shim: in place, not loaded (not the pmcp-most wrapper)$" "(a) status: shim not loaded under mathsls's wrapper"
+            expect_out "^  teardown shim: not loaded$" "(a) status: shim not loaded under mathsls's wrapper"
             run teardown on; rc_is 0; expect_out "not loaded now: the live dio_manager wrapper is not this card's" "(a) teardown under mathsls's wrapper: says not loaded"
             run reinstall-plan map-square-fps40; rc_is 0; grep -q "PMCP_PLAN bridge" "$W/out" && bad "(a) 10 plans a bridge step" || ok "(a) 10: no bridge step"
             run java-on nai; rc_is 0; HB=$(cat "$U/carplaymaps/HMI_BOOT")
@@ -2341,7 +2342,7 @@ PMCP_AA_CAPTURE_S=60
             ms_old pmcp-most sup
             cat "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" > "$AB"; cat "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup" > "$SV"
             cat "$SDB/pmcp/payload/pmcp-most/dio_manager.wrapper.sh" > "$LDIO"; pm_set || bad "(a) test setup: pmcp-most set not in place"
-            run status; expect_out "files of mathsls's bridge left by an earlier card" "(a) leftovers next to pmcp-most: status names them"
+            run status; expect_out "mathsls bridge files of an earlier card" "(a) leftovers next to pmcp-most: status names them"
             run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "(a) 2 with leftovers: bridge set updated"
             grep -q "is not on this card any more" "$W/out" && bad "(a) leftovers only: 2 claims mathsls was in use" || ok "(a) leftovers only: no mathsls note"
             pm_set && no_ms && ok "(a) 2: leftovers and markers removed, pmcp-most set intact" || bad "(a) leftovers: $(ls "$U/carplaymaps" "$U/carplaymaps/bridge" | tr '\n' ' ')"
@@ -2668,6 +2669,43 @@ PMCP_AA_CAPTURE_S=60
     fi   # [71]
     fi
 
+    if want 81 17; then   # section [81], needs 17 (iall)
+    echo "[81] Status: every line at most 48 characters (GEM does not wrap), versions first, PMCP_STATUS_OK last"
+    U="$W/unit/mnt/app"
+    st81() {   # $1 = the state's name
+        run status
+        _long=$(awk 'length > 48' "$W/out")
+        [ -z "${PMCP_TEST_SHOW_STATUS:-}" ] || { echo "  --- Status, $1:"; sed 's/^/  | /' "$W/out"; }   # opt-in sample
+        [ -z "$_long" ] && ok "$1: every Status line <= 48 characters" || { bad "$1: lines over 48: $(echo "$_long" | head -3)"; }
+        [ "$(tail -1 "$W/out")" = PMCP_STATUS_OK ] && ok "$1: PMCP_STATUS_OK last" || bad "$1: last line $(tail -1 "$W/out")"
+        _v=$(grep -n '^Versions on the unit:$' "$W/out" | cut -d: -f1); _u=$(grep -n '^Unit state: ' "$W/out" | cut -d: -f1)
+        [ -n "$_v" ] && [ -n "$_u" ] && [ "$_v" -lt "$_u" ] && ok "$1: versions before the state" || bad "$1: versions block missing or late"
+    }
+    start_unit; st81 "factory unit"
+    expect_out "^CP: not installed$" "factory: CP not installed"; expect_out "^WL: not installed$" "factory: WL not installed"
+    expect_out "^Java: none loaded (factory start)$" "factory: no Java"; expect_out "^lsd.sh: factory$" "factory: lsd.sh"
+    iall; st81 "installed (Install all)"
+    expect_out "^CP: $(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "installed: CP version line"
+    expect_out "^CP map layout: $MAINV$" "installed: map layout on its own line"
+    expect_out "^Java ui: $(jdate ui)$" "installed: one line per JAR (ui)"
+    expect_out "^Java nai: $(jdate nai)$" "installed: one line per JAR (nai)"
+    expect_out "^lsd.sh: this card's$" "installed: lsd.sh ours"
+    expect_out "^AA: gamma-" "installed: AA set"
+    expect_out "^iAP2 driver: this card's$" "installed: iAP2 driver"
+    expect_out "^gal: AA wrapper (this card's)$" "installed: gal"
+    _jars=$(grep -c '^Java ' "$W/out"); _set=$(awk '{print NF-1}' "$U/carplaymaps/HMI_BOOT")
+    [ "$_jars" = "$_set" ] && ok "installed: every JAR of the set listed ($_jars)" || bad "installed: $_jars Java lines, set has $_set"
+    old_java np; st81 "an earlier Java set"
+    expect_out "^Java np: 199001010000 (not this card's)$" "earlier np JAR named, one line"
+    mkdir -p "$W/unit/mnt/persist/pmcp"; i=0; while [ $i -lt 12 ]; do echo "boot $i: a long boot log line that is much longer than the forty-eight characters of a GEM line" >> "$W/unit/mnt/persist/pmcp/boot.log"; i=$((i+1)); done
+    st81 "a long boot log"
+    expect_out "^  boot 0: a long boot log line that is much l\.\.\.$" "boot log line cut with ..."
+    mkdir -p "$U/wlcp/bt"; [ -s "$U/wlcp/bt/INSTALLED" ] || echo "version wlcp-202612091200" > "$U/wlcp/bt/INSTALLED"
+    st81 "WL installed"
+    expect_out "^WL: wlcp-[0-9]\{12\}$" "WL installed: WL's own version"
+    fresh_unit
+    fi   # [81]
+
     if want 80 17; then   # section [80], needs 17 (iall)
     echo "[80] packages (2.2.2-rc.2): Install all = the package list, register INSTALLED, pkg-install (experimental cards)"
     case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _x80=yes ;; *) _x80=no ;; esac
@@ -2716,8 +2754,8 @@ STEPS
     iall; rc_is 0
     run status; rc_is 0
     expect_out "Installed packages (carplaymaps/INSTALLED):" "Status shows the register"
-    expect_out "  ui $(pver ui) (card=" "Status: ui line"
-    expect_out "This card's packages: map=" "Status shows this card's packages"
+    expect_out "^  ui: $(pver ui)$" "Status: ui line"
+    expect_out "^This card's packages:$" "Status shows this card's packages"
     if [ $_x80 = no ]; then
         run pkg-install nai; rc_is 1; expect_out "UNKNOWN_ACTION_pkg-install" "release card: no pkg-install action"
         restore_exact "release: Remove everything removes the register with carplaymaps"

@@ -285,13 +285,13 @@ one_target() {
             if [ -n "$_stray" ]; then
                 run status
                 for _j in $_stray; do
-                    grep "unused JAR files (not loaded):" "$W/out" | grep -qF " $_j" \
+                    sed -n '/^Unused JAR files (not loaded):$/,/^  (/p' "$W/out" | grep -qxF "  $_j" \
                         || bad "[$target] kill@$n ($killed): status does not name the unused JAR $_j"
                 done
             fi
             # an interrupted Java update is finished by running it again
             run java-update; grep -q "PMCP_JAVA_UPDATE_OK\|JAVA_UPDATE_ALREADY_CURRENT" "$W/out" && run status && grep -q "Unit state: JAVA" "$W/out" \
-                && ! grep -q "earlier card\|unused JAR" "$W/out" \
+                && ! grep -qi "earlier card\|unused JAR" "$W/out" \
                 || bad "[$target] kill@$n ($killed): java-update again did not finish: $(grep PMCP_FAIL "$W/out")"
         fi
         case "$target" in
