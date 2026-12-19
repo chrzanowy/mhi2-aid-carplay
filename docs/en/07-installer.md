@@ -270,14 +270,18 @@ unplug test without the WL receiver.
 ## Packages and the joint experimental card (2.2.2-rc.2)
 
 - **Packages.** Every card installs a list of packages (`installer/packages.json` for CP, AA and the wl JAR, plus WL's own
-  `wlcp/package.json`). `build_sd.py` checks the descriptors and writes one `PKG` line per package into `pmcp.sh` and
-  into `PMCP_CARD_MANIFEST.txt`. "1. Install all" removes everything, then installs the packages of that list in order;
+  `wlcp/package.json`). `build_sd.py` checks the descriptors and writes one `PKG` line per package into `pmcp.sh`;
+  the card also gets them in `PMCP_PACKAGES.txt` (listed in `PMCP_CARD_MANIFEST.txt`, whose lines stay `SHA SIZE PATH`). "1. Install all" removes everything, then installs the packages of that list in order;
   the build refuses a list that does not give the same steps as before.
 - **Register.** `carplaymaps/INSTALLED` holds one line per package that was installed (`id version card=...`). "Status"
   shows it on every card. "Remove everything" removes it with `carplaymaps`.
 - **Single packages.** Experimental cards have the action `pmcp.sh pkg-install <id>`. There is no button for it yet.
   It checks the package's files on the card and refuses on a factory unit. It also refuses when a required package is
   missing from the register, e.g. `ui` needs `rg` 202612172334 or newer. Java packages change the set with one rename.
+  `pkg-install map` always installs the main map layout (`map-square-kf10`), like "1. Install all".
+- **WL in the register.** The WL screen's own buttons (install, uninstall) do not write `INSTALLED`. Its `wl` line shows
+  only this installer's last WL step. After a failed WL step the line reads `wl unsure failed=...`. "Status" always
+  runs WL's own status as well.
 - **Joint experimental card.** Build with `PMCP_WL_CARD_TREE=<WL card tree>`. WL's `wlcp/`, `WLCP_CARD_MANIFEST.txt` and
   `WLCP_README.txt` are copied byte for byte. The build refuses the tree when:
   - its version is not the pinned WL bundle's;

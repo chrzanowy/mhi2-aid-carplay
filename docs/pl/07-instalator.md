@@ -265,7 +265,8 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
 
 - **Pakiety.** Każda karta instaluje listę pakietów. Opisy pakietów CP, AA i JAR-a wl są w `installer/packages.json`,
   WL ma własny `wlcp/package.json`. `build_sd.py` sprawdza te opisy i zapisuje po jednej linii `PKG` na pakiet do
-  `pmcp.sh` i `PMCP_CARD_MANIFEST.txt`. „1. Install all” usuwa wszystko, potem instaluje pakiety z tej listy po kolei.
+  `pmcp.sh`. Na karcie te linie są też w `PMCP_PACKAGES.txt`. Ten plik jest na liście w `PMCP_CARD_MANIFEST.txt`,
+  a linie manifestu dalej mają postać `SHA ROZMIAR ŚCIEŻKA`. „1. Install all” usuwa wszystko, potem instaluje pakiety z tej listy po kolei.
   Build odrzuca listę, która nie daje tych samych kroków co wcześniej.
 - **Rejestr.** `carplaymaps/INSTALLED` ma jedną linię na każdy zainstalowany pakiet (`id wersja card=...`). „Status”
   pokazuje go na każdej karcie. „Remove everything” usuwa go razem z `carplaymaps`.
@@ -274,7 +275,11 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   - odmawia na fabrycznym radiu;
   - odmawia, gdy w rejestrze brakuje wymaganego pakietu (np. `ui` wymaga `rg` w wersji 202612172334 lub nowszej).
 
-  Pakiety Java zmieniają zestaw jednym `mv`.
+  Pakiety Java zmieniają zestaw jednym `mv`. `pkg-install map` instaluje zawsze główny układ mapy
+  (`map-square-kf10`), tak jak „1. Install all”.
+- **WL w rejestrze.** Przyciski na ekranie WL (instalacja, odinstalowanie) nie zapisują `INSTALLED`. Linia `wl`
+  pokazuje tylko ostatni krok WL wykonany przez ten instalator. Po nieudanym kroku WL linia ma postać
+  `wl unsure failed=...`. „Status” zawsze pokazuje też własny status WL.
 - **Wspólna karta eksperymentalna.** Budowanie z `PMCP_WL_CARD_TREE=<drzewo karty WL>`. Pliki `wlcp/`,
   `WLCP_CARD_MANIFEST.txt` i `WLCP_README.txt` są kopiowane bajt w bajt. Build odrzuca drzewo, gdy:
   - jego wersja nie jest wersją przypiętej paczki WL;
