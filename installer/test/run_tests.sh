@@ -126,7 +126,9 @@ unit_boot() {
 
 ok()   { echo "  ok   $*"; }
 bad()  { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
-expect_out() { { grep -q -- "$1" "$W/out" || tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; } && ok "$2" \
+# Status output only (PMCP_STATUS_OK last, lines wrapped at 48 characters): a pattern may also match the joined output;
+# every other output is matched line by line (a ".*" must not reach across lines)
+expect_out() { { grep -q -- "$1" "$W/out" || { [ "$(tail -1 "$W/out")" = PMCP_STATUS_OK ] && tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; }; } && ok "$2" \
     || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
 # one shasum process for the whole tree (same lines as one per file)
 # a WL card: WL's installer in the payload (WL_SH) or WL's tree at the card root (joint card, WLCP_CARD_MANIFEST.txt)
@@ -2239,7 +2241,7 @@ PMCP_AA_CAPTURE_S=60
             # (c) "Teardown shim: off/on" on every card (release too), on the diagnostics screen only (F4, user 2026-12-17)
             run teardown off; rc_is 0; expect_out "PMCP_TEARDOWN_OK shim=off" "Teardown shim: off"
             [ -e "$TOFF" ] && ok "teardown off: flag written" || bad "teardown off: no flag"
-            run status; expect_out "switched off (TEARDOWN_SHIM_OFF)" "status after teardown off"
+            run status; expect_out "^  teardown shim: switched off$" "status after teardown off"
             run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on: flag removed" || bad "teardown on: flag left"
             run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on again: fine" || bad "teardown on twice"
             run teardown maybe; rc_is 1; expect_out "TEARDOWN_MUST_BE_on_OR_off" "teardown: bad argument refused"
@@ -2284,7 +2286,7 @@ PMCP_AA_CAPTURE_S=60
         before=$(snapshot "$W/unit")
         run bridge-status; rc_is 0
         expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "bridge-status: pmcp-most and its sha8"
-        expect_out "bridge (this start): v=1 ready=1 pid=456" "bridge-status: the consumer line"
+        expect_out "^  bridge (this start):$" "bridge-status: the consumer heading"; expect_out "^    v=1 ready=1 pid=456 " "bridge-status: the consumer line"
         expect_out "^  v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy$" "bridge-status: owner"
         expect_out "^  v=1 state=start gen=3 pid=123 ts_ms=0 reason=start$" "bridge-status: wired.session"
         expect_out "^  boot_ms=43001 up_ms=40002 pid=456 latency-reset seq=9 queued=2058 " "bridge-status: the event file"
@@ -2314,7 +2316,7 @@ PMCP_AA_CAPTURE_S=60
             }
             ms_old mathsls sup
             run status; expect_out "Unit state: VIDEO" "(a) mathsls's bridge (your choice): a pmcp install, map part works (VIDEO)"
-            expect_out "^MOST bridge: mathsls (${OLD_BR:0:8}, an earlier card's; " "(a) status: mathsls of an earlier card"
+            expect_out "^MOST bridge: mathsls (${OLD_BR:0:8})$" "(a) status: mathsls of an earlier card"
             expect_out "^  dio_manager wrapper: mathsls (earlier card)$" "(a) status: mathsls's wrapper"
             expect_out "^  MOST supervisor: mathsls (an earlier card's)$" "(a) status: mathsls's supervisor"
             expect_out "mathsls bridge files of an earlier card" "(a) status: leftovers named"
