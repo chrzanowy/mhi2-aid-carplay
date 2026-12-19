@@ -51,6 +51,8 @@ PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-" + FW["version_tag"]
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
     PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
+# the medium's path in the generated launcher (menu/*.sh, the esd file); pmcp.sh itself finds its files from its own path
+MEDIA_ROOT = "/net/mmx/fs/sda0"
 PMCP_VERSION = None   # PMCP_BASE_VERSION + "-" + build time YYYYMMDDHHMM (set in main; A251, user: dates, not hashes)
 PMCP_CONTENT_ID = None   # first 8 hex of payload manifest, pmcp.sh and menu: same content, same id (build log only)
 
@@ -381,7 +383,7 @@ if os.environ.get("PMCP_WL_CARD_TREE"):
     if not WL_BUNDLE or PROFILE_ID != "MU1161":
         sys.exit("PMCP_WL_CARD_TREE needs the pinned WL bundle (PMCP_WL_BUNDLE_OFF is set or another profile)")
     try:
-        WL_JOINT = wl_card_tree.load(pathlib.Path(os.environ["PMCP_WL_CARD_TREE"]), WL_BUNDLE, "/net/mmx/fs/sda0")  # = MEDIA_ROOT
+        WL_JOINT = wl_card_tree.load(pathlib.Path(os.environ["PMCP_WL_CARD_TREE"]), WL_BUNDLE, MEDIA_ROOT)
     except (OSError, wl_card_tree.TreeError) as e:
         sys.exit("WL card tree %s: %s" % (os.environ["PMCP_WL_CARD_TREE"], e))
 # Experimental AA set (AAX_FEEDER: an experimental feeder next to the stable one, pmcp.sh aa-on-exp, set id
@@ -595,7 +597,7 @@ def patch_lsd(stock):
 # The medium the GEM launcher reads the card from (SD1 seen from MMX). The one place that ties the card to SD: every
 # generated launcher (menu/*.sh, the esd file) takes it from here; pmcp.sh and the payload find their files from their own
 # path. A later USB launcher (docs 33 §2.7) changes this layer only.
-MEDIA_ROOT = "/net/mmx/fs/sda0"
+# (MEDIA_ROOT is set near the top of this file: the WL card tree checks need it)
 
 
 MENU_SCRIPT = """#!/bin/ksh
@@ -784,7 +786,7 @@ INSTALL_ALL_STEPS = ["map-install " + START_VARIANT] + (["rg-system-on"] if "rg"
 # card's WL bundle). pmcp.sh gets one line per package:
 #   PKG <id> <kind> <version> <restart> <install_all yes|no> <requires: id or id>=YYYYMMDDHHMM, comma list, or -> <step> [arg]
 #   PKGF <id> <manifest key>...   (the card files pkg_install checks first)
-# Version: a Java package's JAR date, WL's wlcp version, otherwise the build time of this card (@@BUILD_STAMP@@).
+# Version: a Java package's JAR date, WL's wlcp version, otherwise this card's version (pmcp-...-YYYYMMDDHHMM).
 PKG_KINDS = ("ours", "java", "factory", "delegated")
 PKG_RESTARTS = ("unit", "hmi", "phone", "none")
 PKG_STEPS = {"map-install", "rg-system-on", "java-on", "aa-install"}   # the pmcp.sh actions a package step may be
@@ -839,10 +841,13 @@ def load_packages():
             if not m or m.group(1) not in seen:
                 sys.exit("packages.json %s: requires %r: an earlier package of this card [>=YYYYMMDDHHMM]" % (i, r))
             req.append(r)
-        version = JAR_DATES[step[1]] if p["kind"] == "java" else "@@BUILD_STAMP@@"
+        # Java: the JAR's date; others: this card's version (pmcp-...-YYYYMMDDHHMM, the build time)
+        version = JAR_DATES[step[1]] if p["kind"] == "java" else "@@CARD_VERSION@@"
         for r in req:
             if ">=" in r:
                 n, v = r.split(">=")
+                if seen[n]["kind"] != "java":
+                    sys.exit("packages.json %s: requires %s: a version (>=) only for a Java package (a JAR date)" % (i, r))
                 if seen[n]["version"] < v:
                     sys.exit("packages.json %s: requires %s, this card has %s" % (i, r, seen[n]["version"]))
         e = {"id": i, "kind": p["kind"], "version": version, "restart": p["restart"], "all": p["install_all"],
@@ -876,7 +881,7 @@ def load_packages():
 def packages_text(pkgs, stamp):
     lines = []
     for e in pkgs:
-        lines.append(" ".join(["PKG", e["id"], e["kind"], e["version"].replace("@@BUILD_STAMP@@", stamp), e["restart"],
+        lines.append(" ".join(["PKG", e["id"], e["kind"], e["version"].replace("@@CARD_VERSION@@", stamp), e["restart"],
                                "yes" if e["all"] else "no", ",".join(e["requires"]) or "-"] + e["step"]))
     for e in pkgs:
         if e["files"]:
@@ -1210,7 +1215,7 @@ def main():
     PMCP_CONTENT_ID = sha((manifest + "\n" + jar_dates + "\n"
                            + (("wl-bundle %s\n" % WL_BUNDLE_SHA) if WL_BUNDLE_SHA else "")
                            + (("wl-card %s\n" % sha(WL_JOINT["files"]["WLCP_CARD_MANIFEST.txt"])) if WL_JOINT else "")
-                           + packages_text(PACKAGES, "@@BUILD_STAMP@@") + "\n"
+                           + packages_text(PACKAGES, "@@CARD_VERSION@@") + "\n"
                            + template_for_id((HERE / "template/pmcp.sh.in").read_text())
                            + menu_text).encode())[:8]
     # the version the user sees (GEM, card name) is the local build time, e.g. 202611282146; PMCP_BUILD_STAMP sets it
@@ -1225,7 +1230,7 @@ def main():
     unsup_values = {"@@UNSUP_PKGS@@": " ".join(UNSUPPORTED)} if UNSUPPORTED else {}
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest, **BUTTON_NAMES,
-        "@@PACKAGES@@": packages_text(PACKAGES, stamp), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
+        "@@PACKAGES@@": packages_text(PACKAGES, PMCP_VERSION), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
         "@@WL_CARD_SH@@": wl_card_sh,
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
         "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,

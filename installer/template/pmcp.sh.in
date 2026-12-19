@@ -317,7 +317,10 @@ manifest_get() {
 # The joint experimental card (user 2026-12-18) carries WL's card tree next to pmcp/ instead: WL_CARD_SH = "SHA256 SIZE
 # PATH" of its wlcp/wlcp.sh, PATH relative to the card root (the folder holding pmcp/; any medium, no fixed mount path).
 WL_CARD_SH='@@WL_CARD_SH@@'
-CARD_ROOT="$SD/.."
+case "$SD" in
+    */*) CARD_ROOT=${SD%/*} ;;
+    *) CARD_ROOT=`cd "$SD/.." 2>/dev/null && pwd` ;;   # pmcp.sh started from its own folder
+esac
 wl_card() { [ -n "`manifest_get WL_SH`" ] || [ -n "$WL_CARD_SH" ]; }
 
 # wl_run ACTION [ARG [ARG2]]: run wlcp.sh ACTION (ARG, ARG2 passed on when given); its lines are shown indented
@@ -411,6 +414,13 @@ ver_ge() {
     [ "1${1#$_vg_a}" -ge "1${2#$_vg_b}" ]
 }
 
+# reg_line ID -> "VERSION CARD" of ID's register line (nothing when not recorded)
+reg_line() {
+    [ -f "$REG" ] || return 0
+    while read _rl_i _rl_v _rl_c; do [ "$_rl_i" = "$1" ] && echo "$_rl_v $_rl_c"; done < "$REG"
+    return 0
+}
+
 # reg_version ID -> the version the register holds for ID (nothing when not recorded)
 reg_version() {
     [ -f "$REG" ] || return 0
@@ -418,8 +428,9 @@ reg_version() {
     return 0
 }
 
-# reg_put ID [VERSION]: the register with ID's line replaced (VERSION) or removed (no VERSION); tmp + one mv. The register
-# only reports (Status, the requires of a single package): a write failure is a warning, never a reason to stop.
+# reg_put ID [VERSION [CARD]]: the register with ID's line replaced (VERSION, CARD default this card) or removed (no
+# VERSION); tmp + one mv. The register only reports (Status, the requires of a single package): a write failure is a
+# warning, never a reason to stop (host tests force one with PMCP_TEST_REG_FAIL).
 reg_put() {
     [ -d "$ROOT" ] || { [ -z "${2:-}" ] || say "  register: no carplaymaps on the unit, $1 not recorded"; return 0; }
     [ -f "$REG" ] || [ -n "${2:-}" ] || return 0
@@ -429,21 +440,21 @@ reg_put() {
           while read _rp_i _rp_v _rp_c; do
               [ -n "$_rp_i" ] || continue
               if [ "$_rp_i" != "$1" ]; then echo "$_rp_i $_rp_v $_rp_c"
-              elif [ -n "${2:-}" ]; then echo "$1 $2 card=$PMCP_VERSION"; _rp_done=yes; fi
+              elif [ -n "${2:-}" ]; then echo "$1 $2 ${3:-card=$PMCP_VERSION}"; _rp_done=yes; fi
           done < "$REG"
       fi
-      [ -z "${2:-}" ] || [ -n "$_rp_done" ] || echo "$1 $2 card=$PMCP_VERSION"; } > "$REG.pmcp-new" 2>/dev/null \
+      [ -z "${2:-}" ] || [ -n "$_rp_done" ] || echo "$1 $2 ${3:-card=$PMCP_VERSION}"; } > "$REG.pmcp-new" 2>/dev/null \
+        && { [ -z "${PMCP_TEST_ROOT:-}" ] || [ -z "${PMCP_TEST_REG_FAIL:-}" ]; } \
         && mv "$REG.pmcp-new" "$REG" 2>/dev/null \
         || { rm -f "$REG.pmcp-new" 2>/dev/null; say "PMCP_WARN=INSTALLED_REGISTER_WRITE_FAILED_$1"; }
     return 0
 }
 
 # reg_java: the register's Java lines = the packages of the Java set on the unit, with the dates of its set id (this
-# card's or an earlier card's); this card's Java packages not in the set are dropped
+# card's or an earlier card's, read from HMI_BOOT); this card's Java packages not in the set are dropped
 reg_java() {
-    detect_state
-    _rj_set=""
-    if [ "$STATE" = JAVA ]; then _rj_id=`boot_set_id`; _rj_set=`split_on + "$_rj_id"`; fi
+    _rj_id=`boot_set_id`; _rj_set=""
+    [ -z "$_rj_id" ] || _rj_set=`split_on + "$_rj_id"`
     for _rj_l in `echo "$PACKAGES" | while read _p_t _p_i _p_k _p_v _p_rs _p_a _p_q _p_s _p_n; do
             [ "$_p_t" = PKG ] && [ "$_p_k" = java ] && echo "$_p_i:$_p_n"; done`; do
         _rj_i=${_rj_l%%:*}; _rj_n=${_rj_l#*:}; _rj_v=""
@@ -554,6 +565,8 @@ pkg_status() {
     else
         say "Installed packages: no register (nothing installed, or installed by a card before 2.2.2-rc.2)"
     fi
+    # WL's own screen (joint card) installs and removes WL without this register: WL's status below is the live one
+    wl_card && say "  wl: the register shows this installer's last WL step; WL's own status follows (the WL screen does not write the register)"
     _st_l=""
     while read _p_t _p_i _p_k _p_v _p_r; do [ "$_p_t" = PKG ] && _st_l="$_st_l $_p_i=$_p_v"; done <<PKGEOF
 $PACKAGES
@@ -2405,10 +2418,12 @@ do_install_all() {
             _ia_m=`bridge_mathsls_why`
             [ -z "$_ia_m" ] || say "- MOST bridge: $_ia_m is not on this card any more; pmcp-most replaces it"
             say "- remove everything first"
+            # WL stays through the inner restore (carplaymaps and its register go): its register line is put back below
+            _ia_wlkeep=`reg_line wl`
             ( ACTION=restore; ARG=""; PMCP_IN_INSTALL_ALL=yes; do_restore ) || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_restore"; exit 1; } ;;
         *) fail "INSTALL_ALL_NEEDS_PMCP_OR_FACTORY_STATE_$STATE" ;;
     esac
-    _ia_n=0; _ia_wl=""
+    _ia_n=0; _ia_wl=""; _ia_wlkeep=${_ia_wlkeep:-}
     while read _ia_t _ia_id _ia_k _ia_v _ia_r _ia_all _ia_q _ia_a _ia_b; do
         [ "$_ia_t" = PKG ] && [ "$_ia_all" = yes ] || continue
         if [ "$_ia_k" = delegated ]; then
@@ -2418,14 +2433,18 @@ do_install_all() {
             wl_card || fail "PKG_${_ia_id}_NO_INSTALLER_ON_THIS_CARD"
             say "- wl-install"
             if wl_run wl-install </dev/null; then _ia_wl=ok; say "PMCP_WL_INSTALL_OK"; reg_put "$_ia_id" "$_ia_v"
-            else _ia_wl=failed; say "PMCP_WL_FAIL=${WL_RESULT#WLCP_FAIL=}"; reg_put "$_ia_id"; fi
+            else _ia_wl=failed; say "PMCP_WL_FAIL=${WL_RESULT#WLCP_FAIL=}"; reg_put "$_ia_id" unsure "failed=$_ia_v"; fi
             flush
             continue
         fi
         say "- $_ia_a $_ia_b"
-        ( ACTION=$_ia_a; ARG=$_ia_b; pkg_requires "$_ia_id" "$_ia_q"; pkg_do_step ) </dev/null \
+        # the list's order already gives every package what it requires: no register check here (a failed register
+        # write must never stop Install all)
+        ( ACTION=$_ia_a; ARG=$_ia_b; pkg_do_step ) </dev/null \
             || { say "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_${_ia_a}_$_ia_b"; exit 1; }
         reg_put "$_ia_id" "$_ia_v"
+        # WL's line from before the inner restore, once carplaymaps is there again (WL itself was not touched)
+        if [ -n "$_ia_wlkeep" ]; then set -- $_ia_wlkeep; reg_put wl "$1" "$2"; _ia_wlkeep=""; fi
         _ia_n=$((_ia_n + 1))
     done <<EOF
 $PACKAGES
@@ -2611,8 +2630,19 @@ do_restore() {
     # place); a WL failure stops here, nothing of CarPlay or Android Auto changed. WL keeps its switches, pairing and logs
     # (wlcp.sh wl-uninstall); its factory btstack is verified back.
     if [ -z "${PMCP_IN_INSTALL_ALL:-}" ] && wl_card; then
+        # fail closed: what would refuse below (not a pmcp install, AA's factory gal copy not verified) refuses here,
+        # before WL is taken off (joint card run through the generic tests, [19])
+        detect_state
+        case "$STATE" in
+            STOCK|VIDEO|JAVA|PARTIAL) ;;
+            *) fail "RESTORE_NEEDS_PMCP_INSTALL_STATE_$STATE" ;;
+        esac
+        if [ -d "$ROOT" ] && aa_present && pmcp_root && ! matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE"; then
+            matches "$ROOT/aa/gal.real" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" || fail "AA_REMOVE_FACTORY_GAL_COPY_NOT_VERIFIED"
+        fi
         say "Wireless CarPlay: taking it off first"
         wl_run wl-uninstall </dev/null || fail "WL_UNINSTALL_FAILED_${WL_RESULT#WLCP_FAIL=}_NOTHING_OF_CARPLAY_OR_ANDROID_AUTO_CHANGED"
+        reg_put wl
         detect_state
         if [ "$STATE" = STOCK ]; then
             flush

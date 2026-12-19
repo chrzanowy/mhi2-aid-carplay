@@ -128,7 +128,12 @@ ok()   { echo "  ok   $*"; }
 bad()  { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
 expect_out() { grep -q -- "$1" "$W/out" && ok "$2" || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
 # one shasum process for the whole tree (same lines as one per file)
-snapshot() { (cd "$1" && find . -type f ! -path './sdlog/*' -exec shasum -a 256 {} + | sort -k2); }
+# a WL card: WL's installer in the payload (WL_SH) or WL's tree at the card root (joint card, WLCP_CARD_MANIFEST.txt)
+WLCARD=""; WLJOINT=""
+if [ -f "$SDB/WLCP_CARD_MANIFEST.txt" ]; then WLCARD=joint; WLJOINT=1; elif grep -q '^WL_SH ' "$SDB/pmcp/pmcp.sh" 2>/dev/null; then WLCARD=wlsh; fi
+# WL cards (WL_SH or the joint card's wlcp.sh): the fake wlcp.sh (wl_card.sh) logs every call in ramdisk/wl-calls.log; that
+# file is the test's record, not a unit file (WL-card difference 1 of 3, named; [70] reads it)
+snapshot() { (cd "$1" && find . -type f ! -path './sdlog/*' ! -path './ramdisk/wl-calls.log' -exec shasum -a 256 {} + | sort -k2); }
 h() { shasum -a 256 < "$1" | cut -d' ' -f1; }
 
 fresh_unit() {
@@ -272,6 +277,7 @@ wl_join_tests() {
     expect_out "PMCP_WL_INSTALL_OK" "Install all: WL installed"
     expect_out "PMCP_INSTALL_ALL_OK steps=.* wl=ok" "Install all: OK with wl=ok"
     [ "$(calls)" = "wl-install " ] && ok "factory unit: wlcp.sh called once, wl-install" || bad "calls: $(calls)"
+    grep -q '^wl wlcp-[0-9]\{12\} card=' "$U/carplaymaps/INSTALLED" && ok "register: wl with WL's version" || bad "register wl: $(grep '^wl ' "$U/carplaymaps/INSTALLED")"
     [ -f "$W/unit/mnt/app/wlcp/bt/wlcpd" ] && ok "WL files there (by wlcp.sh)" || bad "WL not installed"
     rm -f "$WLC"
     wl_iall; rc_is 0
@@ -279,6 +285,8 @@ wl_join_tests() {
     rm -f "$WLC"
     fails wl-install; wl_iall; rc_is 0; fails ""
     expect_out "PMCP_WL_FAIL=FAKE_wl-install" "WL failure shown"
+    grep -q '^wl unsure failed=wlcp-' "$U/carplaymaps/INSTALLED" && grep -q '^aa ' "$U/carplaymaps/INSTALLED" \
+        && ok "WL failure: register wl unsure, the packages before it recorded" || bad "register after WL failure: $(tr '\n' '|' < "$U/carplaymaps/INSTALLED")"
     expect_out "BUT wireless CarPlay NOT installed" "Install all: CarPlay done, WL not"
     expect_out "^Restart the unit" "trial instructions still shown"
     [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "WL failure: CarPlay set stays installed" || bad "WL failure undid CarPlay"
@@ -568,7 +576,12 @@ PY
 
     if want 7 6; then   # section [7], needs 6
     echo "[7] restore again refused, nothing changes"
-    run restore; rc_is 1; expect_out "RESTORE_NEEDS_PMCP_INSTALL_STATE_STOCK" "refused on STOCK"
+    if [ -n "$WLCARD" ]; then
+        # WL-card difference 2 of 3: Remove everything takes WL off first (wlcp.sh wl-uninstall), then STOCK = done
+        run restore; rc_is 0; expect_out "PMCP_RESTORE_OK (wireless CarPlay removed; the CarPlay map and Android Auto were not installed)" "WL card: restore on STOCK takes WL off, CarPlay untouched"
+    else
+        run restore; rc_is 1; expect_out "RESTORE_NEEDS_PMCP_INSTALL_STATE_STOCK" "refused on STOCK"
+    fi
     [ "$before" = "$(snapshot "$W/unit")" ] && ok "unit unchanged" || bad "unit changed"
     fi   # [7]
 
@@ -782,7 +795,7 @@ PY
             && ok "main screen: 1 install all, 2 confirm, 3 try again, 4 status, 5 remove, 6 delete saved logs" || bad "main screen: $main"
         [ "$labels" = 123456 ] && ok "main screen buttons numbered 1-6" || bad "main numbering: $labels"
     fi
-    _b1wl=""; [ -n "$(msha WL_SH)" ] && _b1wl=", wireless CarPlay"   # a card with WL's installer (release + WL bundle)
+    _b1wl=""; [ -n "$WLCARD" ] && _b1wl=", wireless CarPlay"   # a card with WL's installer (release + WL bundle, or joint)
     grep -q "\"1. Install all: CarPlay map, route guidance, extras, Android Auto$_b1wl (factory first, then everything fresh; reboot after)\"" "$SDB/esd/Launcher-sda0.esd" \
         && ok "release button 1 label" || bad "release button 1 label"
     for _m in map-install aa-install features-on reinstall; do [ ! -e "$SDB/pmcp/menu/$_m.sh" ] || bad "release card still has $_m.sh"; done
@@ -790,6 +803,8 @@ PY
     esac
     scr=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen   =>M.I.B.<= main/,$p' | grep '^screen' | tr '\n' '|')
     _xs=""; case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _xs="screen experimental pmcp_advanced|" ;; esac
+    # WL-card difference 3 of 3: the joint card's WL screen (rendered from wlcp/menu/wl-screen.json) last
+    [ -n "$WLJOINT" ] && _xs="${_xs}screen WL =>M.I.B.<=|"
     [ "$scr" = "screen   =>M.I.B.<= main|screen pmcp_advanced =>M.I.B.<=|screen diagnostics pmcp_advanced|screen features pmcp_advanced|screen aa_advanced pmcp_advanced|$_xs" ] \
         && ok "screens: =>M.I.B.<= (our main buttons) > pmcp_advanced > diagnostics / features / aa_advanced${_xs:+ / experimental}" || bad "screens: $scr"
     adv=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_advanced/,/^screen diagnostics/p' | sed -n 's/^    label   "\([0-9]\)\. \([a-z_]*\):.*/\1 \2/p' | tr '\n' '|')
@@ -839,7 +854,7 @@ PY
         # no teardown here since 2026-12-17: one MOST supervisor; the teardown buttons are on diagnostics)
         # A/B keyframe buttons (exp only, 59aa8cd): first on the experimental screen
         _kf=""; [ -f "$SDB/pmcp/menu/map-kf5.sh" ] && _kf="menu/map-kf10.sh menu/map-kf5.sh menu/map-kf30.sh "
-        xp=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen experimental/,$p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
+        xp=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen experimental/,$p' | sed '/^screen WL /,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
         [ "$xp" = "${_kf}menu/dm-diag.sh menu/dm-path-pmcp.sh menu/dm-path-factory.sh menu/dm-link-drop.sh menu/dm-link-make.sh menu/aa-capture-60.sh menu/aa-capture-off.sh menu/aa-regrant-on.sh menu/aa-regrant-off.sh menu/aa-keepalive-on.sh menu/aa-keepalive-off.sh " ] \
             && ok "experimental:${_kf:+ keyframe A/B 5/10/30,} VW encoder path/link/diag, AA record on/off, AA cluster re-grant on/off" || bad "experimental: $xp"
         sed '/^screen experimental/,$d' "$SDB/esd/Launcher-sda0.esd" | grep -q 'menu/dm-\|menu/aa-capture-\|menu/aa-regrant-\|menu/aa-keepalive-\|rg-aa' && bad "experimental buttons outside the experimental screen" || ok "experimental buttons only on the experimental screen"
@@ -2680,10 +2695,25 @@ STEPS
         || { bad "Install all differs from its steps"; diff <(echo "$_one") <(echo "$_all") | head -6 | sed 's/^/       | /'; }
     _want=$(pkgl PKG | awk '$6=="yes" {print $2" "$4}')
     _got=$(awk '{print $1" "$2}' "$REGF" 2>/dev/null)
-    [ "$_got" = "$_want" ] && ok "register INSTALLED: every package of Install all with this card's version" || bad "register: $(tr '\n' '|' < "$REGF" 2>/dev/null)"
+    [ "$(echo "$_got" | sort)" = "$(echo "$_want" | sort)" ] && ok "register INSTALLED: every package of Install all with this card's version" || bad "register: $(tr '\n' '|' < "$REGF" 2>/dev/null)"
     grep -q " card=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "$REGF" && ok "register names this card" || bad "register card field: $(head -1 "$REGF")"
     iall; rc_is 0
-    [ "$(tree80)" = "$_all" ] && [ "$(awk '{print $1" "$2}' "$REGF")" = "$_want" ] && ok "Install all over an install: the same tree and register" || bad "second Install all differs"
+    [ "$(tree80)" = "$_all" ] && [ "$(awk '{print $1" "$2}' "$REGF" | sort)" = "$(echo "$_want" | sort)" ] && ok "Install all over an install: the same tree and register" || bad "second Install all differs"
+    # Install all stopping halfway (a factory unit, java-on zoom cannot stage its JAR): the register holds exactly the
+    # packages before zoom
+    start_unit; mkdir -p "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new/x"
+    iall; expect_out "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_java-on_zoom" "Install all stops at java-on zoom"
+    _before=$(pkgl PKG | awk '$6=="yes" {if ($2=="zoom") exit; print $2}' | tr '\n' ' ')
+    [ "$(awk '{print $1}' "$REGF" | tr '\n' ' ')" = "$_before" ] && ok "stopped Install all: register = the packages before zoom" \
+        || bad "register after the stop: $(awk '{print $1}' "$REGF" | tr '\n' ' ') (wanted $_before)"
+    chmod -R u+rwx "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"; rm -rf "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"   # java-on chmod 644'd it
+    # a register that cannot be written: Install all still completes, the unit as without the register
+    start_unit; export PMCP_TEST_REG_FAIL=1; iall; unset PMCP_TEST_REG_FAIL; rc_is 0
+    expect_out "PMCP_INSTALL_ALL_OK" "register write failing: Install all OK"
+    [ ! -e "$REGF" ] && [ "$(tree80)" = "$_all" ] && ok "register write failing: no register, the same unit tree" || bad "register write failure changed the install"
+    export PMCP_TEST_REG_FAIL=1; run java-off dn; unset PMCP_TEST_REG_FAIL; rc_is 0
+    expect_out "PMCP_WARN=INSTALLED_REGISTER_WRITE_FAILED_" "register write failing: a warning only"
+    iall; rc_is 0
     run status; rc_is 0
     expect_out "Installed packages (carplaymaps/INSTALLED):" "Status shows the register"
     expect_out "  ui $(pver ui) (card=" "Status: ui line"
@@ -2726,7 +2756,8 @@ STEPS
     fi
     fi   # [80]
 
-    [ -n "$(msha WL_SH)" ] && wl_join_tests
+    # a card with WL's installer: the release card's bundled copy (WL_SH) or the joint card's WL tree (WL_CARD_SH)
+    { [ -n "$(msha WL_SH)" ] || grep -q "^WL_CARD_SH='[0-9a-f]" "$SDB/pmcp/pmcp.sh"; } && wl_join_tests
 
     [ -s "$W/noexec" ] && { bad "pmcp.sh called a command the unit does not have ($(wc -l < "$W/noexec" | tr -d ' ') runs)"; sort -u "$W/noexec" | head -5 | sed 's/^/       | /'; } \
         || ok "no run of this card's pmcp.sh called a command missing on the unit (printf, tr, cut)"
