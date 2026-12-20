@@ -480,6 +480,8 @@ PY
     [ "$(h "$U/carplaymaps/stock_first/dio_manager.real")" = 609e42723ab3e36c7be5ceade81e03672ba4acd251f8eeb8b100e074aaf3c250 ] && ok "factory dio saved" || bad "factory dio copy"
     [ "$(h "$U/carplaymaps/core.so")" = c5f4870427d6d24bf78908497beb27e4e881d64374b58c564e7395d809efe2f4 ] && ok "core.so map-clean" || bad "core.so"
     [ -e "$U/carplaymaps/CLUSTER_AUTO_ENABLE" ] && ok "auto-enable marker" || bad "marker"
+    [ "$(h "$U/carplaymaps/FLAGS")" = "$(msha CP_FLAGS)" ] && [ -r "$U/carplaymaps/FLAGS" ] && [ ! -x "$U/carplaymaps/FLAGS" ] \
+        && ok "CP flag list carplaymaps/FLAGS, this card's, 644" || bad "carplaymaps/FLAGS $(ls -l "$U/carplaymaps/FLAGS" 2>&1)"
     ls -a "$U" | grep -q '^\.carplaymaps-new' && bad "staging dir left behind" || ok "no staging leftovers"
     run status-details; expect_out "Unit state: VIDEO" "state VIDEO"
     fi   # [3]
@@ -1675,6 +1677,13 @@ PEOF
     # A251: a layout switch stops nothing (killing the pairing helper dropped the CarPlay session in the car)
     [ ! -e "$W/stop_runtime.calls" ] && ok "switch: no CarPlay helper stopped" || bad "switch stopped the CarPlay helpers: $(cat "$W/stop_runtime.calls")"
     run map-install map-square-fps40; rc_is 0; expect_out "PMCP_SWITCH_OK variant=map-square-fps40" "2 brings the main layout back"
+    # an earlier card's install without a flag list, or with another one: 2 puts this card's (also when nothing else changes)
+    rm -f "$U/carplaymaps/FLAGS"; run map-install map-square-fps40; rc_is 0
+    expect_out "already installed" "2 without FLAGS: map already installed"; expect_out "overwritten: FLAGS" "2 writes the flag list"
+    echo "FLAGS 1" > "$U/carplaymaps/FLAGS"; run map-install map-square-fps40; rc_is 0
+    [ "$(h "$U/carplaymaps/FLAGS")" = "$(msha CP_FLAGS)" ] && [ -z "$(find "$U/carplaymaps" -name 'FLAGS.pmcp-new')" ] \
+        && ok "2: another flag list replaced by this card's, no staging leftover" || bad "2: carplaymaps/FLAGS"
+    run map-install map-square-fps40; rc_is 0; grep -q "overwritten: FLAGS" "$W/out" && bad "2 rewrote an intact flag list" || ok "2: intact flag list untouched"
     feat; run aa-install; rc_is 0
     echo junk > "$U/eso/bin/apps/dio_manager"
     run status-details; expect_out "Unit state: PARTIAL" "changed dio_manager: PARTIAL"; expect_out "$B_MAP repairs it" "status points at 2"
@@ -2774,8 +2783,8 @@ PMCP_AA_CAPTURE_S=60
     fi   # [81]
 
     if want 82; then   # section [82]
-    echo "[82] Flags and settings (experimental cards): every flag and config value, read-only, lines <= 48 characters"
-    U="$W/unit/mnt/app"; P82="$W/unit/mnt/persist/pmcp"
+    echo "[82] Flags and settings (experimental cards): the packages' flag lists (FLAGS 1), read-only, lines <= 48 characters"
+    U="$W/unit/mnt/app"; P82="$W/unit/mnt/persist/pmcp"; FX82="$T/fixtures/flags"
     fl82() {   # $1 = the state's name: run flags; read-only (the unit tree unchanged), <= 48 characters, PMCP_FLAGS_OK last
         _t0=$(snapshot "$W/unit")
         run flags; rc_is 0
@@ -2784,79 +2793,115 @@ PMCP_AA_CAPTURE_S=60
         [ -z "$_long" ] && ok "$1: every line <= 48 characters" || bad "$1: lines over 48: $(echo "$_long" | head -3)"
         [ "$(tail -1 "$W/out")" = PMCP_FLAGS_OK ] && ok "$1: PMCP_FLAGS_OK last" || bad "$1: last line $(tail -1 "$W/out")"
         [ "$_t0" = "$(snapshot "$W/unit")" ] && ok "$1: read-only, unit tree unchanged" || bad "$1: flags changed the unit tree"
-        _g=$(grep -o '^\(CarPlay\|Android Auto\|Settings page\|Obsolete (should not exist)\|Unknown files in /mnt/persist/pmcp\|Wireless CarPlay\):' "$W/out" | tr '\n' '|')
-        [ "$_g" = "CarPlay:|Android Auto:|Settings page:|Obsolete (should not exist):|Unknown files in /mnt/persist/pmcp:|Wireless CarPlay:|" ] \
-            && ok "$1: groups in order" || bad "$1: groups $_g"
-        grep -q '^Wireless CarPlay: see the WL screen$' "$W/out" && ok "$1: WL: see the WL screen" || bad "$1: no WL line"
+        LC_ALL=C grep -q '[^ -~]' "$W/out" && bad "$1: a character that is not printable ASCII" || ok "$1: ASCII only"
     }
     case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in
     *-exp-*)
+    # the card's descriptors: CP's generated (installer/cp_flags.py), AA's the AA package's aa/unit/FLAGS
+    [ "$(head -1 "$SDB/pmcp/payload/cp/FLAGS")" = "FLAGS 1" ] && grep -q "^pkg|cp|pmcp-" "$SDB/pmcp/payload/cp/FLAGS" && ok "card: CP flag list" || bad "card: CP FLAGS"
+    cmp -s "$SDB/pmcp/payload/aa/FLAGS" "$PROJ/aa/unit/FLAGS" && ok "card: AA flag list = aa/unit/FLAGS" || bad "card: AA FLAGS"
     start_unit; fl82 "factory unit"
     expect_out "^/mnt/persist/pmcp: none (factory)$" "factory: no /mnt/persist/pmcp"
-    expect_out "MAP_LAYOUT: not installed (default $MAINV)" "factory: map layout not installed"
-    expect_out "^  AID_MAP_OFF: off (default off)$" "factory: AID_MAP_OFF off"
-    grep -A1 '^  AID_SCALE_CP: 100 (default 100)$' "$W/out" | grep -q '^  CarPlay AID size 240x144 mm$' && ok "factory: AID_SCALE_CP 100, 240x144 mm" || bad "factory: AID_SCALE_CP lines"
-    grep -A1 '^  AID_SCALE_AA: 100 (default 100)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "factory: AID_SCALE_AA 100, DPI 138" || bad "factory: AID_SCALE_AA lines"
-    expect_out "^  PMCP_AA_KEEPALIVE_MS: unset (default 1000)$" "factory: keep-alive unset"
-    expect_out "^  DM_PATH: factory (default factory)$" "factory: VW encoder path factory"
-    expect_out "^  feeder.conf: none (AA not installed)$" "factory: no AA settings files"
-    expect_out "^  most-bridge: absent$" "factory: obsolete most-bridge absent"
-    grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  none$' && ok "factory: unknown files none" || bad "factory: unknown files"
-    expect_out "^Bookkeeping (not settings): 0 files$" "factory: no bookkeeping files"
-    # installed unit (1. Install all), a few flags set, an obsolete marker, an unknown file, WL's files beside it
+    expect_out "^CP: not installed$" "factory: CP not installed"
+    expect_out "^AA: not installed$" "factory: AA not installed"
+    expect_out "^WL: not installed$" "factory: WL not installed"
+    grep -q "^Unknown files" "$W/out" && bad "factory: a dir listed without a descriptor" || ok "factory: no dir without a descriptor"
+    # installed unit (1. Install all): CP and AA install their flag lists
     sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
     PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; noexec "1 (install-all.sh, [82])"
     expect_out "PMCP_INSTALL_ALL_OK" "Install all OK"
+    [ "$(h "$U/carplaymaps/FLAGS")" = "$(msha CP_FLAGS)" ] && ok "Install all: carplaymaps/FLAGS = this card's" || bad "carplaymaps/FLAGS"
+    [ "$(h "$U/carplaymaps/aa/FLAGS")" = "$(msha AA_FLAGS)" ] && [ "$(msha AA_FLAGS)" = "$(h "$PROJ/aa/unit/FLAGS")" ] && ok "Install all: carplaymaps/aa/FLAGS = aa/unit/FLAGS" || bad "carplaymaps/aa/FLAGS"
+    fl82 "installed, no flags set"
+    expect_out "^CP:$" "CP header"
+    expect_out "^  version: pmcp-2.2.2-exp-" "CP version from its flag list"
+    expect_out "^  MAP_LAYOUT: $MAINV (default)$" "map layout = the default"
+    expect_out "^  AID_MAP_OFF: off (default)$" "AID_MAP_OFF off"
+    grep -A1 '^  AID_SCALE_CP: 100 (default)$' "$W/out" | grep -q '^  CarPlay AID size 240x144 mm$' && ok "AID_SCALE_CP 100, 240x144 mm" || bad "AID_SCALE_CP lines"
+    grep -A1 '^  AID_SCALE_AA: 100 (default)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "AID_SCALE_AA 100, DPI 138" || bad "AID_SCALE_AA lines"
+    expect_out "^  DM_PATH: factory (default)$" "probe: VW encoder path factory"
+    expect_out "^  obsolete files: none$" "no obsolete files"
+    expect_out "^AA:$" "AA header"
+    expect_out "^  version: hook-" "AA version from its flag list"
+    expect_out "^  aa-off: on (default)$" "AA flag aa-off (kill sense, no file = on)"
+    expect_out "^  PMCP_AA_KEEPALIVE_MS: unset (default 1000)$" "AA conf: keep-alive unset"
+    expect_out "^  PMCP_AA_MODE: most (default analyze)$" "AA conf: live feeder.conf value"
+    expect_out "^  features: aid-scale aid-map-off$" "AA features"
+    expect_out "^  set: gamma-7e1c0eba-" "AA set id from AA_BOOT"
+    expect_out "^WL: not installed$" "WL not installed"
+    grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  none$' && ok "no unknown files" || bad "unknown files"
+    # flags set, an obsolete marker, an unknown file, WL with its flag list
     mkdir -p "$P82"   # an experimental card's Install all starts a trial: the lsd.sh block makes the directory at the start
     : > "$P82/AID_MAP_OFF"; : > "$P82/ROAD_NAME_NEXT"; echo turnto > "$P82/native-speedlimit-mode"; : > "$P82/TEARDOWN_SHIM_OFF"
+    : > "$P82/AA_DISABLED"
     { echo "# pmcp: AA switches (GEM)"; echo "PMCP_AA_KEEPALIVE_MS=0"; echo "PMCP_AA_OUTPUT=ring"; echo "SOME_KEY=AA:BB:CC:DD:EE:FF"; } > "$P82/aa-extra.conf"
     : > "$P82/most-bridge"; echo "secret-ish" > "$P82/mystery.flag"
     echo 90 > "$P82/AID_SCALE_CP"; printf '80\r\n' > "$P82/AID_SCALE_AA"   # as the ui writes it; CRLF as the AA hook accepts
-    : > "$P82/last-boot"; : > "$P82/ok.someset"; : > "$P82/AID_TIME_ARRIVAL.pmcp-new"   # bookkeeping, not settings
-    mkdir -p "$W/unit/mnt/persist/wlcp"; echo "MySSID-1234" > "$W/unit/mnt/persist/wlcp/SECRET_SSID"
+    : > "$P82/last-boot"; : > "$P82/ok.someset"; : > "$P82/AID_TIME_ARRIVAL.pmcp-new"; : > "$P82/aa-ok.x"   # bookkeeping
+    mkdir -p "$U/wlcp/bt" "$W/unit/mnt/persist/wlcp"; cp "$FX82/wl-FLAGS" "$U/wlcp/bt/FLAGS"
+    { echo "name = My Car Name"; echo "device_id = 02:11:22:33:44:55"; echo "duck_mode = hard"; printf 'duck_soft_level=30\r\n'; } > "$U/wlcp/bt/airplayd.conf"
+    echo "MySSID-1234" > "$W/unit/mnt/persist/wlcp/SECRET_SSID"; : > "$W/unit/mnt/persist/wlcp/DNSMASQ_AUTH_OFF"; : > "$W/unit/mnt/persist/wlcp/gem.log.1"
     fl82 "installed unit with flags"
-    expect_out "^/mnt/persist/pmcp: present$" "installed: /mnt/persist/pmcp present"
-    expect_out "MAP_LAYOUT: $MAINV (default $MAINV)" "installed: map layout = the default"
+    expect_out "^/mnt/persist/pmcp: present$" "/mnt/persist/pmcp present"
     expect_out "^  AID_MAP_OFF: on (default off)$" "AID_MAP_OFF on"
     expect_out "^  ROAD_NAME_NEXT: on (default off)$" "ROAD_NAME_NEXT on"
-    expect_out "^  AID_TIME_ARRIVAL: off (default off)$" "AID_TIME_ARRIVAL off"
+    expect_out "^  AID_TIME_ARRIVAL: off (default)$" "AID_TIME_ARRIVAL off"
     expect_out "^  TEARDOWN_SHIM_OFF: on (default off)$" "TEARDOWN_SHIM_OFF on"
     expect_out "^  native-speedlimit-mode: turnto (default off)$" "speed limit mode turnto"
     grep -A1 '^  AID_SCALE_CP: 90 (default 100)$' "$W/out" | grep -q '^  CarPlay AID size 267x160 mm$' && ok "AID_SCALE_CP 90: 267x160 mm" || bad "AID_SCALE_CP 90 lines"
     grep -A1 '^  AID_SCALE_AA: 80 (default 100)$' "$W/out" | grep -q '^  AA AID DPI 110$' && ok "AID_SCALE_AA 80 (CRLF): DPI 110" || bad "AID_SCALE_AA 80 lines"
-    grep -q '^  AID_SCALE_\(CP\|AA\)$' "$W/out" && bad "AID_SCALE files listed as unknown" || ok "AID_SCALE files are known settings"
-    run status-details; rc_is 0
-    expect_out "^AID_SCALE_CP: 90 (CarPlay AID 267x160 mm)$" "status details: AID_SCALE_CP 90"
-    expect_out "^AID_SCALE_AA: 80 (AA AID DPI 110)$" "status details: AID_SCALE_AA 80"
-    run status; rc_is 0
-    grep -q 'AID_SCALE' "$W/out" && bad "short Status shows AID_SCALE" || ok "short Status: no AID_SCALE lines"
-    run flags; rc_is 0
+    expect_out "^  aa-off: off (default on)$" "AA_DISABLED: aa-off off"
     expect_out "^  PMCP_AA_KEEPALIVE_MS: 0 (default 1000)$" "keep-alive 0 from aa-extra.conf"
-    expect_out "^  PMCP_AA_CAPTURE_S: unset (default 0)$" "capture unset"
-    expect_out "^  aa-extra.conf: 1 other lines (ignored)$" "aa-extra.conf: the unknown line counted"
-    expect_out "^  feeder.conf (fixed, from the AA set):$" "AA set's feeder.conf shown"
-    expect_out "^    PMCP_AA_MODE=most$" "feeder.conf: PMCP_AA_MODE=most"
-    expect_out "^    GAL_DUALSCREEN_OUTPUT=withhold$" "gal-hook.conf: GAL_DUALSCREEN_OUTPUT=withhold"
-    expect_out "^  most-bridge: present$" "obsolete most-bridge present"
-    expect_out "^  PMCP_AA_OUTPUT in aa-extra.conf: present$" "obsolete PMCP_AA_OUTPUT present"
-    expect_out "^  mystery.flag$" "unknown file named"
-    grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  mystery.flag$' && ok "unknown file under its heading" || bad "unknown file not under its heading"
-    grep -q 'AA:BB\|secret-ish\|MySSID\|SECRET_SSID\|wlcp' "$W/out" && bad "flags printed a value it must not (address, unknown content, WL)" \
-        || ok "no address, no unknown file content, nothing of WL's files"
-    grep -q '^Bookkeeping (not settings): [1-9][0-9]* files$' "$W/out" && ok "bookkeeping counted, not listed" || bad "bookkeeping line"
-    grep -q '^  \(ok\|trial\|aa-ok\|aa-trial\)\.\|^  last-boot$\|^  gem.log$' "$W/out" && bad "bookkeeping markers listed as unknown" || ok "no bookkeeping marker listed as unknown"
-    # values outside the whitelist: shown as invalid, never as they are
-    echo "street-x" > "$P82/native-speedlimit-mode"; echo "PMCP_AA_CAPTURE_S=6O" > "$P82/aa-extra.conf"
-    echo 70 > "$P82/AID_SCALE_CP"; printf '90\n\n' > "$P82/AID_SCALE_AA"   # 70 dropped; two lines
-    fl82 "invalid values"
-    expect_out "^  native-speedlimit-mode: invalid (default off)$" "invalid speed limit mode"
-    expect_out "^  PMCP_AA_CAPTURE_S: invalid (default 0)$" "invalid capture value"
+    expect_out "^  obsolete most-bridge: present$" "obsolete most-bridge present"
+    expect_out "^  obsolete PMCP_AA_OUTPUT: present$" "obsolete PMCP_AA_OUTPUT present"
+    expect_out "^  (1. Install all removes the obsolete files)$" "obsolete: what removes them"
+    expect_out "^WL:$" "WL header"
+    expect_out "^  version: wlcp-202612201429$" "WL version"
+    expect_out "^  dnsmasq-auth: off (default)$" "WL kill flag present = off"
+    expect_out "^  bt-client: off (default on)$" "WL enable flag absent = off"
+    expect_out "^  duck_mode: hard (default soft)$" "WL conf 'key = value'"
+    expect_out "^  duck_soft_level: 30 (default 25)$" "WL conf with CRLF"
+    expect_out "^  features: aid-scale soft-duck$" "WL features"
+    [ "$(grep -c 'AID_SCALE_CP\|AID scale' "$W/out")" = 1 ] && ok "an item of two lists shown once (CP's ext, WL's duplicate skipped)" || bad "AID scale shown $(grep -c 'AID_SCALE_CP\|AID scale' "$W/out") times"
+    grep -A3 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  mystery.flag$' && ok "unknown file named under its dir" || bad "unknown file not under its dir"
+    grep -A2 '^Unknown files in /mnt/persist/wlcp:$' "$W/out" | grep -q '^  SECRET_SSID$' && ok "WL's dir: unknown file named" || bad "WL dir unknown file"
+    grep -q '^  \(ok\|trial\|aa-ok\|aa-trial\)\.\|^  last-boot$\|^  gem.log\|^  AID_TIME_ARRIVAL.pmcp-new$\|^  aa-extra.conf$\|^  AA_DISABLED$' "$W/out" \
+        && bad "a known file (any descriptor's known records) listed as unknown" || ok "known files of CP, AA and WL not listed"
+    grep -q 'AA:BB\|secret-ish\|MySSID\|02:11\|My Car\|device_id\|SOME_KEY' "$W/out" && bad "flags printed a value it must not (address, name, unknown content)" \
+        || ok "no address, no name, no unknown file content, no denied key"
+    grep -q 'future\|something' "$W/out" && bad "unknown record shown" || ok "unknown record ignored"
+    # values outside the lists: invalid, never shown as they are; WL list of another format; AA list missing
+    echo "street-x" > "$P82/native-speedlimit-mode"; echo "PMCP_AA_CAPTURE_S=6O x" > "$P82/aa-extra.conf"
+    echo 70 > "$P82/AID_SCALE_CP"; printf '90\n\n' > "$P82/AID_SCALE_AA"
+    cp "$FX82/wl-FLAGS-v2" "$U/wlcp/bt/FLAGS"; rm -f "$U/carplaymaps/aa/FLAGS"
+    fl82 "invalid values, other lists"
+    expect_out "^  native-speedlimit-mode: invalid (uses off)$" "invalid speed limit mode"
     grep -A1 '^  AID_SCALE_CP: invalid (uses 100)$' "$W/out" | grep -q '^  CarPlay AID size 240x144 mm$' && ok "AID_SCALE_CP 70: invalid, 240x144 mm" || bad "AID_SCALE_CP invalid lines"
     grep -A1 '^  AID_SCALE_AA: invalid (uses 100)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "AID_SCALE_AA two lines: invalid, DPI 138" || bad "AID_SCALE_AA invalid lines"
-    expect_out "^  PMCP_AA_OUTPUT in aa-extra.conf: absent$" "PMCP_AA_OUTPUT gone"
+    expect_out "^AA: no flag list (older install)$" "AA without FLAGS: older install"
+    expect_out "^  set: gamma-7e1c0eba-" "AA without FLAGS: set id still shown"
+    expect_out "^WL: flag list unreadable$" "WL list of another format: unreadable"
+    grep -q '^Unknown files in /mnt/persist/wlcp:$' "$W/out" && bad "dir of an unreadable list listed" || ok "unreadable list: its dir not listed"
+    grep -A4 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  AA_DISABLED$' && ok "without AA's list AA_DISABLED is unknown" || bad "AA_DISABLED without AA's list"
+    echo 100 > "$P82/AID_SCALE_CP"; printf '90\t\n' > "$P82/AID_SCALE_AA"
+    fl82 "AID scale with a tab"
+    expect_out "^  AID_SCALE_AA: invalid (uses 100)$" "90 + tab: invalid (only CR is accepted)"
     run status-details; rc_is 0
-    expect_out "^AID_SCALE_CP: invalid (uses 100)$" "status details: AID_SCALE_CP invalid"
-    expect_out "^AID_SCALE_AA: invalid (uses 100)$" "status details: AID_SCALE_AA invalid"
+    expect_out "^AID_SCALE_AA: invalid (uses 100)$" "status details: 90 + tab invalid"
+    printf '80\r\n' > "$P82/AID_SCALE_AA"; run status-details; rc_is 0
+    expect_out "^AID_SCALE_AA: 80 (AA AID DPI 110)$" "status details: 80 CRLF"
+    # AA install with the set id unchanged: the flag list comes back, no trial, nothing else changes
+    _a82=$(cat "$U/carplaymaps/aa/AA_BOOT"); ls "$P82" > "$W/p82.before"
+    run aa-install; rc_is 0; expect_out "already installed" "aa-install: set already installed"
+    expect_out "AA flag list: carplaymaps/aa/FLAGS" "aa-install: flag list written"
+    [ "$(h "$U/carplaymaps/aa/FLAGS")" = "$(msha AA_FLAGS)" ] && [ "$(cat "$U/carplaymaps/aa/AA_BOOT")" = "$_a82" ] && ok "aa-install: FLAGS back, set id unchanged" || bad "aa-install FLAGS"
+    ls "$P82" | cmp -s - "$W/p82.before" && ok "aa-install: no marker changed (no trial)" || bad "aa-install changed markers"
+    # a FLAGS copy that fails never fails the AA install
+    rm -f "$U/carplaymaps/aa/FLAGS"; chmod 555 "$U/carplaymaps/aa"
+    run aa-install; rc_is 0; expect_out "note: AA flag list not written" "aa-install: copy failure is a note"
+    chmod 755 "$U/carplaymaps/aa"
+    run restore; rc_is 0
+    [ ! -e "$U/carplaymaps" ] && ok "restore: carplaymaps (FLAGS, aa/FLAGS) gone" || bad "restore left carplaymaps"
     fresh_unit ;;
     *)
     start_unit; run flags; rc_is 1
@@ -2868,6 +2913,14 @@ PMCP_AA_CAPTURE_S=60
     run status-details; rc_is 0
     expect_out "^AID_SCALE_CP: 80 (CarPlay AID 300x180 mm)$" "release status details: AID_SCALE_CP 80"
     expect_out "^AID_SCALE_AA: 90 (AA AID DPI 124)$" "release status details: AID_SCALE_AA 90"
+    printf '90\t\n' > "$P82/AID_SCALE_AA"; run status-details; rc_is 0
+    expect_out "^AID_SCALE_AA: invalid (uses 100)$" "release status details: 90 + tab invalid"
+    # release cards install the flag lists too (read only on experimental cards)
+    fresh_unit
+    sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
+    PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; noexec "1 (install-all.sh, [82] release)"
+    expect_out "PMCP_INSTALL_ALL_OK" "release Install all OK"
+    [ "$(h "$U/carplaymaps/FLAGS")" = "$(msha CP_FLAGS)" ] && [ "$(h "$U/carplaymaps/aa/FLAGS")" = "$(msha AA_FLAGS)" ] && ok "release Install all: both flag lists" || bad "release flag lists"
     fresh_unit ;;
     esac
     fi   # [82]

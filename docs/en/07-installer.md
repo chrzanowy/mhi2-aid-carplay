@@ -303,14 +303,21 @@ unplug test without the WL receiver.
 ## Flags and settings
 
 Everything CarPlay (CP) and Android Auto (AA) code reads as a switch or setting on the unit. Paths without a directory
-are in `/mnt/persist/pmcp`. A flag file works by being there: its content does not matter. An experimental card shows
-all of these with GEM `pmcp_advanced` → `diagnostics` → "Flags and settings (read-only): every feature flag and config
-value on the unit" (`pmcp.sh flags`). Each item gets one line, `NAME: on|off|<value> (default <d>)`, at most 48
-characters. It shows the groups below, then the names of any files in `/mnt/persist/pmcp` that are not on these lists,
-then `PMCP_FLAGS_OK`. It changes nothing on the unit. Values are shown only when they are numbers or short lower-case
-words, so an address, serial, key or SSID never appears. Unknown files are listed by name only. It does not read WL's
-files: `/mnt/persist/wlcp` belongs to wireless CarPlay, and WL's screen shows them. "Remove everything" and "1. Install
-all" remove the whole of `/mnt/persist/pmcp`, which puts every item here back to its default.
+are in `/mnt/persist/pmcp`. A flag file works by being there: its content does not matter. "Remove everything" and
+"1. Install all" remove the whole of `/mnt/persist/pmcp`, which puts every item here back to its default.
+
+An experimental card shows them with GEM `pmcp_advanced` → `diagnostics` → "Flags and settings (read-only): every
+feature flag and config value on the unit" (`pmcp.sh flags`). The button has no list of its own. Each package installs
+a flag list (`FLAGS 1`, generated at build time from the same tables its code uses) and the button reads them at fixed
+paths: CP `carplaymaps/FLAGS` (`installer/cp_flags.py`, on every card, Install all and main menu 2 put it there), AA
+`carplaymaps/aa/FLAGS` (`aa/unit/FLAGS`, installed with the AA set, also when the set stays; not part of the set id,
+no trial) and WL `/mnt/app/wlcp/bt/FLAGS` (WL's card). Per package it prints a header (`CP:`, `AA:` plus the AA set id,
+`WL:`), its version, then one line per item, `NAME: on|off|<value> (default <d>)`, cut to 48 characters; then, for each
+directory a list names (`dir`), the files in it that no list names (names only), and `PMCP_FLAGS_OK`. An item that two
+lists name is shown once. A package without its list says `no flag list (older install)`, a list of another format
+`flag list unreadable`. It changes nothing on the unit. Values: only the keys a list names, only short plain words or
+numbers, never a key that looks like an address, key, SSID, serial or name; unknown files by name only. The tables
+below are the inventory (CP's list follows them; AA's list replaces the AA rows' hand-kept view: its own conf keys).
 
 **CarPlay**
 

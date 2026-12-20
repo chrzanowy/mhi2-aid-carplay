@@ -302,15 +302,22 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
 ## Flagi i ustawienia (Flags and settings)
 
 Wszystko, co kod CarPlay (CP) i Android Auto (AA) czyta na jednostce jako przełącznik albo ustawienie. Ścieżki bez
-katalogu leżą w `/mnt/persist/pmcp`. Plik-flaga działa przez to, że istnieje; jego treść nie ma znaczenia. Karta
-eksperymentalna pokazuje to wszystko przyciskiem GEM `pmcp_advanced` → `diagnostics` → „Flags and settings
-(read-only): every feature flag and config value on the unit” (`pmcp.sh flags`). Każda pozycja to jedna linia
-`NAZWA: on|off|<wartość> (default <d>)`, najwyżej 48 znaków. Najpierw idą grupy z tabel poniżej, potem nazwy plików
-w `/mnt/persist/pmcp`, których nie ma na tych listach, na końcu `PMCP_FLAGS_OK`. Przycisk niczego na jednostce nie
-zmienia. Wartość pokazuje tylko wtedy, gdy jest liczbą albo krótkim słowem z małych liter, więc adres, numer
-seryjny, klucz ani SSID nigdy się nie pojawią. Nieznane pliki pokazuje tylko z nazwy. Nie czyta plików WL:
-`/mnt/persist/wlcp` należy do bezprzewodowego CarPlay i pokazuje je ekran WL. „Remove everything” i „1. Install all”
-usuwają cały `/mnt/persist/pmcp`, czyli przywracają domyślne wartości wszystkiego z tej listy.
+katalogu leżą w `/mnt/persist/pmcp`. Plik-flaga działa przez to, że istnieje; jego treść nie ma znaczenia. „Remove
+everything” i „1. Install all” usuwają cały `/mnt/persist/pmcp`, czyli przywracają domyślne wartości wszystkiego z tej
+listy.
+
+Karta eksperymentalna pokazuje je przyciskiem GEM `pmcp_advanced` → `diagnostics` → „Flags and settings (read-only):
+every feature flag and config value on the unit” (`pmcp.sh flags`). Przycisk nie ma własnej listy. Każdy pakiet
+instaluje listę flag (`FLAGS 1`, generowaną przy budowie z tych samych tabel, których używa jego kod), a przycisk czyta
+je ze stałych ścieżek: CP `carplaymaps/FLAGS` (`installer/cp_flags.py`, na każdej karcie, kładą ją Install all i menu
+główne 2), AA `carplaymaps/aa/FLAGS` (`aa/unit/FLAGS`, instalowana z zestawem AA, także gdy zestaw się nie zmienia; nie
+wchodzi do id zestawu, bez próby) i WL `/mnt/app/wlcp/bt/FLAGS` (karta WL). Dla każdego pakietu: nagłówek (`CP:`, `AA:`
+z id zestawu AA, `WL:`), wersja, potem jedna linia na pozycję, `NAZWA: on|off|<wartość> (default <d>)`, ucięta do 48
+znaków; dalej, dla każdego katalogu wskazanego w liście (`dir`), pliki, których żadna lista nie zna (tylko nazwy), na
+końcu `PMCP_FLAGS_OK`. Pozycja z dwóch list pojawia się raz. Pakiet bez listy: `no flag list (older install)`, lista
+w innym formacie: `flag list unreadable`. Przycisk niczego nie zmienia. Wartości: tylko klucze wskazane w liście, tylko
+krótkie słowa lub liczby, nigdy klucz wyglądający na adres, klucz, SSID, numer seryjny czy nazwę; nieznane pliki tylko
+z nazwy. Tabele poniżej to inwentarz (lista CP z nich wynika; konfiguracji AA pokazuje lista AA).
 
 **CarPlay**
 

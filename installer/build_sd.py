@@ -384,6 +384,9 @@ elif IS_EXP and PROFILE_ID == "MU1161":
 # everything and the log-clear button run the card's wlcp/wlcp.sh as a release card runs its bundled copy (WL_CARD_SH).
 # Fail-closed (installer/wl_card_tree.py): the tree must be the pinned bundle's version with the bundle's wlcp/ files, and
 # its package.json / wl-screen.json must be valid. Experimental builds only; the wl JAR comes from the same bundle.
+_spec = importlib.util.spec_from_file_location("pmcp_cp_flags", HERE / "cp_flags.py")
+cp_flags = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cp_flags)
 _spec = importlib.util.spec_from_file_location("pmcp_wl_card_tree", HERE / "wl_card_tree.py")
 _wct = wl_card_tree = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(wl_card_tree)
@@ -814,7 +817,7 @@ def load_packages():
     keys = {"id", "provider", "kind", "label", "step", "requires", "restart", "install_all", "files"}
     out, seen = [], {}
     # the card's manifest keys: the payload plus the files main() makes (lsd.sh with our block; experimental: dm json)
-    known = list(PAYLOAD) + ["LSD_JAVA"] + (["DM_JSON"] if IS_EXP else [])
+    known = list(PAYLOAD) + ["LSD_JAVA", "CP_FLAGS"] + (["DM_JSON"] if IS_EXP else [])
     for p in doc["packages"]:
         if not isinstance(p, dict) or set(p) != keys:
             sys.exit("packages.json: package keys must be %s: %r" % (sorted(keys), p))
@@ -1188,6 +1191,13 @@ def main():
             sys.exit("JAR_nai: new content needs a new file name (NavActiveIgnore.jar is dbd031ec)")
     jar_dates = "\n".join("%s %s" % (k[4:], JAR_DATES[k[4:]]) for k in PAYLOAD if k.startswith("JAR_"))
 
+    # CarPlay's flag descriptor (installer/cp_flags.py): carplaymaps/FLAGS on every card, read by the experimental
+    # "Flags and settings (read-only)"; the version field is the card's base version (no build time: same content, same id)
+    cp_flags_data = cp_flags.text(PMCP_BASE_VERSION, VARIANTS, START_VARIANT, IS_EXP)
+    (pm / "payload/cp/FLAGS").parent.mkdir(parents=True, exist_ok=True)
+    (pm / "payload/cp/FLAGS").write_bytes(cp_flags_data)
+    rows.append(("CP_FLAGS", sha(cp_flags_data), len(cp_flags_data), "cp/FLAGS"))
+
     lsd_patched = patch_lsd(stock["LSD"])
     (pm / "payload/lsd/lsd.sh").parent.mkdir(parents=True, exist_ok=True)
     (pm / "payload/lsd/lsd.sh").write_bytes(lsd_patched)
@@ -1246,7 +1256,7 @@ def main():
     for k, v in {**unsup_values,
         "@@PMCP_VERSION@@": PMCP_VERSION, "@@MANIFEST@@": manifest, **BUTTON_NAMES,
         "@@PACKAGES@@": packages_text(PACKAGES, PMCP_VERSION), "@@NO_TRIAL@@": "1" if NO_TRIAL else "0",
-        "@@WL_CARD_SH@@": wl_card_sh,
+        "@@WL_CARD_SH@@": wl_card_sh, "@@CR@@": "\r",
         "@@SELFTEST_SHA@@": sha(selftest), "@@SELFTEST_SIZE@@": str(len(selftest)),
         "@@HASHMAP@@": hashmap, "@@JAR_DATES@@": jar_dates,
         "@@STOCK_JXE_SIZE@@": str(FW["lsd_jxe"]["size"]), "@@PROFILE_ID@@": FW["id"], "@@PROFILE_CLUSTER@@": FW["cluster"],

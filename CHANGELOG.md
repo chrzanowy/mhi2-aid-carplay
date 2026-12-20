@@ -26,6 +26,13 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 - **AID map scale in the diagnostics.** "Status details" shows `AID_SCALE_CP` / `AID_SCALE_AA` (value and what it means:
   CarPlay size in mm, Android Auto DPI; invalid content = "invalid (uses 100)"); the experimental "Flags and settings"
   lists both under "Settings page".
+- **"Flags and settings" reads the packages' flag lists.** No hand-kept list in the button any more: CarPlay, Android
+  Auto and wireless CarPlay each install a flag list (`FLAGS 1`: CP `carplaymaps/FLAGS` from `installer/cp_flags.py`,
+  AA `carplaymaps/aa/FLAGS` from the AA package 202612202332, WL `wlcp/bt/FLAGS`), and the experimental button shows
+  every item of every installed list (an older install without one: "no flag list"). Every card installs CP's and AA's
+  lists (Install all, main menu 2 and 3; the AA list also when the AA set stays, without a trial); only experimental
+  cards read them. `AID_SCALE_CP` / `AID_SCALE_AA`: only "100"/"90"/"80" with LF or CRLF count (a trailing tab or
+  other character = invalid, as in the AA hook).
 
 ## v2.2.2 (2026-12-20)
 

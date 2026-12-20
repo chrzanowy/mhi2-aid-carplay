@@ -3,7 +3,7 @@
  "packages": [
   {"id": "map", "provider": "CP", "kind": "ours", "label": "CarPlay map on the AID: map layout, pairing helper, MOST bridge set, lsd.sh block",
    "step": "map-install @START_VARIANT@", "requires": [], "restart": "unit", "install_all": true,
-   "files": ["SEC", "PAIR_HELPER", "PAIR_CORE", "CORE_*", "PMCP_MOST", "PMCP_MOST_SUP", "PMCP_MOST_WRAPPER", "PMCP_TEARDOWN?", "DM_JSON?", "LSD_JAVA"]},
+   "files": ["SEC", "PAIR_HELPER", "PAIR_CORE", "CORE_*", "PMCP_MOST", "PMCP_MOST_SUP", "PMCP_MOST_WRAPPER", "PMCP_TEARDOWN?", "DM_JSON?", "CP_FLAGS", "LSD_JAVA"]},
   {"id": "rg-system", "provider": "CP", "kind": "factory", "label": "Route guidance system: iAP2 driver, iap2.cfg, reader",
    "step": "rg-system-on", "requires": ["map"], "restart": "unit", "install_all": true,
    "files": ["RG_DRIVER", "RG_CFG", "RG_READER"]},
