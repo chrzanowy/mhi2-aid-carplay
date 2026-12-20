@@ -2560,7 +2560,40 @@ PYEOF
     aid_case "earlier install without copies" core.so "scale=100 why=copy-missing want=80"
     run map-install map-square-fps40; rc_is 0; expect_out "AID map scale copies added" "2 on an earlier install: copies added"
     aid_case "after 2" core-aid80.so "scale=80 *"
+    run switch map-square-fps40; rc_is 1; expect_out "SWITCH_ALREADY_map-square-fps40" "switch to the same layout: refused"
+    expect_out "missing AID map scale copies are added by" "switch to the same layout: says 2 / Install all adds copies"
+    # a corrupted copy on the card stops switch and 2 (map overwrite) before anything on the unit changes (layout,
+    # copies, AID_SCALE_SET and FEATURES of the old layout stay; the start keeps the old layout's copy)
+    nopend() { ls -a "$CM" "$U" | grep -q 'pmcp-new\|^\.carplaymaps-' && echo leftovers; }
+    unit_now() { snapshot "$W/unit" | grep -v '/ramdisk/' | grep -v '/persist/pmcp/gem.log'; }
+    A80="$W/sd/payload/core/$MAINV-aid80/core.so"; cp "$A80" "$W/a80.bak"; printf x >> "$A80"
+    before=$(unit_now)
+    run switch $MAINV; rc_is 1; expect_out "AID80_$MAINV" "switch: corrupted 80 % copy on the card refused"
+    [ "$before" = "$(unit_now)" ] && [ -z "$(nopend)" ] && ok "switch refused: unit unchanged (old layout, its copies and set), no .pmcp-new" || bad "switch refused: unit changed $(nopend)"
+    aid_case "after the refused switch" core-aid80.so "scale=80 core=core-aid80.so layout=map-square-fps40"
+    printf x >> "$CM/libcarplay-security-bridge.so"; before=$(unit_now)
+    run map-install $MAINV; rc_is 1; expect_out "AID80_$MAINV" "2 on mixed map files: corrupted 80 % copy on the card refused"
+    [ "$before" = "$(unit_now)" ] && [ -z "$(nopend)" ] && ok "2 refused: unit unchanged, no .pmcp-new" || bad "2 refused: unit changed $(nopend)"
+    cp "$W/a80.bak" "$A80"
+    # 2 on mixed map files with the copies (Install all's map step): map overwrite, new layout with its copies
+    run map-install $MAINV; rc_is 0; expect_out "map files overwritten with this card's; variant $MAINV" "2 on mixed map files: overwritten"
+    scale_files() { [ "$(h "$CM/core-aid90.so")" = "$(msha AID90_$1)" ] && [ "$(h "$CM/core-aid80.so")" = "$(msha AID80_$1)" ] \
+        && [ "$(sed -n 1p "$CM/AID_SCALE_SET")" = "variant $1" ] && [ "$(cat "$CM/FEATURES")" = "features aid-scale" ]; }
+    scale_files $MAINV && [ -z "$(nopend)" ] && ok "map overwrite: $MAINV's copies, AID_SCALE_SET, FEATURES, no .pmcp-new" || bad "map overwrite: $(ls "$CM")"
+    aid_case "after the map overwrite" core-aid80.so "scale=80 core=core-aid80.so layout=$MAINV"
+    # a card without the copies for the target layout: switch takes the old ones away, the start uses core.so
+    sed -i.bak '/^AID[89]0_map-square-fps40 /d' "$W/sd/pmcp.sh"
+    run switch map-square-fps40; rc_is 0; expect_out "no copies for layout map-square-fps40 on this card" "card without the layout's copies: switch says so"
+    ls "$CM" | grep -q '^core-aid\|^AID_SCALE_SET$\|^FEATURES$\|pmcp-new' && bad "copies left: $(ls "$CM")" || ok "switch without copies: no copies, no AID_SCALE_SET, no FEATURES"
+    aid_case "layout without copies" core.so "scale=100 why=copy-missing want=80"
+    run status-details; expect_out "^  AID map scale copies: not on this card$" "status: not on this card"
     restore_exact "restore with the scale copies and the flag: exact factory tree"
+    # install from a card without the copies of its layout: no copies, no set, no marker; restore exact
+    start_unit; sed -i.bak "/^AID[89]0_$MAINV /d" "$W/sd/pmcp.sh"
+    run map-install $MAINV; rc_is 0
+    ls "$CM" | grep -q '^core-aid\|^AID_SCALE_SET$\|^FEATURES$' && bad "install without copies: $(ls "$CM")" || ok "install from a card without the copies: no copies, no AID_SCALE_SET, no FEATURES"
+    mkdir -p "${AF%/*}"; echo 90 > "$AF"; aid_case "install without copies, flag 90" core.so "scale=100 why=copy-missing want=90"
+    restore_exact "restore of an install without copies: exact factory tree"
     fi   # [63]
     if want 58; then   # section [58]
     echo "[58] VW encoder MOST path: link in lsd.sh, factory displaymanager.json back on every card, dm-* (experimental)"
