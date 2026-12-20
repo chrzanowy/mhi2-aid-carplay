@@ -16,6 +16,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   switches, teardown shim, VW encoder path, map layout, the AA set's fixed settings), leftovers of removed features,
   and the names of unknown files in `/mnt/persist/pmcp`. Read-only; never shows WL's files or anything that could be an
   address, serial, key or SSID. The full table is in the installer docs, section "Flags and settings".
+- **Settings page: "AID map scale (CarPlay)" and "AID map scale (Android Auto)": 100% (default) / 90% / 80%.**
+  A lower percent shows more map with smaller labels on the AID. The page writes `/mnt/persist/pmcp/AID_SCALE_CP`
+  (wired and wireless CarPlay alike) and `AID_SCALE_AA`; the parts that read them come later, until then the row
+  saves the choice and says it takes effect once supported. Seven rows, the page scrolls. `pmcp-ui` 202612202323.
 
 ## v2.2.2 (2026-12-20)
 

@@ -33,25 +33,24 @@ final class AidMapSetting extends Setting {
         aaBoot = new StringBuffer(root).append("/mnt/app/carplaymaps/aa/AA_BOOT").toString();
     }
 
-    /** true when the installed AA set's feeder reads AID_MAP_OFF. */
-    boolean aaReads() {
-        String set = SpeedLimitSetting.firstLine(aaBoot);
+    /** The feeder sha8 of the installed AA set (AA_BOOT "gamma-HOOK-FEEDER-CONF"), or null. */
+    static String feeder(String aaBootPath) {
+        String set = SpeedLimitSetting.firstLine(aaBootPath);
         if (set == null || !set.startsWith("gamma-")) {
-            return false;
+            return null;
         }
         int a = set.indexOf('-');
         int b = set.indexOf('-', a + 1);
         int c = set.indexOf('-', b + 1);
         if (b < 0 || c < 0) {
-            return false;
+            return null;
         }
-        String feeder = set.substring(b + 1, c);
-        for (int k = 0; k < AA_FLAG_FEEDERS.length; k++) {
-            if (AA_FLAG_FEEDERS[k].equals(feeder)) {
-                return true;
-            }
-        }
-        return false;
+        return set.substring(b + 1, c);
+    }
+
+    /** true when the installed AA set's feeder reads AID_MAP_OFF. */
+    boolean aaReads() {
+        return AidScaleSetting.listed(feeder(aaBoot), AA_FLAG_FEEDERS);
     }
 
     String label() {
