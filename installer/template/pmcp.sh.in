@@ -55,6 +55,7 @@
 #                               factory path; displaymanager.json, from the next unit start; needs this card's Java set
 #   pmcp.sh dm-link drop|make   this start only (RAM): remove the link (the encoder finds no MOST path) or make it again
 #   pmcp.sh dm-diag             read-only: path, link, the encoder's log lines and open files; saved to logs/dm-diag-N.txt
+#   pmcp.sh flags               read-only: every feature flag and config value of CP and AA on the unit, with defaults
 #@@EXP_END
 #   pmcp.sh speedlimit-mode MODE  optional native VW limit (package sl): off (default); turnto = before the street that rg
 #                               writes to TurnToInfo (needs rg); street = trial, in CurrentPositionInfo only
@@ -3425,6 +3426,143 @@ do_dm_diag() {
     say "  isoTX2 open by displaymanager now: `dmx pidin -p displaymanager fd 2>/dev/null | grep -c 'isoTX2'`"
     say "PMCP_DM_DIAG_OK file=logs/dm-diag-$_dd_n.txt (log card; $B_LOGS deletes it)"
 }
+
+# ---------------------------------------------------------------- flags and settings (experimental cards only)
+# GEM diagnostics "Flags and settings (read-only)" (user 2026-12-20: "I no longer know what is a flag and what is not"):
+# every feature flag and config value of CarPlay and Android Auto on the unit, NAME: value (default d), one per line of
+# at most 48 characters (SAY_W). The table with who sets each one and what it does: docs/en/07-installer.md "Flags and
+# settings". Reads file names and whitelisted values only (numbers and short lower-case words, never an address, serial,
+# key or SSID), never WL's files (WL owns /mnt/persist/wlcp; its screen shows its own). Changes nothing: only the GEM
+# log gets the output. A factory unit (no $PERSIST) shows the defaults.
+fl_item() {    # NAME VALUE DEFAULT
+    say "  $1: $2 (default $3)"
+}
+fl_flag() {    # NAME (a flag file in $PERSIST): on = present
+    if [ -e "$PERSIST/$1" ]; then fl_item "$1" on off; else fl_item "$1" off off; fi
+}
+fl_gone() {    # NAME PATH (an obsolete file): present | absent
+    if [ -e "$2" ]; then say "  $1: present"; FL_OLD=$((FL_OLD + 1)); else say "  $1: absent"; fi
+}
+# fl_extra KEY -> its value in aa-extra.conf (the last line wins, as in the AA hook): digits only, else "invalid";
+# "unset" without a line
+fl_extra() {
+    _fe_v=unset
+    if [ -f "$PERSIST/aa-extra.conf" ]; then
+        while IFS= read -r _fe_l || [ -n "$_fe_l" ]; do
+            case "$_fe_l" in "$1="*) _fe_v=${_fe_l#*=} ;; esac
+        done < "$PERSIST/aa-extra.conf"
+    fi
+    case "$_fe_v" in unset) ;; ""|*[!0-9]*) _fe_v=invalid ;; esac
+    [ ${#_fe_v} -le 8 ] || _fe_v=invalid
+    echo "$_fe_v"
+}
+# fl_conf FILE: its KEY=VALUE lines with a PMCP_AA_ or GAL_ key and a value of digits/commas or lower-case letters (the
+# AA set's own settings files, pinned by the card), "    KEY=VALUE" each; anything else in them is not shown
+fl_conf() {
+    while IFS= read -r _fc_l || [ -n "$_fc_l" ]; do
+        case "$_fc_l" in PMCP_AA_*=*|GAL_*=*) ;; *) continue ;; esac
+        _fc_k=${_fc_l%%=*}; _fc_v=${_fc_l#*=}
+        case "$_fc_k" in *[!A-Z0-9_]*) continue ;; esac
+        case "$_fc_v" in ""|*[!0-9a-z,]*) continue ;; esac
+        [ ${#_fc_v} -le 20 ] || continue
+        say "    `fit "$_fc_k=$_fc_v" 44`"
+    done < "$1"
+    return 0
+}
+do_flags() {
+    say "Flags and settings (read-only)"
+    if [ -d "$PERSIST" ]; then say "/mnt/persist/pmcp: present"; else say "/mnt/persist/pmcp: none (factory)"; fi
+    say "CarPlay:"
+    set -- `pkg_get map`
+    _fl_d=$7; [ "$6" = map-install ] && [ -n "$_fl_d" ] || _fl_d=none
+    _fl_v="not installed"
+    if [ -f "$ROOT/VARIANT" ]; then
+        read _fl_v < "$ROOT/VARIANT" 2>/dev/null
+        case "$_fl_v" in ""|*[!a-z0-9-]*) _fl_v=invalid ;; esac
+    fi
+    fl_item MAP_LAYOUT "$_fl_v" "$_fl_d"
+    fl_flag DISABLED
+    fl_flag TEARDOWN_SHIM_OFF
+    _fl_v=none; [ -f "$DMJ" ] && _fl_v=`dm_path_state`
+    fl_item DM_PATH "$_fl_v" factory
+    say "Android Auto:"
+    fl_flag AA_DISABLED
+    fl_item PMCP_AA_CAPTURE_S "`fl_extra PMCP_AA_CAPTURE_S`" 0
+    fl_item PMCP_AA_SEC_REASSERT "`fl_extra PMCP_AA_SEC_REASSERT`" 0
+    fl_item PMCP_AA_KEEPALIVE_MS "`fl_extra PMCP_AA_KEEPALIVE_MS`" 1000
+    _fl_n=0
+    if [ -f "$PERSIST/aa-extra.conf" ]; then
+        while IFS= read -r _fl_l || [ -n "$_fl_l" ]; do
+            case "$_fl_l" in ""|"#"*|PMCP_AA_CAPTURE_S=*|PMCP_AA_SEC_REASSERT=*|PMCP_AA_KEEPALIVE_MS=*|PMCP_AA_OUTPUT=*) ;;
+                *) _fl_n=$((_fl_n + 1)) ;; esac
+        done < "$PERSIST/aa-extra.conf"
+    fi
+    [ $_fl_n = 0 ] || say "  aa-extra.conf: $_fl_n other lines (ignored)"
+    for _fl_c in feeder.conf gal-hook.conf; do
+        if [ -f "$AADIR/$_fl_c" ]; then
+            say "  $_fl_c (fixed, from the AA set):"
+            fl_conf "$AADIR/$_fl_c"
+        else
+            say "  $_fl_c: none (AA not installed)"
+        fi
+    done
+    say "Settings page:"
+    fl_flag AID_MAP_OFF
+    fl_flag AID_TIME_ARRIVAL
+    fl_flag ROAD_NAME_NEXT
+    _fl_v=off
+    if [ -f "$SL_MODE" ]; then
+        read _fl_v < "$SL_MODE" 2>/dev/null
+        case "$_fl_v" in off|turnto|street) ;; *) _fl_v=invalid ;; esac
+    fi
+    fl_item native-speedlimit-mode "$_fl_v" off
+    _fl_v=off; [ -e "$RAMDISK/pmcp-ui-off" ] && _fl_v=on
+    fl_item "pmcp-ui-off (RAM)" "$_fl_v" off
+    say "Obsolete (should not exist):"
+    FL_OLD=0
+    fl_gone most-bridge "$PERSIST/most-bridge"
+    fl_gone most-bridge.pmcp-new "$PERSIST/most-bridge.pmcp-new"
+    fl_gone most-sup "$PERSIST/most-sup"
+    fl_gone most-sup.pmcp-new "$PERSIST/most-sup.pmcp-new"
+    fl_gone aa-capture "$PERSIST/aa-capture"
+    _fl_v=absent
+    if [ -f "$PERSIST/aa-extra.conf" ]; then
+        while IFS= read -r _fl_l || [ -n "$_fl_l" ]; do
+            case "$_fl_l" in PMCP_AA_OUTPUT=*) _fl_v=present ;; esac
+        done < "$PERSIST/aa-extra.conf"
+    fi
+    [ $_fl_v = absent ] || FL_OLD=$((FL_OLD + 1))
+    say "  PMCP_AA_OUTPUT in aa-extra.conf: $_fl_v"
+    _fl_v=absent
+    for _fl_p in "$ROOT/dio_manager.wrapper.sh" "$BRIDGE_DIR/mathsls" "$BRIDGE_DIR/carplay-cluster-supervisor.mathsls"; do
+        [ -e "$_fl_p" ] && _fl_v=present
+    done
+    [ $_fl_v = absent ] || FL_OLD=$((FL_OLD + 1))
+    say "  mathsls bridge files: $_fl_v"
+    [ $FL_OLD = 0 ] || say "  ($B_MAP removes them)"
+    say "Unknown files in /mnt/persist/pmcp:"
+    _fl_u=0; _fl_b=0
+    if [ -d "$PERSIST" ]; then
+        for _fl_p in "$PERSIST"/* "$PERSIST"/.[!.]*; do
+            [ -e "$_fl_p" ] || continue
+            _fl_f=${_fl_p##*/}
+            case "$_fl_f" in
+                AID_MAP_OFF|AID_TIME_ARRIVAL|ROAD_NAME_NEXT|native-speedlimit-mode|DISABLED|TEARDOWN_SHIM_OFF) ;;
+                AA_DISABLED|aa-extra.conf|most-bridge|most-bridge.pmcp-new|most-sup|most-sup.pmcp-new|aa-capture) ;;
+                ok.*|trial.*|aa-ok.*|aa-trial.*|last-boot|boot.log|boot.log.1|gem.log|gem.log.1) _fl_b=$((_fl_b + 1)) ;;
+                aa-stream.h264*|wifi-test.log|wifi-test.log.1|*.pmcp-new) _fl_b=$((_fl_b + 1)) ;;
+                *) say "  `fit "$_fl_f" 46`"; _fl_u=$((_fl_u + 1)) ;;
+            esac
+        done
+    fi
+    [ $_fl_u != 0 ] || say "  none"
+    say "Bookkeeping (not settings): $_fl_b files"
+    say "  (trial markers, logs: Status details)"
+    say "Wireless CarPlay: see the WL screen"
+    say "PMCP_FLAGS_OK"
+}
+# Flags and settings: every line at most 48 characters too (its first line, "pmcp VERSION: flags", wrapped)
+[ "$ACTION" = flags ] && SAY_W=1
 #@@EXP_END
 if [ "$ACTION" = status ] || [ "$ACTION" = status-details ]; then
     SAY_W=1   # Status, Status details: every line at most 48 characters (GEM does not wrap)
@@ -3495,6 +3633,7 @@ case "$ACTION" in
     dm-path)       do_dm_path ;;
     dm-link)       do_dm_link ;;
     dm-diag)       do_dm_diag ;;
+    flags)         do_flags ;;
 #@@EXP_END
     speedlimit-mode) do_speedlimit_mode ;;
     speedlimit-status) do_speedlimit_status ;;

@@ -185,7 +185,8 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
      `diagnostics` (tylko odczyt i logi): najpierw „Status details (read-only)” (`status-details`, każda karta:
      wszystko, co Status pokazywał do 2.2.2 — wersja każdego pliku, każdy JAR, `lsd.sh`, zestaw mostu, sterownik iAP2,
      `gal`, rejestr, paczki karty, stan jednostki, znaczniki prób i boot log; najwyżej 48 znaków w linii, bez statusu
-     WL), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
+     WL); na kartach eksperymentalnych dalej „Flags and settings (read-only): every feature flag and config value on
+     the unit” (`flags`, zob. „Flagi i ustawienia” niżej), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
      ścisłe mapowanie; gdzie pokazuje main 0, paczka `rg` może jeszcze pokazać strzałkę zastępczą), „Navigation
      diagnostics: …”, „CP save log: copy this start's CarPlay log to the unit (for the log card)” (`cp-log-save`),
@@ -297,6 +298,63 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   Przyciski WL są na ekranie „WL” (=>M.I.B.<= -> WL), generowanym z `wlcp/menu/wl-screen.json`. „1. Install all”,
   „Remove everything” i przycisk usuwania logów uruchamiają też `wlcp/wlcp.sh` z karty, tak jak na karcie
   wydania. `card1_swap.py` i `verify_card.py` sprawdzają oba manifesty.
+
+## Flagi i ustawienia (Flags and settings)
+
+Wszystko, co kod CarPlay (CP) i Android Auto (AA) czyta na jednostce jako przełącznik albo ustawienie. Ścieżki bez
+katalogu leżą w `/mnt/persist/pmcp`. Plik-flaga działa przez to, że istnieje; jego treść nie ma znaczenia. Karta
+eksperymentalna pokazuje to wszystko przyciskiem GEM `pmcp_advanced` → `diagnostics` → „Flags and settings
+(read-only): every feature flag and config value on the unit” (`pmcp.sh flags`). Każda pozycja to jedna linia
+`NAZWA: on|off|<wartość> (default <d>)`, najwyżej 48 znaków. Najpierw idą grupy z tabel poniżej, potem nazwy plików
+w `/mnt/persist/pmcp`, których nie ma na tych listach, na końcu `PMCP_FLAGS_OK`. Przycisk niczego na jednostce nie
+zmienia. Wartość pokazuje tylko wtedy, gdy jest liczbą albo krótkim słowem z małych liter, więc adres, numer
+seryjny, klucz ani SSID nigdy się nie pojawią. Nieznane pliki pokazuje tylko z nazwy. Nie czyta plików WL:
+`/mnt/persist/wlcp` należy do bezprzewodowego CarPlay i pokazuje je ekran WL. „Remove everything” i „1. Install all”
+usuwają cały `/mnt/persist/pmcp`, czyli przywracają domyślne wartości wszystkiego z tej listy.
+
+**CarPlay**
+
+| Nazwa | Ścieżka, rodzaj | Domyślnie | Co robi | Kto ustawia | Karty |
+|---|---|---|---|---|---|
+| `MAP_LAYOUT` | `/mnt/app/carplaymaps/VARIANT`, treść pliku | `map-square-kf10` | który układ mapy (`core.so`) jest zainstalowany | „1. Install all” (`map-install`), przyciski keyframe A/B na kartach eksperymentalnych (`switch`) | wszystkie; A/B tylko exp |
+| `DISABLED` | plik-flaga | off | wyłączenie z karty ratunkowej: blok `lsd.sh` nie ładuje naszych JAR-ów, supervisor MOST i hook AA nie startują | karta ratunkowa; usuwają „Try again”, „1. Install all”, `java-on` | wszystkie |
+| `TEARDOWN_SHIM_OFF` | plik-flaga | off | wrapper dio_managera nie ładuje `pmcp-teardown.so`, od następnego startu | GEM diagnostics „Teardown shim: off/on” | wszystkie z shimem |
+| `DM_PATH` | `/mnt/system/etc/eso/production/displaymanager.json` | `factory` | ścieżka MOST enkodera VW: `factory` albo `pmcp` (nasz link `/dev/pmcp-isoTX2`), od następnego startu | GEM experimental „VW encoder: …” (`dm-path`) | exp |
+
+**Android Auto**
+
+| Nazwa | Ścieżka, rodzaj | Domyślnie | Co robi | Kto ustawia | Karty |
+|---|---|---|---|---|---|
+| `AA_DISABLED` | plik-flaga | off | wrapper gal uruchamia fabryczny gal (bez hooka, bez mapy AA na AID) | nikt (tylko ręcznie); usuwa go AA remove | wszystkie |
+| `PMCP_AA_CAPTURE_S` | `aa-extra.conf`, klucz=wartość `0`/`60` | 0 | feeder nagrywa pierwsze N s wideo z telefonu do `aa-stream.h264` przy każdym połączeniu | GEM experimental „AA record” (`aa-capture`) | exp |
+| `PMCP_AA_SEC_REASSERT` | `aa-extra.conf`, klucz=wartość `0`/`3` | 0 | hook AA oddaje klastrowi fokus po zmianie na głównym ekranie (test kamery cofania) | GEM experimental „AA cluster re-grant” (`aa-regrant`) | exp |
+| `PMCP_AA_KEEPALIVE_MS` | `aa-extra.conf`, klucz=wartość `0`/`1000` | 1000 (domyślne feedera) | obrazy „nic się nie zmieniło”, gdy telefon nic nie wysyła, żeby AID nie gubił mapy | GEM experimental „AA map keep-alive” (`aa-keepalive`) | exp |
+| ustawienia feedera | `/mnt/app/carplaymaps/aa/feeder.conf`, klucz=wartość | wartości karty | `PMCP_AA_MODE`, `PMCP_AA_SETTLE_MS`, `PMCP_AA_SYNC_HOLD_MS`, `PMCP_AA_SYNC_REPEAT_MS` (stałe, sprawdzane hashem) | instalowane z zestawem AA | wszystkie z AA |
+| ustawienia hooka gal | `/mnt/app/carplaymaps/aa/gal-hook.conf`, klucz=wartość | wartości karty | klucze `GAL_` hooka MacsInSpace: protokół 1.7, strumień klastra 800x480, marginesy, `GAL_PMCP_RG` (stałe, sprawdzane hashem) | instalowane z zestawem AA | wszystkie z AA |
+
+**Strona ustawień** (App-Connect → Settings → AID navigation configuration, paczka `ui`; działa od razu, bez karty)
+
+| Nazwa | Ścieżka, rodzaj | Domyślnie | Co robi | Kto czyta | Karty |
+|---|---|---|---|---|---|
+| `AID_MAP_OFF` | plik-flaga | off | „Navigation map on AID: Off”: supervisor nie bierze kanału AID (oddaje go od razu); feeder AA v23 tak samo | `pmcp-most-sup` (co 0,5 s), `aa-most-feeder` | wszystkie |
+| `AID_TIME_ARRIVAL` | plik-flaga | off | „Time on AID”: godzina przyjazdu zamiast pozostałego czasu (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
+| `ROAD_NAME_NEXT` | plik-flaga | off | „Road name on AID”: ulica następnego manewru zamiast bieżącej (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
+| `native-speedlimit-mode` | treść pliku `off`/`turnto`/`street` | `off` (brak pliku) | natywny limit prędkości VW (paczka `sl`); także `pmcp.sh speedlimit-mode`; karta ratunkowa go usuwa | `sl` | wszystkie z `sl` |
+| `pmcp-ui-off (RAM)` | `/ramdisk/pmcp-ui-off`, plik-flaga | off | strona ustawień zostaje fabryczna do następnego startu | `ui` | wszystkie (tylko ręcznie) |
+
+**Przestarzałe (Obsolete)** (funkcje już usunięte; instalator nadal zna te pliki, a „1. Install all” je usuwa)
+
+| Nazwa | Czym było |
+|---|---|
+| `most-bridge`, `most-sup` (+ `.pmcp-new`) | wybór mostu i supervisora (mathsls / pmcp-most) na kartach do 2.2.1 |
+| `aa-capture` | znacznik przechwytu nawigacji AA 1.7 ze starszych kart: `pmcp.sh` go usuwa i nigdy nie zapisuje, ale wrapper gal nadal raz by go wykonał |
+| `PMCP_AA_OUTPUT=` w `aa-extra.conf` | wybór wyjścia AA (direct / ring), usunięty 2026-12-17; feeder v24 go ignoruje |
+| pliki mostu mathsls | `carplaymaps/dio_manager.wrapper.sh`, `carplaymaps/bridge/mathsls`, `carplaymaps/bridge/carplay-cluster-supervisor.mathsls` |
+
+**Pliki pomocnicze (nie ustawienia)**: `ok.*`, `trial.*`, `aa-ok.*`, `aa-trial.*` (znaczniki prób), `last-boot`,
+`boot.log(.1)`, `gem.log(.1)`, `aa-stream.h264*` (nagrane wideo z telefonu), `wifi-test.log(.1)`, `*.pmcp-new` (kopie
+robocze), a w `/mnt/app/carplaymaps`: `HMI_BOOT`, `aa/AA_BOOT`, `INSTALLED`, `PMCP_VERSION`. `pmcp.sh flags` tylko je
+liczy; wypisuje je „Status details”.
 
 ## Testy na hoście
 

@@ -126,9 +126,9 @@ unit_boot() {
 
 ok()   { echo "  ok   $*"; }
 bad()  { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
-# Status and Status details output only (PMCP_STATUS_OK / PMCP_STATUS_DETAILS_OK last, lines wrapped at 48 characters): a pattern may also match the joined output;
+# Status, Status details and Flags and settings output only (PMCP_STATUS_OK / PMCP_STATUS_DETAILS_OK / PMCP_FLAGS_OK last, lines wrapped at 48 characters): a pattern may also match the joined output;
 # every other output is matched line by line (a ".*" must not reach across lines)
-expect_out() { { grep -q -- "$1" "$W/out" || { case "$(tail -1 "$W/out")" in PMCP_STATUS_OK|PMCP_STATUS_DETAILS_OK) ;; *) false ;; esac && tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; }; } && ok "$2" \
+expect_out() { { grep -q -- "$1" "$W/out" || { case "$(tail -1 "$W/out")" in PMCP_STATUS_OK|PMCP_STATUS_DETAILS_OK|PMCP_FLAGS_OK) ;; *) false ;; esac && tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; }; } && ok "$2" \
     || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
 # one shasum process for the whole tree (same lines as one per file)
 # a WL card: WL's installer in the payload (WL_SH) or WL's tree at the card root (joint card, WLCP_CARD_MANIFEST.txt)
@@ -766,7 +766,7 @@ PY
                 [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ] || bad "Bridge button without the pmcp-most payload: $args" ;;
             "teardown off"|"teardown on")
                 [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] || bad "Teardown button without the shim: $args" ;;
-            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make")
+            "aa-capture 60"|"aa-capture off"|"aa-regrant on"|"aa-regrant off"|"aa-keepalive on"|"aa-keepalive off"|dm-diag|"dm-path pmcp"|"dm-path factory"|"dm-link drop"|"dm-link make"|flags)
                 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) ;; *) bad "experimental button on a release card: $args" ;; esac ;;
             *) bad "unexpected button command in $(basename "$m"): $args" ;;
         esac
@@ -825,7 +825,17 @@ PY
     adv=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_advanced/,/^screen diagnostics/p' | sed -n 's/^    label   "\([0-9]\)\. \([a-z_]*\):.*/\1 \2/p' | tr '\n' '|')
     case "$adv" in "1 diagnostics|2 features|3 aa_advanced|"|"1 diagnostics|2 features|3 aa_advanced|4 experimental|") ok "pmcp_advanced: one line per screen, in screen order" ;; *) bad "pmcp_advanced lines: $adv" ;; esac
     feat=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen diagnostics/,/^screen features/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
-    case "$feat" in "menu/status-details.sh menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: Status details first, then diagnostics and the CarPlay log" ;; *) bad "diagnostics: $feat" ;; esac
+    # experimental cards (user 2026-12-20): Flags and settings right after Status details; release cards: none
+    _fl14=""; case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _fl14="menu/flags.sh " ;; esac
+    case "$feat" in "menu/status-details.sh ${_fl14}menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: Status details first${_fl14:+, Flags and settings}, then diagnostics and the CarPlay log" ;; *) bad "diagnostics: $feat" ;; esac
+    if [ -n "$_fl14" ]; then
+        grep -q '^    label   "Flags and settings (read-only): every feature flag and config value on the unit"$' <(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd") \
+            && grep -q '^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh flags$' "$SDB/pmcp/menu/flags.sh" && grep -q '^    flags)  *do_flags ;;$' "$SDB/pmcp/pmcp.sh" \
+            && ok "exp diagnostics: Flags and settings (read-only) runs pmcp.sh flags" || bad "exp Flags and settings button"
+    else
+        [ ! -e "$SDB/pmcp/menu/flags.sh" ] && ! grep -q 'Flags and settings' "$SDB/esd/Launcher-sda0.esd" && ! grep -q 'do_flags\|PMCP_FLAGS_OK' "$SDB/pmcp/pmcp.sh" \
+            && ok "release card: no Flags and settings button, no flags action" || bad "release card has the Flags and settings button or action"
+    fi
     grep -q '^    label   "Status details (read-only)"$' <(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd") && grep -q '^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh status-details$' "$SDB/pmcp/menu/status-details.sh" \
         && ok "diagnostics: Status details (read-only) runs pmcp.sh status-details (every card)" || bad "Status details button"
     case "$feat" in *java-*|*rg-system*|*rg-update*) bad "diagnostics still has on/off or update buttons: $feat" ;; *) ok "diagnostics: no on/off, no update buttons" ;; esac
@@ -2760,6 +2770,80 @@ PMCP_AA_CAPTURE_S=60
     expect_out "^WL: wlcp-[0-9]\{12\}$" "details WL installed: WL's own version"
     fresh_unit
     fi   # [81]
+
+    if want 82; then   # section [82]
+    echo "[82] Flags and settings (experimental cards): every flag and config value, read-only, lines <= 48 characters"
+    U="$W/unit/mnt/app"; P82="$W/unit/mnt/persist/pmcp"
+    fl82() {   # $1 = the state's name: run flags; read-only (the unit tree unchanged), <= 48 characters, PMCP_FLAGS_OK last
+        _t0=$(snapshot "$W/unit")
+        run flags; rc_is 0
+        [ -z "${PMCP_TEST_SHOW_STATUS:-}" ] || { echo "  --- Flags and settings, $1:"; sed 's/^/  | /' "$W/out"; }   # opt-in sample
+        _long=$(awk 'length > 48' "$W/out")
+        [ -z "$_long" ] && ok "$1: every line <= 48 characters" || bad "$1: lines over 48: $(echo "$_long" | head -3)"
+        [ "$(tail -1 "$W/out")" = PMCP_FLAGS_OK ] && ok "$1: PMCP_FLAGS_OK last" || bad "$1: last line $(tail -1 "$W/out")"
+        [ "$_t0" = "$(snapshot "$W/unit")" ] && ok "$1: read-only, unit tree unchanged" || bad "$1: flags changed the unit tree"
+        _g=$(grep -o '^\(CarPlay\|Android Auto\|Settings page\|Obsolete (should not exist)\|Unknown files in /mnt/persist/pmcp\|Wireless CarPlay\):' "$W/out" | tr '\n' '|')
+        [ "$_g" = "CarPlay:|Android Auto:|Settings page:|Obsolete (should not exist):|Unknown files in /mnt/persist/pmcp:|Wireless CarPlay:|" ] \
+            && ok "$1: groups in order" || bad "$1: groups $_g"
+        grep -q '^Wireless CarPlay: see the WL screen$' "$W/out" && ok "$1: WL: see the WL screen" || bad "$1: no WL line"
+    }
+    case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in
+    *-exp-*)
+    start_unit; fl82 "factory unit"
+    expect_out "^/mnt/persist/pmcp: none (factory)$" "factory: no /mnt/persist/pmcp"
+    expect_out "MAP_LAYOUT: not installed (default $MAINV)" "factory: map layout not installed"
+    expect_out "^  AID_MAP_OFF: off (default off)$" "factory: AID_MAP_OFF off"
+    expect_out "^  PMCP_AA_KEEPALIVE_MS: unset (default 1000)$" "factory: keep-alive unset"
+    expect_out "^  DM_PATH: factory (default factory)$" "factory: VW encoder path factory"
+    expect_out "^  feeder.conf: none (AA not installed)$" "factory: no AA settings files"
+    expect_out "^  most-bridge: absent$" "factory: obsolete most-bridge absent"
+    grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  none$' && ok "factory: unknown files none" || bad "factory: unknown files"
+    expect_out "^Bookkeeping (not settings): 0 files$" "factory: no bookkeeping files"
+    # installed unit (1. Install all), a few flags set, an obsolete marker, an unknown file, WL's files beside it
+    sed -e "s#/bin/ksh \$PMCP#$SH $W/sd/pmcp.sh#" "$W/sd/menu/install-all.sh" > "$W/install-all.sh"
+    PMCP_TEST_ROOT="$W/unit" $SH "$W/install-all.sh" > "$W/out" 2>&1; noexec "1 (install-all.sh, [82])"
+    expect_out "PMCP_INSTALL_ALL_OK" "Install all OK"
+    mkdir -p "$P82"   # an experimental card's Install all starts a trial: the lsd.sh block makes the directory at the start
+    : > "$P82/AID_MAP_OFF"; : > "$P82/ROAD_NAME_NEXT"; echo turnto > "$P82/native-speedlimit-mode"; : > "$P82/TEARDOWN_SHIM_OFF"
+    { echo "# pmcp: AA switches (GEM)"; echo "PMCP_AA_KEEPALIVE_MS=0"; echo "PMCP_AA_OUTPUT=ring"; echo "SOME_KEY=AA:BB:CC:DD:EE:FF"; } > "$P82/aa-extra.conf"
+    : > "$P82/most-bridge"; echo "secret-ish" > "$P82/mystery.flag"
+    : > "$P82/last-boot"; : > "$P82/ok.someset"; : > "$P82/AID_TIME_ARRIVAL.pmcp-new"   # bookkeeping, not settings
+    mkdir -p "$W/unit/mnt/persist/wlcp"; echo "MySSID-1234" > "$W/unit/mnt/persist/wlcp/SECRET_SSID"
+    fl82 "installed unit with flags"
+    expect_out "^/mnt/persist/pmcp: present$" "installed: /mnt/persist/pmcp present"
+    expect_out "MAP_LAYOUT: $MAINV (default $MAINV)" "installed: map layout = the default"
+    expect_out "^  AID_MAP_OFF: on (default off)$" "AID_MAP_OFF on"
+    expect_out "^  ROAD_NAME_NEXT: on (default off)$" "ROAD_NAME_NEXT on"
+    expect_out "^  AID_TIME_ARRIVAL: off (default off)$" "AID_TIME_ARRIVAL off"
+    expect_out "^  TEARDOWN_SHIM_OFF: on (default off)$" "TEARDOWN_SHIM_OFF on"
+    expect_out "^  native-speedlimit-mode: turnto (default off)$" "speed limit mode turnto"
+    expect_out "^  PMCP_AA_KEEPALIVE_MS: 0 (default 1000)$" "keep-alive 0 from aa-extra.conf"
+    expect_out "^  PMCP_AA_CAPTURE_S: unset (default 0)$" "capture unset"
+    expect_out "^  aa-extra.conf: 1 other lines (ignored)$" "aa-extra.conf: the unknown line counted"
+    expect_out "^  feeder.conf (fixed, from the AA set):$" "AA set's feeder.conf shown"
+    expect_out "^    PMCP_AA_MODE=most$" "feeder.conf: PMCP_AA_MODE=most"
+    expect_out "^    GAL_DUALSCREEN_OUTPUT=withhold$" "gal-hook.conf: GAL_DUALSCREEN_OUTPUT=withhold"
+    expect_out "^  most-bridge: present$" "obsolete most-bridge present"
+    expect_out "^  PMCP_AA_OUTPUT in aa-extra.conf: present$" "obsolete PMCP_AA_OUTPUT present"
+    expect_out "^  mystery.flag$" "unknown file named"
+    grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  mystery.flag$' && ok "unknown file under its heading" || bad "unknown file not under its heading"
+    grep -q 'AA:BB\|secret-ish\|MySSID\|SECRET_SSID\|wlcp' "$W/out" && bad "flags printed a value it must not (address, unknown content, WL)" \
+        || ok "no address, no unknown file content, nothing of WL's files"
+    grep -q '^Bookkeeping (not settings): [1-9][0-9]* files$' "$W/out" && ok "bookkeeping counted, not listed" || bad "bookkeeping line"
+    grep -q '^  \(ok\|trial\|aa-ok\|aa-trial\)\.\|^  last-boot$\|^  gem.log$' "$W/out" && bad "bookkeeping markers listed as unknown" || ok "no bookkeeping marker listed as unknown"
+    # values outside the whitelist: shown as invalid, never as they are
+    echo "street-x" > "$P82/native-speedlimit-mode"; echo "PMCP_AA_CAPTURE_S=6O" > "$P82/aa-extra.conf"
+    fl82 "invalid values"
+    expect_out "^  native-speedlimit-mode: invalid (default off)$" "invalid speed limit mode"
+    expect_out "^  PMCP_AA_CAPTURE_S: invalid (default 0)$" "invalid capture value"
+    expect_out "^  PMCP_AA_OUTPUT in aa-extra.conf: absent$" "PMCP_AA_OUTPUT gone"
+    fresh_unit ;;
+    *)
+    start_unit; run flags; rc_is 1
+    expect_out "UNKNOWN_ACTION_flags" "release card: no flags action"
+    [ "$factory" = "$(snapshot "$W/unit")" ] && ok "release: unit tree unchanged" || bad "release: flags changed the unit" ;;
+    esac
+    fi   # [82]
 
     if want 80 17; then   # section [80], needs 17 (iall)
     echo "[80] packages (2.2.2): Install all = the package list, register INSTALLED, pkg-install (experimental cards)"

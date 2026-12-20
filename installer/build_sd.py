@@ -958,6 +958,9 @@ def menu_entries():
             # speedlimit-mode stays for the tests and the command line
             ("speedlimit-status", "speedlimit-status", "Speed limit status: mode and native VW limit data (read-only)"),
             ] + [("verify", "verify", "Check card and unit (read-only)")]
+    # experimental cards (user 2026-12-20): every feature flag and config value on the unit, next to Status details
+    if IS_EXP:
+        feat[1:1] = [("flags", "flags", "Flags and settings (read-only): every feature flag and config value on the unit")]
     feat = [e for e in feat if not (e[0] == "speedlimit-status" and "sl" not in FW["packages"])]
     # the MOST bridge (pmcp-most, the only one since 2026-12-17: no Bridge switch; main menu 1 repairs or updates it)
     feat += [("bridge-status", "bridge-status", "Bridge status (read-only)")]
@@ -1056,7 +1059,8 @@ def esd_block(version, top, feat, onoff, aa, exp):
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
-    out += kv("1. diagnostics: status details, checks, CarPlay log, speed limit status, MOST bridge status, teardown shim off/on.")
+    out += kv("1. diagnostics: status details, %schecks, CarPlay log, speed limit status, MOST bridge status, teardown shim off/on."
+              % ("flags and settings, " if exp else ""))
     out += kv("2. features: route guidance system and single packages on/off.")
     out += kv("3. aa_advanced: Android Auto details and logs.")
     if exp:

@@ -11,6 +11,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 - **New button "Status details (read-only)"** on `pmcp_advanced` → `diagnostics` (every card, release too): everything
   the Status showed up to 2.2.2 (each file's version, each JAR, the register, trial markers, the boot log), at most 48
   characters per line.
+- **New button "Flags and settings (read-only)"** on `pmcp_advanced` → `diagnostics`, experimental cards only: every
+  feature flag and config value of CarPlay and Android Auto on the unit with its default (settings page switches, AA
+  switches, teardown shim, VW encoder path, map layout, the AA set's fixed settings), leftovers of removed features,
+  and the names of unknown files in `/mnt/persist/pmcp`. Read-only; never shows WL's files or anything that could be an
+  address, serial, key or SSID. The full table is in the installer docs, section "Flags and settings".
 
 ## v2.2.2 (2026-12-20)
 
