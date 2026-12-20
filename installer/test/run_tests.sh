@@ -2590,7 +2590,7 @@ PMCP_AA_CAPTURE_S=60
         new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
-        expect_out "variant $MAINV" "v1.9.0 updated: map $MAINV"
+        expect_out "CP map layout: $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
     fi
     fi   # [60]
@@ -2627,7 +2627,7 @@ PMCP_AA_CAPTURE_S=60
         new_start; unit_boot > /dev/null
         run status; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v2.0.0 updated: our bridge pmcp-most"
-        expect_out "variant $MAINV" "v2.0.0 updated: map $MAINV"
+        expect_out "CP map layout: $MAINV" "v2.0.0 updated: map $MAINV"
         restore_exact "v2.0.0 updated: restore gives the exact factory tree"
     fi
     fi   # [61]
