@@ -1843,7 +1843,8 @@ rollback_install() {
 # 80 % (core-aid90.so, core-aid80.so; manifest AID90_<layout>, AID80_<layout>), AID_SCALE_SET ("variant <layout>",
 # then "<percent> <sha1> <size>" per copy) and FEATURES ("features aid-scale", the ui's marker that wired CarPlay reads
 # AID_SCALE_CP). The dio_manager wrapper preloads a copy instead of core.so only when AID_SCALE_SET names the layout
-# in VARIANT and the copy's SHA-1 is the one in it, else core.so. Order: AID_SCALE_SET and FEATURES go before core.so
+# in VARIANT and the copy's size is the one in it (no hashing at start; pmcp.sh checks the hash when it writes a copy),
+# else core.so. Order: AID_SCALE_SET and FEATURES go before core.so
 # or a copy changes, and come back last, so an interruption leaves only core.so in use (scale 100). Restore removes
 # them with carplaymaps.
 AID_SCALES="90 80"
