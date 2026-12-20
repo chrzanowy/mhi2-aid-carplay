@@ -62,6 +62,20 @@ int main(void)
         && pmcp_scale_dpi(138u, 100u) == 138u && pmcp_scale_dpi(138u, 0u) == 138u && pmcp_scale_dpi(20000u, 80u) == 20000u) {
         printf("ok    dpi edge cases\n"); oks++;
     } else { printf("FAIL  dpi edge cases\n"); fails++; }
+    /* pmcp_scale_insets: 800x480 frame */
+    {
+        unsigned o[4] = {0, 0, 0, 0};
+        int good = pmcp_scale_insets("52,82,127,127", 800u, 480u, o) && o[0] == 52u && o[1] == 82u && o[2] == 127u && o[3] == 127u
+            && pmcp_scale_insets("0,0,0,0", 800u, 480u, o) && o[0] == 0u
+            && !pmcp_scale_insets("52,82,127", 800u, 480u, o) && !pmcp_scale_insets("52,82,127,127,1", 800u, 480u, o)
+            && !pmcp_scale_insets("52,82,127,127x", 800u, 480u, o) && !pmcp_scale_insets(" 52,82,127,127", 800u, 480u, o)
+            && !pmcp_scale_insets("-1,82,127,127", 800u, 480u, o) && !pmcp_scale_insets("240,240,0,0", 800u, 480u, o)
+            && !pmcp_scale_insets("0,0,400,400", 800u, 480u, o) && !pmcp_scale_insets("", 800u, 480u, o)
+            && !pmcp_scale_insets(NULL, 800u, 480u, o) && !pmcp_scale_insets("4294967295,1,0,0", 800u, 480u, o)
+            && o[0] == 0u;   /* a rejected value leaves out[] alone */
+        if (good) { printf("ok    insets parsing (4 numbers, fit the frame, nothing else)\n"); oks++; }
+        else { printf("FAIL  insets parsing\n"); fails++; }
+    }
     printf("SCALE TESTS: %d ok, %d failed\n", oks, fails);
     return fails != 0;
 }

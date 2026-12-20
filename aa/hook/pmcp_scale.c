@@ -37,3 +37,15 @@ unsigned pmcp_scale_dpi(unsigned dpi, unsigned percent)
     if (dpi == 0u || percent >= 100u || percent == 0u || dpi > 10000u) return dpi;
     return (dpi * percent + 50u) / 100u;
 }
+
+int pmcp_scale_insets(const char *value, unsigned width, unsigned height, unsigned out[4])
+{
+    unsigned v[4];
+    char tail;
+    if (value == NULL || value[0] < '0' || value[0] > '9') return 0;
+    if (sscanf(value, "%u,%u,%u,%u%c", &v[0], &v[1], &v[2], &v[3], &tail) != 4) return 0;
+    if (v[0] > 10000u || v[1] > 10000u || v[2] > 10000u || v[3] > 10000u) return 0;
+    if (v[0] + v[1] >= height || v[2] + v[3] >= width) return 0;
+    out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3];
+    return 1;
+}
