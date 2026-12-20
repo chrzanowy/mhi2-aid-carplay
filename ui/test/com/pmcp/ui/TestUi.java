@@ -1192,7 +1192,7 @@ public final class TestUi {
                 && c.count() == 3 && a.count() == 3 && "100% (default)".equals(c.choice(0)) && "90%".equals(c.choice(1))
                 && "80%".equals(c.choice(2)), "scale: row texts (no 70%)");
         check(c.current() == 0 && a.current() == 0 && "100% (default)".equals(c.valueText()), "scale: no file = 100% (default)");
-        check(AidScaleSetting.CP_WIRED_READERS.length == 0, "scale: no wired CarPlay reader known yet (list empty)");
+        check("aid-scale".equals(AidScaleSetting.CP_FEATURE), "scale: wired CarPlay feature name aid-scale");
         check(AidScaleSetting.listed("7e1c0eba", AidScaleSetting.AA_SCALE_HOOKS)
                 && !AidScaleSetting.listed("8e44075c", AidScaleSetting.AA_SCALE_HOOKS), "scale: AA hook g4 7e1c0eba reads the scale");
         for (int i = 0; i < 3; i++) {
@@ -1242,6 +1242,27 @@ public final class TestUi {
         check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: set id without conf part: no reader");
         Files.write(boot, "beta-7e1c0eba-7481fd43-c1\n".getBytes(StandardCharsets.US_ASCII));
         check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: not a gamma set: no reader");
+        // wired: capability "features ... aid-scale ..." in carplaymaps/FEATURES (written by the CP installer)
+        Path cf = root.resolve("mnt/app/carplaymaps/FEATURES");
+        check(!c.readerPresent(), "scale: no CP FEATURES file: no wired reader");
+        String[] noCp = {"feature aid-scale\n", "features aid-scaleX\n", "features\n", "xfeatures aid-scale\n",
+            "features|aid-scale\n", "FEATURES aid-scale\n", "# features aid-scale\n", ""};
+        for (int k = 0; k < noCp.length; k++) {
+            Files.write(cf, noCp[k].getBytes(StandardCharsets.US_ASCII));
+            check(!c.readerPresent(), "scale: CP FEATURES '" + noCp[k].trim() + "': no wired reader");
+        }
+        String[] yesCp = {"features aid-scale\n", "features aid-scale", "features other aid-scale\n",
+            "features\taid-scale\r\n", "other line\nfeatures aid-scale\n", "features  aid-scale  next\n"};
+        for (int k = 0; k < yesCp.length; k++) {
+            Files.write(cf, yesCp[k].getBytes(StandardCharsets.US_ASCII));
+            check(c.readerPresent() && AidScaleSetting.cpFeature(cf.toString(), "aid-scale") && !a.readerPresent(),
+                    "scale: CP FEATURES '" + yesCp[k].trim() + "': wired reader (AA row unaffected)");
+        }
+        check(c.select(1).startsWith("Saved. Applies from the next phone connection"), "scale: CP note with the wired reader");
+        Files.delete(cf);
+        Files.createDirectories(cf);
+        check(!c.readerPresent(), "scale: CP FEATURES is a directory: no wired reader");
+        Files.delete(cf);
         // wireless: capability "feature|aid-scale" in wlcp/bt/FLAGS (header "FLAGS 1")
         Path wl = root.resolve("mnt/app/wlcp/bt/FLAGS");
         check(!c.readerPresent(), "scale: no WL FLAGS file: no wireless reader");
