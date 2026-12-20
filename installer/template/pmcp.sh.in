@@ -3466,7 +3466,10 @@ bridge_status() {
     _bs_a=`cat "$ROOT/VARIANT" 2>/dev/null`; _bs_a=`scale_keys "$_bs_a"`
     if [ "$_bs_a" = yes ]; then _bs_a="not this card's ($B_MAP)"; scale_ok && _bs_a="in place"; else _bs_a="not on this card"; fi
     say "  AID map scale copies: $_bs_a"
-    [ -s "$RAMDISK/pmcp-aid-scale" ] && say "  AID map scale this start: `sed -n 1p "$RAMDISK/pmcp-aid-scale" 2>/dev/null`"
+    if [ -s "$RAMDISK/pmcp-aid-scale" ]; then
+        _bs_l=; read _bs_l < "$RAMDISK/pmcp-aid-scale"
+        say "  AID map scale this start: $_bs_l"
+    fi
     if [ -n "`manifest_get PMCP_TEARDOWN`" ]; then
         _bs_t="not this card's file"; teardown_ok && _bs_t="in place"
         say "  teardown shim: $_bs_t"
