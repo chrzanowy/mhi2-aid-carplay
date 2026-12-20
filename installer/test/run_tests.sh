@@ -319,7 +319,10 @@ wl_join_tests() {
     fi
     # 2.2.2: the RC rescue button "WL dnsmasq authoritative off" is gone (WL sets DNSMASQ_AUTH_OFF on every install itself)
     ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "a CP dnsmasq button left" || ok "no CP dnsmasq button (2.2.2)"
-    ! grep -q 'WL dnsmasq authoritative' "$SDB/esd/"*.esd && ok "menu: no WL dnsmasq text" || bad "menu still names the WL dnsmasq button"
+    # CP's own menu: no such text. The joint card also carries WL's own screen file (wl-screen.json, its own esd entries
+    # with scripts under wlcp/menu/): a WL dnsmasq button there is WL's, legitimate, so only entries outside wlcp/menu/ count.
+    _dn=$(awk '/^ *value /{v=$0} /^ *label .*WL dnsmasq authoritative/{ if (v !~ /\/wlcp\/menu\//) print }' "$SDB/esd/"*.esd)
+    [ -z "$_dn" ] && ok "menu: no CP WL dnsmasq text" || bad "menu still names the WL dnsmasq button"
     rm -f "$WLC"; run wl-dnsmasq-auth-off; rc_is 1; expect_out "UNKNOWN_ACTION_wl-dnsmasq-auth-off" "pmcp.sh wl-dnsmasq-auth-off is gone"
     [ ! -e "$WLC" ] && ok "wlcp.sh not called for it" || bad "calls: $(calls)"
     mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo x > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
@@ -2899,7 +2902,12 @@ PYEOF
     _jm=trial; [ -e "$W/unit/mnt/persist/pmcp/ok.$(awk '{print $1}' "$U/carplaymaps/HMI_BOOT")" ] && _jm=confirmed
     expect_out "^Java: $_js - $_jm$" "installed: Java packages in load order - $_jm"
     expect_out "^Bridge: pmcp-most - OK$" "installed: Bridge pmcp-most OK"; expect_out "^Route guidance: on$" "installed: RG on"
-    expect_out "^Problems: none$" "clean install: Problems: none"
+    if [ -n "$WLJOINT" ]; then   # joint card: the fake WL's Install all installs it, its daemon never runs on the host
+        expect_out "^Problems:$" "clean install (joint card): Problems listed"; expect_out "^  WL: not running$" "clean install (joint card): only the fake WL, not running"
+        [ "$(sed -n '/^Problems:$/,/^More:/p' "$W/out" | grep -c '^  ')" = 1 ] && ok "clean install (joint card): that is the only problem" || bad "clean install (joint card): more problems"
+    else
+        expect_out "^Problems: none$" "clean install: Problems: none"
+    fi
     std81 "installed (Install all)"
     expect_out "^CP: $_cv$" "details installed: CP version line"
     expect_out "^CP map layout: $MAINV$" "details installed: map layout on its own line"
@@ -2980,7 +2988,11 @@ PYEOF
     expect_out "^  PMCP_AA_MODE: most (default analyze)$" "AA conf: live feeder.conf value"
     expect_out "^  features: aid-scale aid-map-off$" "AA features"
     expect_out "^  set: gamma-7e1c0eba-" "AA set id from AA_BOOT"
-    expect_out "^WL: not installed$" "WL not installed"
+    if [ -n "$WLJOINT" ]; then   # the fake WL is installed by Install all and ships no flag list
+        expect_out "^WL: no flag list (older install)$" "WL installed (joint card), no flag list"
+    else
+        expect_out "^WL: not installed$" "WL not installed"
+    fi
     grep -A1 '^Unknown files in /mnt/persist/pmcp:$' "$W/out" | grep -q '^  none$' && ok "no unknown files" || bad "unknown files"
     # flags set, an obsolete marker, an unknown file, WL with its flag list
     mkdir -p "$P82"   # an experimental card's Install all starts a trial: the lsd.sh block makes the directory at the start
