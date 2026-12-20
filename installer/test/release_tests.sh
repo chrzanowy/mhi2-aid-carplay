@@ -9,8 +9,8 @@
 #                         for run_tests; a release run sets all three), ASM_DIR as for run_tests
 #   PMCP_RESCUE_SD        default build/rescue-flag
 #   PMCP_FAULT_JOBS       workers of each fault_inject run (default here 3: two runs share the machine)
-# Subset (to check this harness, not a release run): PMCP_TEST_ONLY (run_tests sections), PMCP_FAULT_SCOPE (e.g.
-# bridge) are passed on to every run_tests / fault_inject step.
+# Subset (to check this harness, not a release run): PMCP_TEST_ONLY (only these run_tests sections, split into the
+# groups as the full set is), PMCP_FAULT_SCOPE (e.g. bridge, passed on to fault_inject).
 #
 # Sequential first (they read build/, which step 6 moves away while it runs): the release tree (build_sd.py,
 # PMCP_WL_BUNDLE_OFF=1: the real wlcp.sh refuses on the fake unit, so CP is tested without the WL bundle and the joining
@@ -18,7 +18,7 @@
 # are pinned to a path step 6 cannot move (their physical path, or a copy in OUTDIR/inputs). Then all steps in PARALLEL,
 # each its own process with its own work dir (run_tests: mktemp /tmp/pmcp-test.*, fault_inject: /tmp/pmcp-fi.*, no
 # fixed shared path; the trees are only read):
-#   1 run_tests.sh full on the release tree, ksh        2 the same, mksh
+#   1.k run_tests.sh on the release tree, ksh, section group k   2.k the same, mksh (groups: see below)
 #   3 fault_inject.sh on the release tree, ksh          4 the same, mksh
 #   5 [70] joining with a fake WL bundle (PMCP_TEST_SCOPE=wl, always whole: PMCP_TEST_ONLY is not passed), ksh and mksh
 #   6 ./install.sh --no-cards --backup $PMCP_BACKUP --skip-host-tests: its own tests would repeat 1-4 on the same
@@ -93,9 +93,58 @@ step6() {   # install.sh; no terminal, so it reads the answers from stdin: brief
     printf '%s | 6 install.sh --no-cards --backup --skip-host-tests | rc=%s | sd tree = release tree except build id: %s (%s) | %ss\n' \
         "$st" "$rc" "$same" "$b" "$((SECONDS - t0))" > "$OUT/steps/6"
 }
+# groups: "estimated-seconds id id ..." per line, PMCP_RUN_GROUPS lines (sections from run_tests.sh's want lines)
+groups() {
+    python3 -I - "$T/run_tests.sh" "$T/section-times.txt" "${PMCP_RUN_GROUPS:-3}" "${PMCP_TEST_ONLY:-}" <<'PY'
+import re, sys
+deps, order = {}, []
+for l in open(sys.argv[1]):
+    m = re.match(r"^    if want ([0-9a-z ]+); then", l) or re.match(r"^    want ([0-9a-z]+) \|\| return 0", l)
+    if m:
+        a = m.group(1).split()
+        if a[0] not in deps: order.append(a[0])
+        deps[a[0]] = deps.get(a[0], []) + a[1:]
+t = {}
+try:
+    for l in open(sys.argv[2]):
+        p = l.split()
+        if len(p) == 2 and p[1].isdigit(): t[p[0]] = max(t.get(p[0], 0), int(p[1]))
+except OSError:
+    pass
+if sys.argv[4].split():   # a subset (PMCP_TEST_ONLY): only these sections are grouped
+    order = [x for x in order if x in sys.argv[4].split()]
+def clo(x, seen):
+    if x not in seen:
+        seen.add(x)
+        for d in deps.get(x, []): clo(d, seen)
+    return seen
+cost = lambda ids: sum(t.get(y, 15) for y in ids)
+G = [[set(), 0, []] for _ in range(max(1, int(sys.argv[3])))]
+for x in sorted(order, key=lambda x: -cost(clo(x, set()))):
+    c = clo(x, set())
+    g = min(G, key=lambda g: g[1] + cost(c - g[0]))
+    g[1] += cost(c - g[0]); g[0] |= c; g[2].append(x)
+for g in G:
+    if g[2]: print(g[1], " ".join(g[2]))
+PY
+}
 P0=$SECONDS
-step 1 "run_tests release ksh" "$OUT/rel/tests-ksh.log" bash installer/test/run_tests.sh "$OUT/rel/sd" ksh &
-step 2 "run_tests release mksh" "$OUT/rel/tests-mksh.log" bash installer/test/run_tests.sh "$OUT/rel/sd" mksh &
+# steps 1 (ksh) and 2 (mksh): run_tests in PMCP_RUN_GROUPS groups of sections per shell (default 3), each its own
+# process; a section's dependencies run again in its group. Groups balanced by section-times.txt (seconds per section,
+# measured; unknown sections count 15 s): greedy, the longest first into the group that ends earliest. Each group writes
+# its measured times (timed.sh); OUTDIR/section-times.txt collects them (copy it to installer/test/ to rebalance).
+n=1
+for sh in ksh mksh; do
+    k=0
+    while read -r est ids; do
+        k=$((k + 1))
+        echo "group $n.$k ($sh, about ${est}s): $ids" >> "$OUT/steps/groups"
+        step "$n.$k" "run_tests release $sh group $k" "$OUT/rel/tests-$sh-$k.log" \
+            env PMCP_TEST_ONLY="$ids" bash installer/test/timed.sh "$OUT/rel/times-$sh-$k.txt" \
+            bash installer/test/run_tests.sh "$OUT/rel/sd" $sh &
+    done < <(groups)
+    n=$((n + 1))
+done
 step 3 "fault_inject release ksh" "$OUT/rel/fault-ksh.log" bash installer/test/fault_inject.sh "$OUT/rel/sd" ksh &
 step 4 "fault_inject release mksh" "$OUT/rel/fault-mksh.log" bash installer/test/fault_inject.sh "$OUT/rel/sd" mksh &
 if [ $WLOK = yes ]; then
@@ -106,12 +155,13 @@ fi
 step6 &
 wait
 
+cat "$OUT"/rel/times-*.txt 2>/dev/null | sort > "$OUT/section-times.txt"
 FAILS=0
-for n in 1 2 3 4 5 6; do
+for n in $(awk '{print $2}' "$OUT/steps/groups") 3 4 5 6; do
     if [ -s "$OUT/steps/$n" ]; then cat "$OUT/steps/$n"; else echo "FAIL | $n no result (step died)"; fi
     [ -s "$OUT/steps/$n.note" ] && cat "$OUT/steps/$n.note"
 done > "$OUT/steps/all"
 FAILS=$(grep -c '^FAIL' "$OUT/steps/all")
-tee -a "$S" < "$OUT/steps/all"
+cat "$OUT/steps/groups" "$OUT/steps/all" | tee -a "$S"
 echo "parallel part $((SECONDS - P0))s, wall time $((SECONDS - T0))s, failed steps: $FAILS" | tee -a "$S"
 [ "$FAILS" -eq 0 ]
