@@ -2443,6 +2443,130 @@ PMCP_AA_CAPTURE_S=60
     # link, and restore / the last java-off / the rescue card put the factory displaymanager.json back when it is ours
     # (verified copy in rollback/). Experimental cards: dm-path pmcp|factory, dm-link drop|make, dm-diag.
     fi   # [57]
+    if want 63; then   # section [63]
+    echo "[63] AID map scale, wired CarPlay (AID_SCALE_CP): copies per layout, the wrapper's choice, fail-safe to core.so"
+    LDIO="$U/eso/bin/apps/dio_manager"; CM="$U/carplaymaps"; AF="$W/unit/mnt/persist/pmcp/AID_SCALE_CP"
+    # the card: both copies of every layout, each differing from the layout's core.so only in the physical size
+    # (build_core.py phys_w 0x2ad0, phys_h 0x2af0: 240x144 -> 267x160 / 300x180 mm)
+    _bad=""
+    for _k in $(sed -n "s/^CORE_\([a-z0-9-]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"); do
+        for _p in 90 80; do
+            [ -n "$(msha AID${_p}_$_k)" ] && [ "$(h "$SDB/pmcp/payload/core/$_k-aid$_p/core.so")" = "$(msha AID${_p}_$_k)" ] || _bad="$_bad AID${_p}_$_k"
+            python3 -I - "$SDB/pmcp/payload/core/$_k/core.so" "$SDB/pmcp/payload/core/$_k-aid$_p/core.so" $_p <<'PYEOF' || _bad="$_bad diff:$_k-$_p"
+import struct, sys
+a, b = open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()
+want = {"90": (267, 160), "80": (300, 180)}[sys.argv[3]]
+def imm(d, o):
+    i = struct.unpack_from("<I", d, o)[0]
+    if i & 0xFFF00000 == 0xE3A00000:
+        r, v = (i >> 8) & 0xF, i & 0xFF
+        return ((v >> 2 * r) | (v << (32 - 2 * r))) & 0xFFFFFFFF if r else v
+    if i & 0xFFF00000 == 0xE3000000:
+        return ((i >> 16) & 0xF) << 12 | (i & 0xFFF)
+    return None
+diff = [i for i in range(len(a)) if a[i] != b[i]]
+sys.exit(0 if len(a) == len(b) and all(0x2AD0 <= i < 0x2AD4 or 0x2AF0 <= i < 0x2AF4 for i in diff)
+         and (imm(a, 0x2AD0), imm(a, 0x2AF0)) == (240, 144) and (imm(b, 0x2AD0), imm(b, 0x2AF0)) == want else 1)
+PYEOF
+        done
+    done
+    [ -z "$_bad" ] && ok "card: 90 % and 80 % copy of every layout, pinned, only the physical size differs" || bad "scale copies:$_bad"
+    cat > "$W/fake-sha1" <<'SHEOF'
+#!/bin/sh
+shasum -a 1 "$1"
+SHEOF
+    printf '#!/bin/sh\nexit 1\n' > "$W/fail-sha1"; chmod 755 "$W/fake-sha1" "$W/fail-sha1"
+    # one start of the live wrapper (flag, ramdisk and carplaymaps in the fake unit, the factory sha1sum replaced by
+    # shasum, or by $1); prints the preload and the arguments dio_manager would get
+    aid_dio() {
+        rm -rf "$W/as-logs"; mkdir -p "$W/as-logs" "$W/unit/ramdisk"
+        sed -e "s#/mnt/app/carplaymaps#$CM#g" -e "s#/ramdisk/#$W/unit/ramdisk/#g" -e "s#/mnt/persist/pmcp/#$W/unit/mnt/persist/pmcp/#g" \
+            -e 's#^        "$SUPERVISOR" >/dev/null 2>&1$#        :#' -e 's#^            "$PAIR_HELPER" --server >/dev/null 2>&1$#            :#' \
+            -e "s#^    for T in /usr/bin/sha1sum /net/rcc/usr/bin/sha1sum; do\$#    for T in ${1:-$W/fake-sha1}; do#" \
+            -e 's|^exec "$REAL" "$@"|echo "preload=$LD_PRELOAD args=$#:$1:$2"; exit 0|' "$LDIO" > "$W/dio-as.sh"
+        grep -q "for T in ${1:-$W/fake-sha1}; do" "$W/dio-as.sh" || echo "TOOL-LINE-NOT-REPLACED"
+        env -u LD_PRELOAD PMCP_LOG_ROOT="$W/as-logs" $SH "$W/dio-as.sh" a1 "b 2" 2>&1 | tail -1
+    }
+    # aid_case LABEL WANT(core.so|core-aid90.so|core-aid80.so) RESULT-PATTERN [TOOL]
+    aid_case() {
+        rm -f "$W/unit/ramdisk/pmcp-aid-scale"
+        o=$(aid_dio "${4:-}"); r=$(cat "$W/unit/ramdisk/pmcp-aid-scale" 2>/dev/null)
+        case "$o" in
+            *"$CM/$2:"*"args=2:a1:b 2") case "$r" in $3) ok "$1: $2 ($r)" ;; *) bad "$1: result '$r' (wanted $3)" ;; esac ;;
+            *) bad "$1: wanted $2, got: $o" ;;
+        esac
+    }
+    start_unit; run map-install $MAINV; rc_is 0
+    for _p in 90 80; do
+        [ "$(h "$CM/core-aid$_p.so")" = "$(msha AID${_p}_$MAINV)" ] && [ -r "$CM/core-aid$_p.so" ] && [ ! -x "$CM/core-aid$_p.so" ] \
+            && ok "install: core-aid$_p.so is $MAINV's $_p % copy, mode 644" || bad "install: core-aid$_p.so $(ls -l "$CM/core-aid$_p.so" 2>&1)"
+    done
+    s90=$(shasum -a 1 < "$CM/core-aid90.so" | cut -d' ' -f1); s80=$(shasum -a 1 < "$CM/core-aid80.so" | cut -d' ' -f1)
+    [ "$(cat "$CM/AID_SCALE_SET")" = "variant $MAINV
+90 $s90 75099
+80 $s80 75099" ] && ok "install: AID_SCALE_SET names the layout and the copies' SHA-1" || bad "AID_SCALE_SET: $(cat "$CM/AID_SCALE_SET" 2>&1)"
+    [ "$(cat "$CM/FEATURES")" = "features aid-scale" ] && ok "install: FEATURES = features aid-scale (the ui's marker)" || bad "FEATURES: $(cat "$CM/FEATURES" 2>&1)"
+    ls "$U" | grep -q '^\.carplaymaps-' && bad "install left staging" || ok "install: no staging left"
+    grep -q 'pmcp-aid-scale' "$LDIO" && ok "live wrapper has the AID map scale block" || bad "live wrapper without the scale block"
+    grep -Eq '(^|[^a-z_-])(printf|tr|cut)( |$)' "$LDIO" && bad "wrapper uses printf/tr/cut" || ok "wrapper: no printf, tr, cut"
+    bash --posix -n "$LDIO" 2>/dev/null && ok "wrapper: bash --posix -n" || bad "wrapper: posix syntax"
+    rm -rf "$W/unit/mnt/persist/pmcp"
+    aid_case "no flag" core.so "scale=100 why=no-flag"
+    grep -q '^aid-scale=100 why=no-flag$' "$W/as-logs/launcher.log" && ok "launcher.log: aid-scale=100 why=no-flag" || bad "launcher.log: $(cat "$W/as-logs/launcher.log" 2>&1)"
+    mkdir -p "${AF%/*}"
+    echo 100 > "$AF"; aid_case "flag 100" core.so "scale=100 why=flag-100"
+    echo 90 > "$AF"; aid_case "flag 90" core-aid90.so "scale=90 core=core-aid90.so layout=$MAINV"
+    grep -q "^aid-scale=90 core=core-aid90.so layout=$MAINV\$" "$W/as-logs/launcher.log" && ok "launcher.log: aid-scale=90" || bad "launcher.log 90: $(cat "$W/as-logs/launcher.log" 2>&1)"
+    echo 80 > "$AF"; aid_case "flag 80" core-aid80.so "scale=80 core=core-aid80.so layout=$MAINV"
+    printf 90 > "$AF"; aid_case "flag 90 without a newline" core-aid90.so "scale=90 *"
+    for _v in 70 85 0900 abc "90 80" "-1"; do echo "$_v" > "$AF"; aid_case "flag '$_v'" core.so "scale=100 why=flag-invalid"; done
+    : > "$AF"; aid_case "empty flag" core.so "scale=100 why=no-flag"
+    rm -f "$AF"; mkdir "$AF"; aid_case "flag is a directory" core.so "scale=100 why=no-flag"; rmdir "$AF"
+    echo 90 > "$AF"
+    run status-details; expect_out "^  AID map scale copies: in place$" "status: copies in place"
+    aid_dio >/dev/null; run status-details; expect_out "AID map scale this start: scale=90 core=core-aid90.so" "status: this start's choice"
+    # every broken or unverified piece: core.so, dio_manager still starts with its arguments
+    mv "$CM/core-aid90.so" "$W/c90"; aid_case "copy missing" core.so "scale=100 why=copy-missing want=90"
+    : > "$CM/core-aid90.so"; aid_case "copy empty" core.so "scale=100 why=copy-missing want=90"
+    cp "$W/c90" "$CM/core-aid90.so"; printf x >> "$CM/core-aid90.so"; aid_case "copy changed (one byte more)" core.so "scale=100 why=hash-mismatch want=90"
+    cp "$W/c90" "$CM/core-aid90.so"; cp "$CM/core-aid80.so" "$W/c80"; cp "$W/c80" "$CM/core-aid90.so"
+    aid_case "copy of the other scale" core.so "scale=100 why=hash-mismatch want=90"
+    cp "$W/c90" "$CM/core-aid90.so"; cp "$CM/AID_SCALE_SET" "$W/set"
+    rm -f "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET missing" core.so "scale=100 why=set-not-this-layout want=90"
+    sed "s/^variant .*/variant map-square-fps40/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET of another layout" core.so "scale=100 why=set-not-this-layout want=90"
+    grep -v '^90 ' "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET without the 90 line" core.so "scale=100 why=set-invalid want=90"
+    sed "s/^90 [0-9a-f]*/90 XYZ/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET with a bad SHA-1" core.so "scale=100 why=set-invalid want=90"
+    cp "$W/set" "$CM/AID_SCALE_SET"; mv "$CM/VARIANT" "$W/variant"; aid_case "VARIANT missing" core.so "scale=100 why=set-not-this-layout want=90"
+    mv "$W/variant" "$CM/VARIANT"
+    aid_case "no sha1sum on the unit" core.so "scale=100 why=no-hash want=90" "$W/no-such-tool"
+    aid_case "sha1sum fails" core.so "scale=100 why=no-hash want=90" "$W/fail-sha1"
+    aid_case "all intact again" core-aid90.so "scale=90 *"
+    chmod 000 "$W/unit/ramdisk"; o=$(aid_dio); chmod 755 "$W/unit/ramdisk"
+    case "$o" in *"$CM/core-aid90.so:"*"args=2:a1:b 2") ok "ramdisk not writable: the choice stands, dio_manager starts" ;; *) bad "ramdisk not writable: $o" ;; esac
+    # 2 on the same layout puts a missing or changed piece back (no restore); switch brings the new layout's copies
+    rm -f "$CM/FEATURES" "$CM/AID_SCALE_SET"; printf x >> "$CM/core-aid80.so"
+    run status-details; expect_out "AID map scale copies: not this card's" "status: copies not this card's"
+    run map-install $MAINV; rc_is 0; expect_out "AID map scale copies added" "2: copies added on the same layout"
+    [ "$(h "$CM/core-aid80.so")" = "$(msha AID80_$MAINV)" ] && [ "$(cat "$CM/FEATURES")" = "features aid-scale" ] && cmp -s "$CM/AID_SCALE_SET" "$W/set" \
+        && ok "2: copies, AID_SCALE_SET and FEATURES are this card's again" || bad "2 repair: $(ls "$CM")"
+    run map-install $MAINV; rc_is 0; expect_out "already installed: variant $MAINV, nothing changed" "2 again: nothing changed"
+    run switch map-square-fps40; rc_is 0
+    [ "$(h "$CM/core-aid90.so")" = "$(msha AID90_map-square-fps40)" ] && [ "$(h "$CM/core-aid80.so")" = "$(msha AID80_map-square-fps40)" ] \
+        && [ "$(sed -n 1p "$CM/AID_SCALE_SET")" = "variant map-square-fps40" ] && [ "$(cat "$CM/FEATURES")" = "features aid-scale" ] \
+        && ok "switch: the new layout's copies, AID_SCALE_SET and FEATURES" || bad "switch: $(cat "$CM/AID_SCALE_SET" 2>&1)"
+    echo 80 > "$AF"; aid_case "after switch, flag 80" core-aid80.so "scale=80 core=core-aid80.so layout=map-square-fps40"
+    ls "$CM" | grep -q 'pmcp-new' && bad "switch left .pmcp-new files" || ok "switch: no .pmcp-new left"
+    # an interrupted switch (core.so and VARIANT new, the old layout's copies and set): core.so
+    cp "$CM/AID_SCALE_SET" "$W/set2"; echo map-square > "$CM/VARIANT"
+    aid_case "interrupted switch (set of the old layout)" core.so "scale=100 why=set-not-this-layout want=80"
+    echo map-square-fps40 > "$CM/VARIANT"
+    # an earlier card's install (no copies, no set, no marker): 2 adds them; the wrapper meanwhile uses core.so
+    rm -f "$CM/core-aid90.so" "$CM/core-aid80.so" "$CM/AID_SCALE_SET" "$CM/FEATURES"
+    aid_case "earlier install without copies" core.so "scale=100 why=copy-missing want=80"
+    run map-install map-square-fps40; rc_is 0; expect_out "AID map scale copies added" "2 on an earlier install: copies added"
+    aid_case "after 2" core-aid80.so "scale=80 *"
+    restore_exact "restore with the scale copies and the flag: exact factory tree"
+    fi   # [63]
     if want 58; then   # section [58]
     echo "[58] VW encoder MOST path: link in lsd.sh, factory displaymanager.json back on every card, dm-* (experimental)"
     DMJF="$W/unit/mnt/system/etc/eso/production/displaymanager.json"
