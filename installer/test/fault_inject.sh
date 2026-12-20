@@ -134,7 +134,7 @@ galsim() {
     $SH "$W/gs.sh" >/dev/null 2>&1
     echo "gal=`sed -e 's/^set=[^ ]* //' -e 's/ capture=.*//' "$W/bs/ramdisk/pmcp-aa-last" 2>/dev/null`"
 }
-state() { run status; sed -n 's/^Unit state: //p' "$W/out"; }
+state() { run status-details; sed -n 's/^Unit state: //p' "$W/out"; }
 
 # every chain ends with restore (factory again), so a chain can be left out without changing the others
 OWN=("install map-square-fps40" "rg-system-on" "java-on rg" "java-on sl" "java-on ui" \
@@ -273,7 +273,7 @@ one_target() {
         case "$gs" in "gal=pmcp-aa: "*) bad "[$target] kill@$n ($killed): gal wrapper without the factory gal copy (AA dead)" ;; esac
         if [ "$target" = rg-update ]; then
             # an interrupted update is finished by running it again
-            run rg-update; grep -q "PMCP_RG_UPDATE_OK\|RG_UPDATE_ALREADY_CURRENT" "$W/out" && run status && grep -q "Route guidance system: on" "$W/out" \
+            run rg-update; grep -q "PMCP_RG_UPDATE_OK\|RG_UPDATE_ALREADY_CURRENT" "$W/out" && run status-details && grep -q "Route guidance system: on" "$W/out" \
                 || bad "[$target] kill@$n ($killed): rg-update again did not finish: $(grep PMCP_FAIL "$W/out")"
         fi
         if [ "$target" = java-update ]; then
@@ -283,14 +283,14 @@ one_target() {
                 [ -e "$_j" ] && ! grep -q " ${_j##*/}" "$U/carplaymaps/HMI_BOOT" 2>/dev/null && _stray="$_stray ${_j##*/}"
             done
             if [ -n "$_stray" ]; then
-                run status
+                run status-details
                 for _j in $_stray; do
                     sed -n '/^Unused JAR files (not loaded):$/,/^  (/p' "$W/out" | grep -qxF "  $_j" \
                         || bad "[$target] kill@$n ($killed): status does not name the unused JAR $_j"
                 done
             fi
             # an interrupted Java update is finished by running it again
-            run java-update; grep -q "PMCP_JAVA_UPDATE_OK\|JAVA_UPDATE_ALREADY_CURRENT" "$W/out" && run status && grep -q "Unit state: JAVA" "$W/out" \
+            run java-update; grep -q "PMCP_JAVA_UPDATE_OK\|JAVA_UPDATE_ALREADY_CURRENT" "$W/out" && run status-details && grep -q "Unit state: JAVA" "$W/out" \
                 && ! grep -qi "earlier card\|unused JAR" "$W/out" \
                 || bad "[$target] kill@$n ($killed): java-update again did not finish: $(grep PMCP_FAIL "$W/out")"
         fi
@@ -323,7 +323,7 @@ one_target() {
                 run $target; _again=$(grep "PMCP_MAP_INSTALL_OK\|PMCP_FAIL" "$W/out")
                 _ab=$(h256 "$U/carplaymaps/altscreen-most-bridge"); _dw=$(h256 "$U/eso/bin/apps/dio_manager")
                 _sw=$(h256 "$U/carplaymaps/carplay-cluster-supervisor")
-                run status
+                run status-details
                 case "$_again" in PMCP_MAP_INSTALL_OK*) ;; *) _ab="not finished: $_again" ;; esac
                 [ "$_ab" = "$BR_P" ] && [ "$_dw" = "$WR_P" ] && [ "$_sw" = "$SU_P" ] && ! grep -q "mathsls\|not this card's MOST bridge set" "$W/out" \
                     && [ ! -e "$U/carplaymaps/bridge/mathsls" ] && [ ! -e "$W/unit/mnt/persist/pmcp/most-bridge" ] \
@@ -338,7 +338,7 @@ one_target() {
             bad "[$target] kill@$n ($killed): gal is not factory and no verified factory copy (Android Auto dead)"
         fi
         # AA left half done (killed aa-on / aa-remove, or restore before its AA step finished): aa-remove finishes it
-        if run status && grep -q "Android Auto: unknown" "$W/out"; then
+        if run status-details && grep -q "Android Auto: unknown" "$W/out"; then
             run aa-remove; grep -q PMCP_AA_REMOVE_OK "$W/out" || bad "[$target] kill@$n ($killed): aa-remove again did not finish: $(grep PMCP_FAIL "$W/out")"
         fi
         st=$(state)

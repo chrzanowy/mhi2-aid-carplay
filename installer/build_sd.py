@@ -945,7 +945,10 @@ def menu_entries():
                ("status", "status", "2. Status (read-only)"),
                ("restore", "restore", "3. Remove everything (back to factory files)"),
                ("log-clear", "log-clear", "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)")]
-    feat = [("diag", None, "Diagnostics (read-only, photograph the screen)"),
+    # the full Status of up to 2.2.2 (every file's version, register, markers, boot log); main menu Status is short (user
+    # 2026-12-20). Every card, release too.
+    feat = [("status-details", "status-details", "Status details (read-only)"),
+            ("diag", None, "Diagnostics (read-only, photograph the screen)"),
             ("timeline", TIMELINE, "Start timeline: seconds from unit start to CarPlay, MOST, navigation (read-only)"),
             ("rglast", RGLAST, "RG last maneuver: what the iPhone sent and which VW arrow it gives (read-only)"),
             ("navdiag", NAVDIAG, "Navigation diagnostics: why the VW navigation does not start (read-only)"),
@@ -1053,7 +1056,7 @@ def esd_block(version, top, feat, onoff, aa, exp):
     for n, _, l in top:
         out += sc(n, l)
     out += ['screen pmcp_advanced %s' % MIB_SCREEN, '']
-    out += kv("1. diagnostics: checks, CarPlay log, speed limit status, MOST bridge status, teardown shim off/on.")
+    out += kv("1. diagnostics: status details, checks, CarPlay log, speed limit status, MOST bridge status, teardown shim off/on.")
     out += kv("2. features: route guidance system and single packages on/off.")
     out += kv("3. aa_advanced: Android Auto details and logs.")
     if exp:

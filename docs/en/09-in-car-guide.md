@@ -14,14 +14,16 @@ card 1:  1. Install all  →  restart  →  test  →  works from now on
 Main screen of the release card (GEM → `=>M.I.B.<=`):
 
 1. "1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)"
-2. "2. Status (read-only)"
+2. "2. Status (read-only)": one line each for CarPlay, wireless CarPlay, Android Auto, the Java packages, the MOST
+   bridge and route guidance, then `Problems: none` or the problems (details: `pmcp_advanced` → `diagnostics` →
+   "Status details (read-only)")
 3. "3. Remove everything (back to factory files)"
 4. "4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)"
 
 There is no trial start and nothing to confirm. What you install stays installed at once. Then restart.
 (Experimental cards, whose version contains "-exp-", still use the old trial start with Confirm. This guide is for release cards.)
 
-Below them is `pmcp_advanced` (diagnostics including "Check card and unit (read-only)", saving logs, single features on/off
+Below them is `pmcp_advanced` (diagnostics including "Status details (read-only)", "Check card and unit (read-only)", saving logs, single features on/off
 including the optional `sl` package, "Bridge status (read-only)", "Teardown shim: off/on", Android Auto details).
 Since 2.2.1 the install also adds a small library to the factory `dio_manager` so unplugging the CarPlay cable ends
 cleanly (no black screen). If CarPlay misbehaves after unplugging: `pmcp_advanced` → `diagnostics` → "Teardown shim: off
@@ -98,7 +100,7 @@ The Java packages change how the head unit screen starts. Nothing needs to be co
    - day/night: after a start in daylight with the lights off (not AUTO) the AID map is light; with the lights on, dark;
    - Android Auto, if you use it: connect the Android phone (cable) in this start as well, start a route in Google Maps
      ([13-android-auto-guide.md](13-android-auto-guide.md)).
-4. Everything works → nothing to confirm, you are done. **"2. Status (read-only)"** shows `state=JAVA` and the set.
+4. Everything works → nothing to confirm, you are done. **"2. Status (read-only)"** shows `CP: ... - OK`, the Java packages and `Problems: none`.
 5. Something is wrong or the screen stays black → restart (knob ~10 s). If it still does not work:
    **"3. Remove everything (back to factory files)"**, then restart. To find out which feature is the problem, enable them one at a
    time ([advanced](#advanced-one-feature-at-a-time)). Black screen or a restart loop: the rescue card (card 2, see below).

@@ -174,13 +174,20 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
      only one is in its trial it confirms that one and says why the other is not (e.g. "connect the phone first, then 2
      again");
    - "3. Try again: the next start is a new trial" → `retry` (both trials, whichever is not confirmed);
-   - "4. Status (read-only)";
+   - "4. Status (read-only)" (`status`): short, one line per part — `CP: <version> - OK`, `WL: <version> - running`,
+     `AA: <set id> - on`, `Java: <packages in load order> - confirmed|trial`, `Bridge: pmcp-most - OK`,
+     `Route guidance: on|off` — then `Problems: none` or one line per problem (e.g. `rg: not this card's (1. Install
+     all)`, `unused JAR: ...`, `WL: not running`, a `PARTIAL`/`UNKNOWN` state with its short reason). It does not
+     run WL's own status (that is on WL's screen);
    - "5. Remove everything (back to factory files)" → `restore`;
    - "6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)" (`log-clear`), the only delete
      button: the AA and CarPlay logs, the recorded phone video, a half-written AA switch file, `boot.log` and
      `boot.log.1`, the older half of `gem.log`; the AA switches and every install marker stay;
    - sub-screen `pmcp_advanced` ("Advanced" on the screen, below 6) with three sub-screens:
-     `diagnostics` (read-only and log buttons only): "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
+     `diagnostics` (read-only and log buttons only): first "Status details (read-only)" (`status-details`, every
+     card: everything the Status showed up to 2.2.2 — the version of every file, each JAR, `lsd.sh`, the bridge set,
+     iAP2 driver, `gal`, the register, the card's packages, the unit state, trial markers and the boot log; at most 48
+     characters per line, without WL's status), "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
      self test), "Start timeline: …", "RG last maneuver: …" (what the iPhone sent and which VW arrow the strict mapping
      gives; where it shows main 0 the `rg` package may still show a fallback arrow), "Navigation diagnostics: …", "CP save
      log: copy this start's CarPlay log to the unit (for the log card)" (`cp-log-save`) and "Speed limit status: …";
@@ -273,15 +280,15 @@ unplug test without the WL receiver.
   `wlcp/package.json`). `build_sd.py` checks the descriptors and writes one `PKG` line per package into `pmcp.sh`;
   the card also gets them in `PMCP_PACKAGES.txt` (listed in `PMCP_CARD_MANIFEST.txt`, whose lines stay `SHA SIZE PATH`). "1. Install all" removes everything, then installs the packages of that list in order;
   the build refuses a list that does not give the same steps as before.
-- **Register.** `carplaymaps/INSTALLED` holds one line per package that was installed (`id version card=...`). "Status"
-  shows it on every card. "Remove everything" removes it with `carplaymaps`.
+- **Register.** `carplaymaps/INSTALLED` holds one line per package that was installed (`id version card=...`). "Status
+  details" shows it on every card. "Remove everything" removes it with `carplaymaps`.
 - **Single packages.** Experimental cards have the action `pmcp.sh pkg-install <id>`. There is no button for it yet.
   It checks the package's files on the card and refuses on a factory unit. It also refuses when a required package is
   missing from the register, e.g. `ui` needs `rg` 202612172334 or newer. Java packages change the set with one rename.
   `pkg-install map` always installs the main map layout (`map-square-kf10`), like "1. Install all".
 - **WL in the register.** The WL screen's own buttons (install, uninstall) do not write `INSTALLED`. Its `wl` line shows
-  only this installer's last WL step. After a failed WL step the line reads `wl unsure failed=...`. "Status" always
-  runs WL's own status as well.
+  only this installer's last WL step. After a failed WL step the line reads `wl unsure failed=...`. "Status" shows WL's
+  version and whether it runs (`wlcpd`'s pid file); WL's full status is on WL's own screen.
 - **Joint experimental card.** Build with `PMCP_WL_CARD_TREE=<WL card tree>`. WL's `wlcp/`, `WLCP_CARD_MANIFEST.txt` and
   `WLCP_README.txt` are copied byte for byte. The build refuses the tree when:
   - its version is not the pinned WL bundle's;
@@ -289,7 +296,7 @@ unplug test without the WL receiver.
   - its `wl-screen.json` or `package.json` is invalid.
 
   WL's buttons appear on the screen "WL" (=>M.I.B.<= -> WL), rendered from `wlcp/menu/wl-screen.json`. "1. Install all",
-  "Status", "Remove everything" and the log-clear button also run the card's `wlcp/wlcp.sh`, as on a release card.
+  "Remove everything" and the log-clear button also run the card's `wlcp/wlcp.sh`, as on a release card.
   `card1_swap.py` and `verify_card.py` check both manifests.
 
 ## Host tests

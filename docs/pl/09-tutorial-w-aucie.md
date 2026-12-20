@@ -14,14 +14,16 @@ karta 1:  1. Install all  →  restart  →  test  →  działa od teraz
 Główny ekran karty wydania (GEM → `=>M.I.B.<=`):
 
 1. „1. Install all: CarPlay map, route guidance, extras, Android Auto, wireless CarPlay (factory first, then everything fresh; reboot after)”
-2. „2. Status (read-only)”
+2. „2. Status (read-only)”: po jednej linii dla CarPlay, bezprzewodowego CarPlay, Android Auto, paczek Java, mostu MOST
+   i prowadzenia, potem `Problems: none` albo problemy (szczegóły: `pmcp_advanced` → `diagnostics` → „Status details
+   (read-only)”)
 3. „3. Remove everything (back to factory files)”
 4. „4. Delete saved logs: CarPlay and Android Auto (after the log card copied them)”
 
 Nie ma startu próbnego i nie ma nic do potwierdzania. Co zainstalujesz, zostaje zainstalowane od razu. Potem restart.
 (Karty eksperymentalne, których wersja zawiera „-exp-”, nadal mają stary start próbny z Confirm. Ten poradnik dotyczy kart wydania.)
 
-Niżej jest `pmcp_advanced` (diagnostyka z „Check card and unit (read-only)”, zapis logów, pojedyncze funkcje włącz/wyłącz
+Niżej jest `pmcp_advanced` (diagnostyka z „Status details (read-only)”, „Check card and unit (read-only)”, zapis logów, pojedyncze funkcje włącz/wyłącz
 z opcjonalną paczką `sl`, „Bridge status (read-only)”, „Teardown shim: off/on”, szczegóły Android Auto).
 Od 2.2.1 instalacja dodaje też małą bibliotekę do fabrycznego `dio_manager`, dzięki czemu odpięcie kabla CarPlay kończy
 sesję czysto (bez czarnego ekranu). Gdyby po odpięciu CarPlay działał źle: `pmcp_advanced` → `diagnostics` → „Teardown shim: off
@@ -98,7 +100,7 @@ Paczki Java zmieniają start ekranu radia. Nic nie trzeba potwierdzać: zestaw �
    - dzień/noc: po starcie w dzień ze zgaszonymi światłami (nie AUTO) mapa na AID jest jasna; przy włączonych światłach ciemna;
    - Android Auto, jeśli używasz: w tym starcie podłącz też telefon z Androidem (kabel), uruchom trasę w Google Maps
      ([13-instrukcja-android-auto.md](13-instrukcja-android-auto.md)).
-4. Wszystko działa → nic nie trzeba potwierdzać, gotowe. **„2. Status (read-only)”** pokazuje `state=JAVA` i zestaw.
+4. Wszystko działa → nic nie trzeba potwierdzać, gotowe. **„2. Status (read-only)”** pokazuje `CP: ... - OK`, paczki Java i `Problems: none`.
 5. Coś nie działa albo ekran zostaje czarny → restart (pokrętło ~10 s). Jeśli nadal nie działa:
    **„3. Remove everything (back to factory files)”**, potem restart. Żeby znaleźć funkcję, która sprawia kłopot, włączaj je
    po jednej ([zaawansowane](#zaawansowane-funkcje-po-jednej)). Czarny ekran albo pętla restartów: karta ratunkowa (karta 2, zob. niżej).

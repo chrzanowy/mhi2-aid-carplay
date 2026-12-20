@@ -126,9 +126,9 @@ unit_boot() {
 
 ok()   { echo "  ok   $*"; }
 bad()  { echo "  FAIL $*"; FAILS=$((FAILS+1)); }
-# Status output only (PMCP_STATUS_OK last, lines wrapped at 48 characters): a pattern may also match the joined output;
+# Status and Status details output only (PMCP_STATUS_OK / PMCP_STATUS_DETAILS_OK last, lines wrapped at 48 characters): a pattern may also match the joined output;
 # every other output is matched line by line (a ".*" must not reach across lines)
-expect_out() { { grep -q -- "$1" "$W/out" || { [ "$(tail -1 "$W/out")" = PMCP_STATUS_OK ] && tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; }; } && ok "$2" \
+expect_out() { { grep -q -- "$1" "$W/out" || { case "$(tail -1 "$W/out")" in PMCP_STATUS_OK|PMCP_STATUS_DETAILS_OK) ;; *) false ;; esac && tr '\n' ' ' < "$W/out" | sed 's/  */ /g' | grep -q -- "$1"; }; } && ok "$2" \
     || { bad "$2 (wanted '$1')"; sed 's/^/       | /' "$W/out" | tail -8; }; }
 # one shasum process for the whole tree (same lines as one per file)
 # a WL card: WL's installer in the payload (WL_SH) or WL's tree at the card root (joint card, WLCP_CARD_MANIFEST.txt)
@@ -293,8 +293,17 @@ wl_join_tests() {
     expect_out "BUT wireless CarPlay NOT installed" "Install all: CarPlay done, WL not"
     expect_out "^Restart the unit" "trial instructions still shown"
     [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "WL failure: CarPlay set stays installed" || bad "WL failure undid CarPlay"
-    run status; rc_is 0
-    expect_out "wl: WL: on" "Status: WL section from wlcp.sh wl-status"
+    rm -f "$WLC"; run status; rc_is 0
+    expect_out "^WL: wlcp-[0-9]\{12\} - not running$" "Status: WL's version, not running (no wlcpd pid file)"
+    expect_out "^  WL: not running$" "Status: WL not running is a problem line"
+    [ ! -e "$WLC" ] && ok "Status does not run wlcp.sh (WL's own status is on WL's screen)" || bad "Status called wlcp.sh: $(calls)"
+    mkdir -p "$W/unit/ramdisk/wlcp"; echo 4242 > "$W/unit/ramdisk/wlcp/wlcpd.pid"
+    run status; expect_out "^WL: wlcp-[0-9]\{12\} - running$" "Status: WL running (wlcpd pid file)"
+    grep -q "^  WL: not running$" "$W/out" && bad "WL running still a problem" || ok "WL running: no WL problem line"
+    rm -f "$W/unit/ramdisk/wlcp/wlcpd.pid"
+    rm -f "$WLC"; run status-details; rc_is 0
+    grep -q "WLCP_STATUS_OK\|wl: WL: on" "$W/out" && bad "Status details passes WL's status through" || ok "Status details: no WL passthrough"
+    [ ! -e "$WLC" ] && ok "Status details does not run wlcp.sh" || bad "Status details called wlcp.sh: $(calls)"
     if [ $JOINT = yes ]; then
         # pkg-install wl failing: the register says wl unsure failed=<version>, as Install all does
         fails wl-install; run pkg-install wl; rc_is 1; fails ""
@@ -472,7 +481,7 @@ PY
     [ "$(h "$U/carplaymaps/core.so")" = c5f4870427d6d24bf78908497beb27e4e881d64374b58c564e7395d809efe2f4 ] && ok "core.so map-clean" || bad "core.so"
     [ -e "$U/carplaymaps/CLUSTER_AUTO_ENABLE" ] && ok "auto-enable marker" || bad "marker"
     ls -a "$U" | grep -q '^\.carplaymaps-new' && bad "staging dir left behind" || ok "no staging leftovers"
-    run status; expect_out "Unit state: VIDEO" "state VIDEO"
+    run status-details; expect_out "Unit state: VIDEO" "state VIDEO"
     fi   # [3]
 
     if want 3b 3; then   # section [3b], needs 3
@@ -481,7 +490,7 @@ PY
     [ "$(h "$U/eso/hmi/lsd/lsd.sh")" = "$LSD_JAVA" ] && ok "lsd.sh has the pmcp block" || bad "lsd.sh"
     [ "$(h "$U/eso/hmi/lsd/jars/NavActiveIgnore.jar")" = $NAI_SHA ] && ok "NAI jar" || bad "NAI jar"
     [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$NAI NavActiveIgnore.jar" ] && ok "HMI_BOOT = set id + JARs" || bad "HMI_BOOT: $(cat "$U/carplaymaps/HMI_BOOT")"
-    run status; expect_out "Unit state: JAVA" "state JAVA"
+    run status-details; expect_out "Unit state: JAVA" "state JAVA"
     run java-on nai; rc_is 1; expect_out "JAVA_PACKAGE_ALREADY_ON_nai" "second java-on refused"
     run java-confirm; rc_is 1; expect_out "NO_TRIAL_BOOT_YET_FOR_SET" "confirm before any boot refused"
     # review 1, finding 2: confirm only during the trial boot of this set
@@ -511,7 +520,7 @@ PY
     run java-off nai; rc_is 0; expect_out "PMCP_JAVA_OFF_OK" "java-off ok"
     [ "$(h "$U/eso/hmi/lsd/lsd.sh")" = $STOCK_LSD ] && ok "lsd.sh factory again" || bad "lsd.sh"
     [ ! -e "$U/eso/hmi/lsd/jars/NavActiveIgnore.jar" ] && ok "NAI jar removed" || bad "NAI jar left"
-    run status; expect_out "Unit state: VIDEO" "back to VIDEO"
+    run status-details; expect_out "Unit state: VIDEO" "back to VIDEO"
     run java-off nai; rc_is 1; expect_out "JAVA_OFF_NEEDS_JAVA_STATE_VIDEO" "java-off on VIDEO refused"
     run java-on nai; rc_is 0
     installed=$(snapshot "$W/unit")
@@ -527,7 +536,7 @@ PY
     run java-off nai; rc_is 0
     [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$NP $NPF" ] && [ ! -e "$U/eso/hmi/lsd/jars/NavActiveIgnore.jar" ] && ok "nai off, np stays" || bad "after nai off"
     [ "$(h "$U/eso/hmi/lsd/lsd.sh")" = "$LSD_JAVA" ] && ok "lsd.sh keeps the block while a package is on" || bad "lsd.sh"
-    run status; expect_out "Unit state: JAVA" "still JAVA"
+    run status-details; expect_out "Unit state: JAVA" "still JAVA"
     run java-on nai; rc_is 0; expect_out "set=$NAI+$NP" "same set id again (catalog order)"
     installed=$(snapshot "$W/unit")
     fi   # [3d]
@@ -541,7 +550,7 @@ PY
     run rg-system-on; rc_is 1; expect_out "RG_SYSTEM_ALREADY_ON" "second rg-system-on refused"
     run java-on rg; rc_is 0; expect_out "set=$NAI+$NP+$RG" "set with rg"
     run rg-system-off; rc_is 1; expect_out "TURN_OFF_JAVA_PACKAGE_RG_FIRST" "rg-system-off refused while JAR rg on"
-    run status; expect_out "Route guidance system: on" "status shows RG on"
+    run status-details; expect_out "Route guidance system: on" "status shows RG on"
     run java-off rg; rc_is 0
     run rg-system-off; rc_is 0; expect_out "PMCP_RG_SYSTEM_OFF_OK" "rg-system-off ok"
     [ "$(h "$U/armle/lib/dll/ipod-drvr-iap2.so")" = 7149a3e75b1b19e89021841759f420a6eced456b6c697a3dd1f0e436abea0b8c ] && ok "factory driver back" || bad "driver not factory"
@@ -554,7 +563,7 @@ PY
     run java-on zoom; rc_is 0
     run java-on dn; rc_is 0; expect_out "set=$NAI+$NP+$RG+$ZOOM+$DN" "all five packages in catalog order"
     [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$NAI+$NP+$RG+$ZOOM+$DN NavActiveIgnore.jar $NPF $RGF $ZOOMF $DNF" ] && ok "HMI_BOOT with five JARs" || bad "HMI_BOOT: $(cat "$U/carplaymaps/HMI_BOOT")"
-    run status; expect_out "Unit state: JAVA" "JAVA with five packages (set names parsed from HMI_BOOT)"
+    run status-details; expect_out "Unit state: JAVA" "JAVA with five packages (set names parsed from HMI_BOOT)"
     run java-off zoom; rc_is 0; [ ! -e "$U/eso/hmi/lsd/jars/$ZOOMF" ] && ok "zoom off" || bad "zoom jar left"
     run java-on zoom; rc_is 0
     installed=$(snapshot "$W/unit")
@@ -571,7 +580,7 @@ PY
     run switch card-clean; rc_is 0; expect_out "PMCP_SWITCH_OK variant=card-clean" "switch ok"
     run switch card-clean; rc_is 1; expect_out "SWITCH_ALREADY_card-clean" "same map again: already, nothing done"
     [ "$(h "$U/carplaymaps/core.so")" = a4054ff9f1e7175ef9365e9f51990eb4ed3c58121ccfe4a6651e039e362552ac ] && ok "core.so card-clean" || bad "core.so after switch"
-    run status; expect_out "^CP map layout: card-clean$" "status shows variant"
+    run status-details; expect_out "^CP map layout: card-clean$" "status shows variant"
     fi   # [5]
 
     if want 6 5; then   # section [6], needs 5
@@ -651,7 +660,7 @@ PY
     fresh_unit; factory=$(snapshot "$W/unit")
     run install map-clean; rc_is 0; run java-on nai; rc_is 0
     cp "$BK/eso/bin/apps/dio_manager" "$W/unit/mnt/app/eso/bin/apps/dio_manager"
-    run status; expect_out "Unit state: PARTIAL" "PARTIAL detected"
+    run status-details; expect_out "Unit state: PARTIAL" "PARTIAL detected"
     run install map-clean; rc_is 1; expect_out "UNIT_NOT_FACTORY_STATE_PARTIAL" "install refused on PARTIAL"
     run restore; rc_is 0; expect_out "PMCP_RESTORE_OK" "restore from PARTIAL"
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "factory tree after PARTIAL restore" || bad "tree differs"
@@ -663,7 +672,7 @@ PY
     run install map-clean-l40; rc_is 0; run java-on nai; rc_is 0
     cp "$BK/eso/hmi/lsd/lsd.sh" "$U/eso/hmi/lsd/lsd.sh"; rm "$U/eso/hmi/lsd/jars/NavActiveIgnore.jar"
     mkdir -p "$W/unit/mnt/persist/pmcp"; touch "$W/unit/mnt/persist/pmcp/DISABLED"
-    run status; expect_out "Unit state: VIDEO" "VIDEO after rescue (video still installed)"
+    run status-details; expect_out "Unit state: VIDEO" "VIDEO after rescue (video still installed)"
     run java-on nai; rc_is 0; [ ! -e "$W/unit/mnt/persist/pmcp/DISABLED" ] && ok "java-on clears DISABLED" || bad "DISABLED left"
     run restore; rc_is 0
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "factory tree after rescue + restore" || bad "tree differs"
@@ -684,7 +693,7 @@ PY
     fresh_unit; factory=$(snapshot "$W/unit")
     run install map-clean; rc_is 0
     mv "$U/carplaymaps" "$U/.carplaymaps-old-777"; cp "$BK/eso/bin/apps/dio_manager" "$U/eso/bin/apps/dio_manager"
-    run status; expect_out "Unit state: STOCK" "STOCK with only a leftover dir"
+    run status-details; expect_out "Unit state: STOCK" "STOCK with only a leftover dir"
     run install map-clean; rc_is 0; run restore; rc_is 0
     [ "$factory" = "$(snapshot "$W/unit")" ] && [ -z "$(ls -a "$U" | grep carplaymaps)" ] && ok "factory tree, leftover gone" || bad "tree differs"
     fi   # [13d]
@@ -704,7 +713,7 @@ PY
     fresh_unit; factory=$(snapshot "$W/unit")
     run install map-clean; rc_is 0; run java-on nai; rc_is 0
     printf 'Z' | dd of="$U/eso/hmi/lsd/jars/NavActiveIgnore.jar" bs=1 seek=100 conv=notrunc 2>/dev/null
-    run status; expect_out "Unit state: PARTIAL" "tampered JAR detected"
+    run status-details; expect_out "Unit state: PARTIAL" "tampered JAR detected"
     run restore; rc_is 0
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "factory tree" || bad "tree differs"
     fi   # [13c]
@@ -750,7 +759,7 @@ PY
         fi
         args=$(sed -n 's#^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh ##p' "$m")
         case "$args" in
-            verify|status|restore|confirm|retry|aa-install|cp-log-save|log-clear|"map-install $MAINV"|java-retry|java-confirm|java-update|aa-remove|aa-on|aa-confirm|aa-retry|aa-status|aa-log-save|rg-system-on|rg-system-off|rg-update|speedlimit-status|"speedlimit-mode turnto"|"speedlimit-mode street"|"speedlimit-mode off"|"install "*|"switch "*|"java-on "*|"java-off "*) ;;
+            verify|status|status-details|restore|confirm|retry|aa-install|cp-log-save|log-clear|"map-install $MAINV"|java-retry|java-confirm|java-update|aa-remove|aa-on|aa-confirm|aa-retry|aa-status|aa-log-save|rg-system-on|rg-system-off|rg-update|speedlimit-status|"speedlimit-mode turnto"|"speedlimit-mode street"|"speedlimit-mode off"|"install "*|"switch "*|"java-on "*|"java-off "*) ;;
             # Bridge status (read-only) on every card with pmcp-most; the teardown shim off/on on every card with the shim
             # (F4, user 2026-12-17: release cards too)
             bridge-status)
@@ -816,7 +825,9 @@ PY
     adv=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen pmcp_advanced/,/^screen diagnostics/p' | sed -n 's/^    label   "\([0-9]\)\. \([a-z_]*\):.*/\1 \2/p' | tr '\n' '|')
     case "$adv" in "1 diagnostics|2 features|3 aa_advanced|"|"1 diagnostics|2 features|3 aa_advanced|4 experimental|") ok "pmcp_advanced: one line per screen, in screen order" ;; *) bad "pmcp_advanced lines: $adv" ;; esac
     feat=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen diagnostics/,/^screen features/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
-    case "$feat" in "menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: diagnostics and the CarPlay log first" ;; *) bad "diagnostics: $feat" ;; esac
+    case "$feat" in "menu/status-details.sh menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: Status details first, then diagnostics and the CarPlay log" ;; *) bad "diagnostics: $feat" ;; esac
+    grep -q '^    label   "Status details (read-only)"$' <(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd") && grep -q '^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh status-details$' "$SDB/pmcp/menu/status-details.sh" \
+        && ok "diagnostics: Status details (read-only) runs pmcp.sh status-details (every card)" || bad "Status details button"
     case "$feat" in *java-*|*rg-system*|*rg-update*) bad "diagnostics still has on/off or update buttons: $feat" ;; *) ok "diagnostics: no on/off, no update buttons" ;; esac
     if [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ]; then
         _td=""; [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _td="menu/teardown-off.sh menu/teardown-on.sh "
@@ -1114,12 +1125,12 @@ PEOF
     new_start; unit_boot > /dev/null; run java-confirm; rc_is 0; run speedlimit-mode turnto; rc_is 0
     # np and rg with other content and dates, ui with this card's content under another file name and date
     old_java np; old_java rg; old_java ui ui pmcp-ui2.jar same
-    run status; expect_out "Unit state: JAVA" "JARs not this card's: JAVA"
+    run status-details; expect_out "Unit state: JAVA" "JARs not this card's: JAVA"
     expect_out "Java packages not this card's: np rg ui" "np, rg and ui reported as not this card's"
     o=$(unit_boot); case "$o" in "boot=yes "*pmcp-np-old.jar*pmcp-rg-old.jar*pmcp-ui2.jar) ok "the confirmed set still loads" ;; *) bad "boot: $o" ;; esac
     # interrupted before the HMI_BOOT switch (a new JAR already there): the old confirmed set loads, java-update finishes
     cp "$W/sd/payload/jars/$NPF" "$U/eso/hmi/lsd/jars/$NPF"
-    run status; expect_out "Unit state: JAVA" "new JAR before the switch: JAVA"; expect_out "Java packages not this card's: np" "old np still reported"
+    run status-details; expect_out "Unit state: JAVA" "new JAR before the switch: JAVA"; expect_out "Java packages not this card's: np" "old np still reported"
     run java-update; rc_is 0; expect_out "PMCP_JAVA_UPDATE_OK set=$NAI+$NP+$RG+$(jid sl)+$UI" "java-update: this card's np, rg and ui"
     jar_replaced pmcp-np-old.jar "$NPF" np "old np gone, this card's np in place"
     jar_replaced pmcp-rg-old.jar "$RGF" rg "other rg -> this card's rg"
@@ -1129,7 +1140,7 @@ PEOF
     run java-update; rc_is 1; expect_out "JAVA_UPDATE_ALREADY_CURRENT" "second java-update: already current"
     # interrupted after the HMI_BOOT switch (old JAR still there): JAVA, trial confirmable, java-update removes the JAR
     echo "old" > "$U/eso/hmi/lsd/jars/pmcp-rg.jar"
-    run status; expect_out "Unit state: JAVA" "unused old JAR: still JAVA"; expect_out "Unused JAR files (not loaded): pmcp-rg.jar" "unused JAR reported"
+    run status-details; expect_out "Unit state: JAVA" "unused old JAR: still JAVA"; expect_out "Unused JAR files (not loaded): pmcp-rg.jar" "unused JAR reported"
     case " $(cat "$U/carplaymaps/HMI_BOOT") " in *" pmcp-rg.jar "*) bad "unused JAR in HMI_BOOT" ;; *) ok "unused JAR not in the boot list" ;; esac
     run java-confirm; rc_is 0; expect_out "PMCP_JAVA_CONFIRM_OK" "trial set confirmable with an unused JAR"
     run java-update; rc_is 0; expect_out "unused JARs of an interrupted update removed" "java-update removes the unused JAR"
@@ -1153,7 +1164,7 @@ PEOF
             foreignfile) old_java np np NowPlaying.jar ;;            # a JAR outside our name space
             damaged) printf x >> "$U/eso/hmi/lsd/jars/$NPF" ;;       # this card's np, damaged
         esac
-        run status; expect_out "Unit state: PARTIAL" "$bad_case: PARTIAL"
+        run status-details; expect_out "Unit state: PARTIAL" "$bad_case: PARTIAL"
         run java-update; rc_is 1
         feat; rc_is 0; expect_out "PMCP_FEATURES_RESET_OK" "$bad_case: 4 resets the Java part"; expect_out "PMCP_FEATURES_ON_OK" "$bad_case: 4 installs this card's set"
         case $bad_case in foreignfile) [ -e "$U/eso/hmi/lsd/jars/NowPlaying.jar" ] && ok "$bad_case: a JAR outside our name space is left alone" || bad "$bad_case: foreign JAR removed" ;; esac
@@ -1173,7 +1184,7 @@ PEOF
     # Android Auto: aa-remove refuses without a verified factory gal copy and changes nothing; it cleans gal.pmcp-restore
     fresh_unit; run map-install map-clean; rc_is 0; run aa-install; rc_is 0
     cp "$U/carplaymaps/aa/gal.real" "$W/galreal"; printf x >> "$U/carplaymaps/aa/gal.real"; tampered=$(snapshot "$W/unit")
-    run status; expect_out "Unit state: PARTIAL" "tampered factory gal copy: PARTIAL"
+    run status-details; expect_out "Unit state: PARTIAL" "tampered factory gal copy: PARTIAL"
     run aa-remove; rc_is 1; expect_out "AA_REMOVE_FACTORY_GAL_COPY_NOT_VERIFIED" "aa-remove: factory gal copy must verify"
     run restore; rc_is 1; [ "$tampered" = "$(snapshot "$W/unit")" ] && ok "bad gal copy: aa-remove and restore change nothing" || bad "changed with a bad gal copy"
     cp "$W/galreal" "$U/carplaymaps/aa/gal.real"
@@ -1182,7 +1193,7 @@ PEOF
         && ! ls "$P" | grep -q "^aa-" && ok "factory gal back, AA files and markers gone" || bad "after aa-remove"
     run aa-remove; rc_is 1; expect_out "AA_REMOVE_ALREADY_NOT_INSTALLED" "second aa-remove: nothing to do"
     cp "$U/eso/bin/apps/gal" "$U/eso/bin/apps/gal.pmcp-restore"
-    run status; expect_out "Unit state: PARTIAL" "leftover gal.pmcp-restore of an interrupted AA off: PARTIAL"
+    run status-details; expect_out "Unit state: PARTIAL" "leftover gal.pmcp-restore of an interrupted AA off: PARTIAL"
     run aa-remove; rc_is 0; [ ! -e "$U/eso/bin/apps/gal.pmcp-restore" ] && ok "aa-remove cleans gal.pmcp-restore" || bad "gal.pmcp-restore left"
     # AA on a carplaymaps that is not a pmcp install (factory lsd.sh copy broken): aa-remove/restore write nothing
     run aa-install; rc_is 0; printf x >> "$U/carplaymaps/rollback/lsd.sh"; broken=$(snapshot "$W/unit")
@@ -1292,7 +1303,7 @@ PEOF
     run aa-on; rc_is 1; expect_out "AA_NEEDS_STAGE_A_STATE_STOCK" "AA needs stage A"
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "unit unchanged" || bad "aa-on on a factory unit changed it"
     run install map-square-fps40; rc_is 0
-    run status; expect_out "Android Auto: off" "status: AA off"
+    run status-details; expect_out "Android Auto: off" "status: AA off"
     run aa-on most; rc_is 1; expect_out "AA_MODE_UNKNOWN_most" "only gamma on this card"
     run aa-on; rc_is 0; expect_out "PMCP_AA_ON_OK mode=gamma" "aa-on: gamma"; expect_out "VW arrows from Google Maps need rg: main menu, $B_FEAT." "without rg: says rg (button 3) gives the arrows"
     [ "$(h "$AAD/gal.real")" = $STOCK_GAL ] && ok "factory gal copied" || bad "gal.real"
@@ -1303,7 +1314,7 @@ PEOF
         && ok "feeder settings (v24): MOST, start sync 1.5 s, no pacing/KF/output keys" || bad "feeder.conf"
     [ -x "$AAD/aa-most-feeder" ] && [ -x "$AAD/gal.real" ] && [ ! -e "$U/carplaymaps/.aa-new" ] && ok "executables, no staging leftovers" || bad "aa files"
     case "$(cat "$AAD/AA_BOOT")" in gamma-8cf95553-*-716516eb) ok "set id gamma-hook-feeder-conf" ;; *) bad "AA_BOOT $(cat "$AAD/AA_BOOT")" ;; esac
-    run status; expect_out "Unit state: VIDEO" "still VIDEO with AA"; expect_out "Android Auto: on mode=gamma" "status: AA on"
+    run status-details; expect_out "Unit state: VIDEO" "still VIDEO with AA"; expect_out "Android Auto: on mode=gamma" "status: AA on"
     run aa-on; rc_is 1; expect_out "AA_ALREADY_ON" "second aa-on refused"
     run aa-confirm; rc_is 1; expect_out "AA_NO_TRIAL_YET" "confirm before any AA connection refused"
     new_start
@@ -1333,38 +1344,38 @@ PEOF
         && ok "AA on + rg: set nai rg, its JAR" || bad "set: $(cat "$U/carplaymaps/HMI_BOOT")"
     [ "$(h "$AAD/gal.real")" = $STOCK_GAL ] && case "$(cat "$AAD/AA_BOOT")" in gamma-*) true ;; *) false ;; esac && ok "java-on rg leaves AA as it is" || bad "AA after java-on rg"
     run rg-system-off; rc_is 1; expect_out "TURN_OFF_JAVA_PACKAGE" "RG system stays while rg is on"
-    run aa-status; rc_is 0; run status; expect_out "Unit state: JAVA" "Java + AA: JAVA"
+    run aa-status; rc_is 0; run status-details; expect_out "Unit state: JAVA" "Java + AA: JAVA"
     run aa-remove; rc_is 0; expect_out "PMCP_AA_REMOVE_OK" "aa-remove"
     [ "$(h "$U/eso/bin/apps/gal")" = $STOCK_GAL ] && [ ! -e "$AAD" ] && ok "factory gal, aa/ removed" || bad "aa-remove left files"
     ls "$W/unit/mnt/persist/pmcp" | grep -q '^aa-' && bad "AA markers left" || ok "AA markers removed"
-    run status; expect_out "Unit state: JAVA" "Java untouched by aa-remove"
+    run status-details; expect_out "Unit state: JAVA" "Java untouched by aa-remove"
     run aa-on; rc_is 0; expect_out "is a TRIAL" "after aa-remove the same set starts with a new trial (markers were removed)"
     grep -q "need rg" "$W/out" && bad "aa-on asks for rg although rg is on" || ok "rg on: aa-on does not ask for an arrows package"
     new_start; o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "aa-on after aa-remove: trial" || bad "gal after re-install: $o"
     cp "$AAD/gal.real" "$U/eso/bin/apps/gal"
-    run status; expect_out "Unit state: PARTIAL" "interrupted AA (aa/ without the wrapper): PARTIAL"
-    run aa-remove; rc_is 0; run status; expect_out "Unit state: JAVA" "aa-remove repairs it"
+    run status-details; expect_out "Unit state: PARTIAL" "interrupted AA (aa/ without the wrapper): PARTIAL"
+    run aa-remove; rc_is 0; run status-details; expect_out "Unit state: JAVA" "aa-remove repairs it"
     # earlier AA sets (A188: any version of ours, no list): our wrapper, the verified factory gal copy and a well-formed
     # AA_BOOT = old, whatever the four set files hold; aa-on brings them up to date. A malformed AA_BOOT = PARTIAL.
     run aa-on; rc_is 0
     printf x >> "$AAD/libgal_hook.so"; printf '# older\n' >> "$AAD/feeder.conf"; echo "gamma-0a1b2c3d-5d2a0a02-716516eb" > "$AAD/AA_BOOT"
-    run status; expect_out "Unit state: JAVA" "an earlier AA set: not PARTIAL"; expect_out "Android Auto: old mode=gamma" "status: old gamma"
+    run status-details; expect_out "Unit state: JAVA" "an earlier AA set: not PARTIAL"; expect_out "Android Auto: old mode=gamma" "status: old gamma"
     run aa-status; expect_out "Android Auto on brings them up to date" "aa-status says what to do"
     run aa-confirm; rc_is 1; expect_out "AA_CONFIRM_NEEDS_AA_ON_old" "no confirm on an earlier AA set"
     run aa-on; rc_is 0; [ "$(h "$AAD/libgal_hook.so")" = "$(msha AA_HOOK)" ] && [ "$(h "$AAD/feeder.conf")" = "$(msha AA_MODE)" ] \
         && ok "earlier set -> this card's hook and feeder settings" || bad "earlier AA set not updated"
     # this card's set id with other feeder settings (as card 030b7df2 had): old, aa-on replaces them (a new trial)
     printf '# other\n' >> "$AAD/feeder.conf"
-    run status; expect_out "Android Auto: old mode=gamma" "this card's set id, other feeder settings: old"
+    run status-details; expect_out "Android Auto: old mode=gamma" "this card's set id, other feeder settings: old"
     run aa-on; rc_is 0; [ "$(h "$AAD/feeder.conf")" = "$(msha AA_MODE)" ] && ok "feeder settings replaced" || bad "feeder.conf not replaced"
     # an earlier card's other mode (AA 3, sync17)
     printf x >> "$AAD/libgal_hook.so"; echo "sync17-dd72104b-27b32b35-99288ee3" > "$AAD/AA_BOOT"
-    run status; expect_out "Android Auto: old mode=sync17" "earlier card's AA 3 (1.7): old"
+    run status-details; expect_out "Android Auto: old mode=sync17" "earlier card's AA 3 (1.7): old"
     run aa-on; rc_is 0; expect_out "PMCP_AA_ON_OK mode=gamma" "AA 3 (1.7) -> gamma"
     grep -q '^GAL_PMCP_RG=1$' "$AAD/gal-hook.conf" && [ "$(h "$AAD/libgal_hook.so")" = "$(msha AA_HOOK)" ] && ok "gamma hook and settings" || bad "after sync17 -> gamma"
     # a malformed AA_BOOT is not updated in place: PARTIAL, aa-on refused, 3 removes the set first
     echo "gamma-x" > "$AAD/AA_BOOT"
-    run status; expect_out "Unit state: PARTIAL" "malformed AA_BOOT: PARTIAL"
+    run status-details; expect_out "Unit state: PARTIAL" "malformed AA_BOOT: PARTIAL"
     run aa-on; rc_is 1; expect_out "AA_NEEDS_STAGE_A_STATE_PARTIAL" "malformed AA_BOOT: aa-on refused"
     run aa-install; rc_is 0; expect_out "removing them first" "3 removes it first"; expect_out "PMCP_AA_ON_OK mode=gamma" "3 installs this card's set"
     run restore; rc_is 0; run verify; expect_out "PMCP_VERIFY_OK state=STOCK" "restore with AA on: factory state"
@@ -1417,7 +1428,7 @@ PEOF
     for n in 3 4 5; do run aa-log-save; done
     rc_is 0; [ -e "$U/carplaymaps/logs/aa-log-5.txt" ] && ok "five logs kept" || bad "fifth log missing"
     run aa-log-save; rc_is 1; expect_out "AA_LOGS_FULL_5" "sixth refused (nothing deleted)"
-    run status; expect_out "Unit state: VIDEO" "saved logs do not change the unit state"
+    run status-details; expect_out "Unit state: VIDEO" "saved logs do not change the unit state"
     before=$(snapshot "$W/unit")
     rm -rf "$W/med3"; logcard
     [ "$before" = "$(snapshot "$W/unit")" ] && ok "log card: unit unchanged (read-only)" || bad "log card changed the unit"
@@ -1512,7 +1523,7 @@ PEOF
     rm -rf "$UL/mnt/ota/system" "$UL/mnt/ota/wlcp" "$UL/mnt/app/wlcp" "$UL/mnt/persist/wlcp" "$UL/ramdisk/wlcp" \
         "$UL/mnt/ota/pmcp/logs/sup.log" "$UL/mnt/ota/pmcp/logs/dio-exit.log" "$UL/mnt/ota/pmcp/logs/aa/gal-hook.log"
     navlog 1 1; run aa-log-save; rc_is 0
-    run aa-remove; rc_is 0; run status; expect_out "Unit state: VIDEO" "saved logs left by aa-remove do not matter"
+    run aa-remove; rc_is 0; run status-details; expect_out "Unit state: VIDEO" "saved logs left by aa-remove do not matter"
     run restore; rc_is 0; run verify; expect_out "PMCP_VERIFY_OK state=STOCK" "restore with saved logs: factory state"
     [ ! -e "$U/carplaymaps" ] && ok "restore removed saved logs with carplaymaps" || bad "carplaymaps left"
     fi   # [28]
@@ -1535,14 +1546,14 @@ PEOF
     printf 'X' >> "$U/carplaymaps/aa/aa-most-feeder"; echo "gamma-zz" > "$U/carplaymaps/aa/AA_BOOT"
     mkdir -p "$W/unit/mnt/persist/pmcp"; touch "$W/unit/mnt/persist/pmcp/aa-ok.gamma-11111111-22222222-33333333"
     cpfiles=$(snapshot "$W/unit" | grep -v '/carplaymaps/aa/\|/apps/gal$\|/persist/pmcp/aa-\|/ramdisk/')
-    run status; expect_out "Android Auto: unknown" "other set: unknown"; expect_out "$B_AA replaces them" "status points at 3"
+    run status-details; expect_out "Android Auto: unknown" "other set: unknown"; expect_out "$B_AA replaces them" "status points at 3"
     run aa-install; rc_is 0; expect_out "removing them first" "3 removes the unsupported set first"
     expect_out "PMCP_AA_ON_OK mode=gamma set=$S" "then installs this card's set"
     [ "$(h "$U/carplaymaps/aa/aa-most-feeder")" = "$(sed -n 's/^AA_FEEDER \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")" ] && ok "this card's feeder" || bad "feeder after 3"
     [ ! -e "$W/unit/mnt/persist/pmcp/aa-ok.gamma-11111111-22222222-33333333" ] && ok "the old set's confirmation removed" || bad "old aa-ok left"
     expect_out "That first Android Auto session in this start is a TRIAL" "the stable set gets a trial"
     [ "$cpfiles" = "$(snapshot "$W/unit" | grep -v '/carplaymaps/aa/\|/apps/gal$\|/persist/pmcp/aa-\|/ramdisk/')" ] && ok "CarPlay files untouched" || bad "3 changed CarPlay files"
-    run status; expect_out "Android Auto: on mode=gamma" "status: on"
+    run status-details; expect_out "Android Auto: on mode=gamma" "status: on"
     # fail-closed: unsupported set and no factory gal copy with the factory hash -> nothing written
     cp "$U/carplaymaps/aa/gal.real" "$W/galreal"
     printf 'X' >> "$U/carplaymaps/aa/aa-most-feeder"; printf 'Y' >> "$U/carplaymaps/aa/gal.real"
@@ -1601,12 +1612,12 @@ PEOF
     # a Java set this card does not know (as a card with a package unknown here leaves it, e.g. a newer card)
     echo X > "$U/eso/hmi/lsd/jars/pmcp-zz.jar"
     read s jars < "$U/carplaymaps/HMI_BOOT"; echo "$s+zz-0479f0fa $jars pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT"
-    run status; expect_out "Unit state: PARTIAL" "unknown package: PARTIAL"; expect_out "$B_FEAT replaces them" "status points at 4"
+    run status-details; expect_out "Unit state: PARTIAL" "unknown package: PARTIAL"; expect_out "$B_FEAT replaces them" "status points at 4"
     run java-on sl; rc_is 1; expect_out "JAVA_NEEDS_STAGE_A_STATE_PARTIAL" "single package refused while the set is unknown"
     feat; rc_is 0; expect_out "PMCP_FEATURES_RESET_OK" "4 resets the unknown Java set"; expect_out "PMCP_FEATURES_ON_OK" "4 installs this card's set"
     [ ! -e "$U/eso/hmi/lsd/jars/pmcp-zz.jar" ] && ok "the unknown pmcp-zz.jar removed" || bad "pmcp-zz.jar left"
     [ "$(cut -d' ' -f1 "$U/carplaymaps/HMI_BOOT")" = "$ALL" ] && ok "this card's set" || bad "set: $(cat "$U/carplaymaps/HMI_BOOT")"
-    run status; expect_out "Unit state: JAVA" "JAVA again"
+    run status-details; expect_out "Unit state: JAVA" "JAVA again"
     # a file listed by the unknown set outside the pmcp-*.jar names is never removed
     echo X > "$U/eso/hmi/lsd/jars/other.jar"; read s jars < "$U/carplaymaps/HMI_BOOT"; echo "$s+x-12345678 $jars other.jar ../lsd.sh" > "$U/carplaymaps/HMI_BOOT"
     feat; rc_is 0; expect_out "PMCP_FEATURES_RESET_OK" "4 resets it"
@@ -1616,7 +1627,7 @@ PEOF
     rescue
     feat; rc_is 0; expect_out "PMCP_FEATURES_ON_OK" "4 after the rescue card"
     [ ! -e "$W/unit/mnt/persist/pmcp/DISABLED" ] && ok "DISABLED removed" || bad "DISABLED left"
-    run status; expect_out "Unit state: JAVA" "after the rescue card + 4: JAVA"; expect_out "Route guidance system: on" "RG on"
+    run status-details; expect_out "Unit state: JAVA" "after the rescue card + 4: JAVA"; expect_out "Route guidance system: on" "RG on"
     # A251: a reader, driver or iap2.cfg that is not this card's (whatever it is), factory copies verified: 4 overwrites it
     # in place (rg-update), nothing is reset and the Java set stays
     for rgx in reader driver cfg; do
@@ -1626,12 +1637,12 @@ PEOF
             cfg) printf 'Z' >> "$W/unit/mnt/system/etc/mm/iap2.cfg" ;;
         esac
         HB=$(cat "$U/carplaymaps/HMI_BOOT")
-        run status; expect_out "Route guidance system: old" "$rgx not this card's: RG old"
+        run status-details; expect_out "Route guidance system: old" "$rgx not this card's: RG old"
         expect_out "driver, iap2.cfg or reader not this card's" "$rgx: status says 4 replaces it"
         feat; rc_is 0; expect_out "PMCP_RG_UPDATE_OK" "$rgx: 4 overwrites it (rg-update)"
         grep -q "PMCP_FEATURES_RESET_OK" "$W/out" && bad "$rgx: 4 reset the route guidance system" || ok "$rgx: no reset"
         [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "$rgx: Java set kept" || bad "$rgx: Java set changed"
-        run status; expect_out "Route guidance system: on" "$rgx: RG on again"
+        run status-details; expect_out "Route guidance system: on" "$rgx: RG on again"
     done
     [ "$(h "$U/carplaymaps/rg/rgi-observer")" = "$(sed -n 's/^RG_READER \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")" ] && ok "this card's reader" || bad "reader"
     [ "$(h "$W/unit/mnt/system/etc/mm/iap2.cfg")" = "$(sed -n 's/^RG_CFG \([0-9a-f]*\) .*/\1/p' "$SDB/pmcp/pmcp.sh")" ] && ok "this card's iap2.cfg" || bad "iap2.cfg"
@@ -1654,19 +1665,19 @@ PEOF
     run map-install map-square-fps40; rc_is 0; expect_out "PMCP_SWITCH_OK variant=map-square-fps40" "2 brings the main layout back"
     feat; run aa-install; rc_is 0
     echo junk > "$U/eso/bin/apps/dio_manager"
-    run status; expect_out "Unit state: PARTIAL" "changed dio_manager: PARTIAL"; expect_out "$B_MAP repairs it" "status points at 2"
+    run status-details; expect_out "Unit state: PARTIAL" "changed dio_manager: PARTIAL"; expect_out "$B_MAP repairs it" "status points at 2"
     feat; expect_out "PMCP_FAIL=FEATURES_STOPPED_AT_features-reset_" "4 stops"; expect_out "2. Install CarPlay first" "4 says press 2"
     run aa-install; rc_is 0; expect_out "PMCP_AA_INSTALL_OK (already installed" "3: Android Auto itself is fine (already installed)"
     HB=$(cat "$U/carplaymaps/HMI_BOOT")
     run map-install map-square-fps40; rc_is 0
     grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for a foreign map file" || ok "2: no restore"
     expect_out "PMCP_MAP_INSTALL_OK (map files overwritten with this card's; variant map-square-fps40)" "2 overwrites the foreign file"
-    run status; expect_out "Unit state: JAVA" "JAVA again"; expect_out "Android Auto: on" "AA kept"
+    run status-details; expect_out "Unit state: JAVA" "JAVA again"; expect_out "Android Auto: on" "AA kept"
     [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "Java set kept" || bad "Java set changed by 2"
     echo junk > "$U/carplaymaps/libcarplay-security-bridge.so"; echo junk > "$U/carplaymaps/core.so"
     run map-install map-square-fps40; rc_is 0; expect_out "overwritten: libcarplay-security-bridge.so" "foreign library overwritten"
     expect_out "overwritten: core.so" "foreign layout overwritten"
-    run status; expect_out "Unit state: JAVA" "still JAVA"; expect_out "Android Auto: on" "AA still on"
+    run status-details; expect_out "Unit state: JAVA" "still JAVA"; expect_out "Android Auto: on" "AA still on"
     rm -f "$W/stop_runtime.calls"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     [ ! -e "$W/stop_runtime.calls" ] && ok "restore: no CarPlay helper stopped (they run until the restart)" || bad "restore stopped the CarPlay helpers"
@@ -1738,7 +1749,7 @@ PEOF
     printf 'X' >> "$U/carplaymaps/aa/aa-most-feeder"; echo "gamma-zz" > "$U/carplaymaps/aa/AA_BOOT"
     # AA 1.0: a set naming a JAR that is not there is not "plainly ours" (java_part_tolerable), so 3 still says 4 first
     read s jars < "$U/carplaymaps/HMI_BOOT"; echo "$s+zz-0479f0fa $jars pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT"
-    run status; expect_out "$B_FEAT replaces them; Android Auto files too: then $B_AA" "status: 4, then 3"
+    run status-details; expect_out "$B_FEAT replaces them; Android Auto files too: then $B_AA" "status: 4, then 3"
     before=$(snapshot "$W/unit")
     run aa-install; rc_is 1; expect_out "AA_INSTALL_NEEDS_THE_FEATURES_REPAIRED_FIRST_PRESS_4_THEN_3" "3 first: says 4, then 3"
     [ "$before" = "$(snapshot "$W/unit")" ] && ok "3: nothing changed" || bad "3 changed the unit"
@@ -1746,7 +1757,7 @@ PEOF
     expect_out "PMCP_FAIL=FEATURES_STOPPED_AT_java-update_" "then stops before installing"; expect_out "3. Install Android Auto" "and says 3"
     [ ! -e "$U/carplaymaps/HMI_BOOT" ] && ok "unknown set removed" || bad "HMI_BOOT left"
     run aa-install; rc_is 0; expect_out "PMCP_AA_ON_OK mode=gamma set=$S" "3 now replaces Android Auto"
-    feat; expect_out "PMCP_FEATURES_ON_OK" "4 again: this card's features"; run status; expect_out "Unit state: JAVA" "JAVA"
+    feat; expect_out "PMCP_FEATURES_ON_OK" "4 again: this card's features"; run status-details; expect_out "Unit state: JAVA" "JAVA"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     # AA 1.0: the same with a plainly ours unknown package (its JAR there): 3 first works and leaves Java as it is
     fresh_unit; factory=$(snapshot "$W/unit")
@@ -1757,7 +1768,7 @@ PEOF
     run aa-install; rc_is 0; expect_out "left as it is" "3 first: Java left"; expect_out "removing them first" "unknown AA removed"
     expect_out "PMCP_AA_ON_OK mode=gamma set=$S" "then this card's AA"
     [ "$j0" = "$(snapshot "$W/unit" | grep '/eso/hmi/lsd/\|/carplaymaps/HMI_BOOT')" ] && ok "Java part untouched by 3" || bad "3 changed Java"
-    feat; expect_out "PMCP_FEATURES_ON_OK" "then 4: this card's features"; run status; expect_out "Unit state: JAVA" "JAVA"
+    feat; expect_out "PMCP_FEATURES_ON_OK" "then 4: this card's features"; run status-details; expect_out "Unit state: JAVA" "JAVA"
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [37]
 
@@ -1937,11 +1948,11 @@ PMCP_AA_CAPTURE_S=60
               echo X > "$U/eso/hmi/lsd/jars/pmcp-zz.jar"; read s jars < "$U/carplaymaps/HMI_BOOT"
               echo "$s+zz-0479f0fa $jars pmcp-zz.jar" > "$U/carplaymaps/HMI_BOOT"; }
     jtree() { snapshot "$W/unit" | grep '/eso/hmi/lsd/\|/carplaymaps/HMI_BOOT'; }
-    jbase; run status; expect_out "Unit state: PARTIAL" "unknown package zz: Java part PARTIAL"; j0=$(jtree)
+    jbase; run status-details; expect_out "Unit state: PARTIAL" "unknown package zz: Java part PARTIAL"; j0=$(jtree)
     run aa-install; rc_is 0; expect_out "Java part of a version this card does not support: left as it is" "3 says the Java part stays"
     expect_out "PMCP_AA_ON_OK mode=gamma set=$S" "3 installs AA over it"; [ "$j0" = "$(jtree)" ] && ok "Java part untouched (lsd.sh, JARs, HMI_BOOT)" || bad "3 changed the Java part"
     new_start; o=$(gal_start); [ "$o" = "$HOOKED" ] && ok "AA trial as usual" || bad "AA: $o"
-    feat; expect_out "PMCP_FEATURES_RESET_OK" "4 then replaces the Java part"; run status; expect_out "Android Auto: on" "AA stays on"
+    feat; expect_out "PMCP_FEATURES_RESET_OK" "4 then replaces the Java part"; run status-details; expect_out "Android Auto: on" "AA stays on"
     # A251: an lsd.sh that is neither factory nor ours is no longer a reason to refuse (4 replaces it), so it is not here
     for bad_case in missing-jar odd-name count other-jar dup-jar symlink-jar; do
         jbase
@@ -1989,7 +2000,7 @@ PMCP_AA_CAPTURE_S=60
     [ "$(h "$U/carplaymaps/aa/libgal_hook.so")" = "$(msha AA_HOOK)" ] && ! grep -q 'PMCP_AA_OUTPUT' "$W/unit/mnt/persist/pmcp/aa-extra.conf" 2>/dev/null \
         && ok "this card's AA set, no output choice left" || bad "AA after reinstall"
     [ ! -e "$W/unit/mnt/persist/pmcp/native-speedlimit-mode" ] && ok "speed-limit mode set again only after Confirm" || bad "mode file written without a confirmed set"
-    run status; expect_out "Unit state: JAVA" "after reinstall: JAVA"; expect_out "Android Auto: on mode=gamma" "after reinstall: AA on"
+    run status-details; expect_out "Unit state: JAVA" "after reinstall: JAVA"; expect_out "Android Auto: on mode=gamma" "after reinstall: AA on"
     o=$(unit_boot); case "$o" in "boot=trial "*) ok "first start is a trial" ;; *) bad "boot: $o" ;; esac
     # restore refuses (not a pmcp carplaymaps): nothing written, the plan is not run
     printf x >> "$U/carplaymaps/rollback/lsd.sh"; broken=$(snapshot "$W/unit")
@@ -2073,7 +2084,7 @@ PMCP_AA_CAPTURE_S=60
         pm_set && no_ms && ok "install: pmcp-most, its wrapper and our supervisor; nothing of mathsls's bridge, no marker" || bad "install: bridge files"
         kept_ok && ok "install: the bridge, the supervisor and the wrapper kept in carplaymaps/bridge" || bad "install: kept copies"
         [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] && ok "install: no staging leftovers" || bad "leftovers: $(find "$W/unit" -name '*.pmcp-new')"
-        run status; expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "status: pmcp-most and its sha8"
+        run status-details; expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "status: pmcp-most and its sha8"
         expect_out "^  dio_manager wrapper: pmcp-most$" "status: pmcp-most wrapper"
         expect_out "^  MOST supervisor: pmcp$" "status: our supervisor"
         grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "status calls a complete install unfinished or names mathsls" || ok "status: set complete, no mathsls"
@@ -2206,15 +2217,15 @@ PMCP_AA_CAPTURE_S=60
             cp "$TD" "$W/td-full"; : > "$TD"; o=$(dio_preload)
             case "$o" in *pmcp-teardown*) bad "empty pmcp-teardown.so preloaded: $o" ;; "preload="*core.so*) ok "empty pmcp-teardown.so: not preloaded, dio_manager starts" ;; *) bad "empty .so: $o" ;; esac
             cat "$W/td-full" > "$TD"; rm -f "$W/td-full"
-            run status; expect_out "^  teardown shim: in place$" "status: teardown shim in place"
+            run status-details; expect_out "^  teardown shim: in place$" "status: teardown shim in place"
             mkdir -p "${TOFF%/*}"; : > "$TOFF"; o=$(dio_preload)
             case "$o" in *pmcp-teardown*) bad "TEARDOWN_SHIM_OFF: still preloaded: $o" ;; "preload="*core.so*) ok "TEARDOWN_SHIM_OFF: not preloaded, dio_manager starts" ;; *) bad "flag: $o" ;; esac
             grep -q "teardown-shim=off" "$W/td-logs/launcher.log" && ok "launcher.log: teardown-shim=off" || bad "launcher.log flag: $(cat "$W/td-logs/launcher.log" 2>&1)"
-            run status; expect_out "^  teardown shim: switched off$" "status: switched off"
+            run status-details; expect_out "^  teardown shim: switched off$" "status: switched off"
             rm -f "$TOFF"; mv "$TD" "$W/td.bak"; o=$(dio_preload)
             case "$o" in *pmcp-teardown*) bad "missing .so preloaded: $o" ;; "preload="*core.so*) ok "no pmcp-teardown.so: dio_manager starts as before" ;; *) bad "missing .so: $o" ;; esac
             grep -q "teardown-shim" "$W/td-logs/launcher.log" && bad "launcher.log names a missing shim" || ok "no pmcp-teardown.so: no teardown-shim line"
-            run status; expect_out "^  teardown shim: not this card's file$" "status: shim missing"
+            run status-details; expect_out "^  teardown shim: not this card's file$" "status: shim missing"
             expect_out "not this card's MOST bridge set" "status: missing shim = not this card's set"
             run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "2 puts a missing shim back"
             [ "$(h "$TD")" = "$TD_P" ] && [ ! -x "$TD" ] && pm_set && ok "2: shim back (644), pmcp-most set intact" || bad "2: shim not back"
@@ -2244,7 +2255,7 @@ PMCP_AA_CAPTURE_S=60
             # (c) "Teardown shim: off/on" on every card (release too), on the diagnostics screen only (F4, user 2026-12-17)
             run teardown off; rc_is 0; expect_out "PMCP_TEARDOWN_OK shim=off" "Teardown shim: off"
             [ -e "$TOFF" ] && ok "teardown off: flag written" || bad "teardown off: no flag"
-            run status; expect_out "^  teardown shim: switched off$" "status after teardown off"
+            run status-details; expect_out "^  teardown shim: switched off$" "status after teardown off"
             run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on: flag removed" || bad "teardown on: flag left"
             run teardown on; rc_is 0; [ ! -e "$TOFF" ] && ok "teardown on again: fine" || bad "teardown on twice"
             run teardown maybe; rc_is 1; expect_out "TEARDOWN_MUST_BE_on_OR_off" "teardown: bad argument refused"
@@ -2285,7 +2296,7 @@ PMCP_AA_CAPTURE_S=60
             && grep -qx "2026-12-13 21:54:37.953 pid=50 teardown action=shutdown n=1" "$L56" && ok "cp log: dio-teardown.log.1 then dio-teardown.log" || bad "cp log: teardown log"
         grep -qx "v=1 src=wired pid=123 gen=3 since_ms=0 kind=proxy" "$L56" && grep -qx "v=1 state=start gen=3 pid=123 ts_ms=0 reason=start" "$L56" \
             && grep -q "^v=1 ready=1 pid=456 " "$L56" && [ "$(tail -1 "$L56")" = "--- end" ] && ok "cp log: owner, wired.session, consumer; complete" || bad "cp log: contract files"
-        run status; expect_out "bridge (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
+        run status-details; expect_out "bridge (this start): v=1 ready=1 pid=456" "status: the bridge's consumer line"
         before=$(snapshot "$W/unit")
         run bridge-status; rc_is 0
         expect_out "^MOST bridge: pmcp-most (${BR_P:0:8})$" "bridge-status: pmcp-most and its sha8"
@@ -2318,7 +2329,7 @@ PMCP_AA_CAPTURE_S=60
                 return 0
             }
             ms_old mathsls sup
-            run status; expect_out "Unit state: VIDEO" "(a) mathsls's bridge (your choice): a pmcp install, map part works (VIDEO)"
+            run status-details; expect_out "Unit state: VIDEO" "(a) mathsls's bridge (your choice): a pmcp install, map part works (VIDEO)"
             expect_out "^MOST bridge: mathsls (${OLD_BR:0:8})$" "(a) status: mathsls of an earlier card"
             expect_out "^  dio_manager wrapper: mathsls (earlier card)$" "(a) status: mathsls's wrapper"
             expect_out "^  MOST supervisor: mathsls (an earlier card's)$" "(a) status: mathsls's supervisor"
@@ -2335,7 +2346,7 @@ PMCP_AA_CAPTURE_S=60
             grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "(a) 2 restored" || ok "(a) 2: no restore"
             pm_set && kept_ok && no_ms && [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && [ -z "$(find "$W/unit" -name '*.pmcp-new')" ] \
                 && ok "(a) 2: pmcp-most set, mathsls's files and both markers gone, Java set kept, no staging leftovers" || bad "(a) 2 update: $(ls "$U/carplaymaps" "$U/carplaymaps/bridge" "${MK%/*}" | tr '\n' ' ')"
-            run status; grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "(a) status after 2 still names mathsls" || ok "(a) status after 2: this card's set"
+            run status-details; grep -q "not this card's MOST bridge set\|mathsls" "$W/out" && bad "(a) status after 2 still names mathsls" || ok "(a) status after 2: this card's set"
             run map-install map-square-fps40; rc_is 0; expect_out "already installed: variant map-square-fps40, nothing changed" "(a) 2 again: already installed"
             run java-off nai; rc_is 0
             # a v1.9.0-like install: mathsls's set, no carplaymaps/bridge, no choice
@@ -2347,7 +2358,7 @@ PMCP_AA_CAPTURE_S=60
             ms_old pmcp-most sup
             cat "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" > "$AB"; cat "$SDB/pmcp/payload/pmcp-most/pmcp-most-sup" > "$SV"
             cat "$SDB/pmcp/payload/pmcp-most/dio_manager.wrapper.sh" > "$LDIO"; pm_set || bad "(a) test setup: pmcp-most set not in place"
-            run status; expect_out "mathsls bridge files of an earlier card" "(a) leftovers next to pmcp-most: status names them"
+            run status-details; expect_out "mathsls bridge files of an earlier card" "(a) leftovers next to pmcp-most: status names them"
             run map-install map-square-fps40; rc_is 0; expect_out "MOST bridge updated" "(a) 2 with leftovers: bridge set updated"
             grep -q "is not on this card any more" "$W/out" && bad "(a) leftovers only: 2 claims mathsls was in use" || ok "(a) leftovers only: no mathsls note"
             pm_set && no_ms && ok "(a) 2: leftovers and markers removed, pmcp-most set intact" || bad "(a) leftovers: $(ls "$U/carplaymaps" "$U/carplaymaps/bridge" | tr '\n' ' ')"
@@ -2369,13 +2380,13 @@ PMCP_AA_CAPTURE_S=60
         fi
         echo "  - foreign bridge and supervisor files, restore"
         echo junk >> "$AB"
-        run status; expect_out "MOST bridge: not this card's file" "foreign bridge file reported"
+        run status-details; expect_out "MOST bridge: not this card's file" "foreign bridge file reported"
         run map-install map-square-fps40; rc_is 0; pm_set && no_ms && ok "2 replaces a foreign bridge file" || bad "foreign bridge not replaced"
         # A251: a supervisor that is not this card's (an earlier card's, any file) with a Java set: 2 overwrites it, nothing
         # restored (A247 needed a list of earlier supervisors for this; car 2026-11-27, wl and AA lost)
         run java-on nai; rc_is 0; HB=$(cat "$U/carplaymaps/HMI_BOOT")
         echo "an earlier supervisor" > "$U/carplaymaps/carplay-cluster-supervisor"
-        run status; expect_out "^  MOST supervisor: not a file of this card$" "status: a supervisor not this card's is named"
+        run status-details; expect_out "^  MOST supervisor: not a file of this card$" "status: a supervisor not this card's is named"
         run map-install map-square-fps40; rc_is 0
         grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for a foreign supervisor" || ok "2 with a foreign supervisor: no restore"
         expect_out "PMCP_MAP_INSTALL_OK (variant map-square-fps40 already installed; MOST bridge updated)" "2: supervisor overwritten (bridge set update)"
@@ -2392,7 +2403,7 @@ PMCP_AA_CAPTURE_S=60
             grep -q "removing everything first\|PMCP_RESTORE_OK" "$W/out" && bad "2 restored for an earlier bridge" || ok "2 with the 93bad193 bridge: no restore"
             [ "$(h "$U/carplaymaps/altscreen-most-bridge")" = "$(h "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge")" ] \
                 && [ "$(cat "$U/carplaymaps/HMI_BOOT")" = "$HB" ] && ok "2: this card's bridge, Java set kept" || bad "2: bridge or Java set"
-            run status; expect_out "Unit state: JAVA" "2 with an earlier bridge: JAVA"
+            run status-details; expect_out "Unit state: JAVA" "2 with an earlier bridge: JAVA"
             run java-off nai; rc_is 0
         else
             echo "  (93bad193 bridge from git 48926d2 not available: earlier-bridge check skipped)"
@@ -2437,7 +2448,7 @@ PMCP_AA_CAPTURE_S=60
     }
     start_unit; run map-install map-square-fps40; rc_is 0; run java-on nai; rc_is 0
     dm_ours; [ "$(wc -c < "$DMJF" | tr -d ' ')" = 5984 ] && ok "setup: our displaymanager.json is one byte longer" || bad "setup size"
-    run status; expect_out "VW encoder MOST path: pmcp" "status shows the encoder path"
+    run status-details; expect_out "VW encoder MOST path: pmcp" "status shows the encoder path"
     run java-off nai; rc_is 0; [ "$(h "$DMJF")" = $DMF ] && [ ! -e "$U/carplaymaps/rollback/displaymanager.json" ] \
         && ok "last java-off: factory displaymanager.json back first (the factory lsd.sh makes no link)" || bad "java-off left our json"
     run java-on nai; rc_is 0; dm_ours
@@ -2453,7 +2464,7 @@ PMCP_AA_CAPTURE_S=60
     start_unit; run map-install map-square-fps40; rc_is 0; run java-on nai; rc_is 0; run java-on zoom; rc_is 0
     SID=$(cut -d' ' -f1 "$U/carplaymaps/HMI_BOOT"); unit_boot > /dev/null; run java-confirm; rc_is 0
     cat "$W/$LSDX.sh" > "$U/eso/hmi/lsd/lsd.sh"
-    run status; expect_out "Unit state: JAVA" "$LSDX: still JAVA (the set works as it is)"
+    run status-details; expect_out "Unit state: JAVA" "$LSDX: still JAVA (the set works as it is)"
     expect_out "lsd.sh neither factory nor this card's ($B_FEAT replaces it)" "$LSDX: status names it"
     o=$(unit_boot); case "$o" in "boot=yes set=$SID "*) ok "$LSDX: the confirmed set loads" ;; *) bad "boot with $LSDX: $o" ;; esac
     run java-on dn; rc_is 1; expect_out "JAVA_SET_LSD_SH_NOT_THIS_CARDS_RUN_JAVA_UPDATE_FIRST" "$LSDX: java-on waits for java-update"
@@ -2463,7 +2474,7 @@ PMCP_AA_CAPTURE_S=60
     [ ! -e "$W/unit/mnt/persist/pmcp/ok.$SID" ] && [ ! -e "$W/unit/mnt/persist/pmcp/trial.$SID" ] && ok "trial and confirm markers of the set reset" || bad "markers: $(ls "$W/unit/mnt/persist/pmcp")"
     o=$(unit_boot); case "$o" in "boot=trial set=$SID "*) ok "next start: one trial with the new lsd.sh" ;; *) bad "boot after update: $o" ;; esac
     run java-confirm; rc_is 0; run java-update; rc_is 1; expect_out "JAVA_UPDATE_ALREADY_CURRENT" "java-update again: already current"
-    run status; grep -q "lsd.sh neither factory" "$W/out" && bad "status still names another lsd.sh" || ok "status: lsd.sh current"
+    run status-details; grep -q "lsd.sh neither factory" "$W/out" && bad "status still names another lsd.sh" || ok "status: lsd.sh current"
     restore_exact "restore after the lsd.sh update ($LSDX): exact factory tree"
     done
     if sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh" | grep -q '^DM_JSON '; then
@@ -2487,7 +2498,7 @@ PMCP_AA_CAPTURE_S=60
         before=$(snapshot "$W/unit" | grep -v '/persist/pmcp/gem.log')
         run dm-path pmcp; rc_is 0; expect_out "path=pmcp (already, nothing changed)" "dm-path pmcp again: already"
         [ "$before" = "$(snapshot "$W/unit" | grep -v '/persist/pmcp/gem.log')" ] && ok "again: no file changed" || bad "second press changed files"
-        run status; expect_out "VW encoder MOST path: pmcp" "status: pmcp path"
+        run status-details; expect_out "VW encoder MOST path: pmcp" "status: pmcp path"
         echo "  - dm-link (this start only; a plain symlink in the fake unit)"
         mkdir -p "$W/unit/dev/mlb"; rm -f "$W/unit/dev/pmcp-isoTX2"
         before=$(snapshot "$W/unit" | grep -v '/persist/pmcp/gem.log')
@@ -2588,7 +2599,7 @@ PMCP_AA_CAPTURE_S=60
             new_start; unit_boot > /dev/null; gal_start > /dev/null; run confirm; rc_is 0
         fi
         new_start; unit_boot > /dev/null
-        run status; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
+        run status-details; expect_out "Unit state: JAVA" "v1.9.0 updated: state JAVA"; expect_out "Android Auto: on" "v1.9.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v1.9.0 updated: our bridge pmcp-most"
         expect_out "CP map layout: $MAINV" "v1.9.0 updated: map $MAINV"
         restore_exact "v1.9.0 updated: restore gives the exact factory tree"
@@ -2625,7 +2636,7 @@ PMCP_AA_CAPTURE_S=60
             new_start; unit_boot > /dev/null; gal_start > /dev/null; run confirm; rc_is 0
         fi
         new_start; unit_boot > /dev/null
-        run status; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
+        run status-details; expect_out "Unit state: JAVA" "v2.0.0 updated: state JAVA"; expect_out "Android Auto: on" "v2.0.0 updated: AA on"
         expect_out "MOST bridge: pmcp-most" "v2.0.0 updated: our bridge pmcp-most"
         expect_out "CP map layout: $MAINV" "v2.0.0 updated: map $MAINV"
         restore_exact "v2.0.0 updated: restore gives the exact factory tree"
@@ -2661,7 +2672,7 @@ PMCP_AA_CAPTURE_S=60
     fi
     o=$(unit_boot); case "$o" in "boot=yes set=$_s "*) ok "first start loads the set (no trial)" ;; *) bad "first boot: $o" ;; esac
     o=$(unit_boot); case "$o" in "boot=yes set=$_s "*) ok "second start loads it too" ;; *) bad "second boot: $o" ;; esac
-    nt_run status; rc_is 0
+    nt_run status; rc_is 0; expect_out "^Java: .* - confirmed$" "release: Status says the Java set is confirmed"
     nt_run java-on sl; rc_is 0; read _s2 _rest < "$U/carplaymaps/HMI_BOOT"
     [ "$_s2" != "$_s" ] && [ -e "$P/ok.$_s2" ] && ok "On sl: the new set is marked at once" || bad "On sl: set $_s2 not marked"
     grep -q 'trial' "$W/out" && bad "On sl talks about a trial" || ok "On sl: no trial text"
@@ -2675,39 +2686,78 @@ PMCP_AA_CAPTURE_S=60
     fi
 
     if want 81 17; then   # section [81], needs 17 (iall)
-    echo "[81] Status: every line at most 48 characters (GEM does not wrap), versions first, PMCP_STATUS_OK last"
+    echo "[81] Status: short (one line per part, then the problems), Status details: everything; lines <= 48 characters"
     U="$W/unit/mnt/app"
-    st81() {   # $1 = the state's name
+    st81() {   # $1 = the state's name: the short Status
         run status
         _long=$(awk 'length > 48' "$W/out")
         [ -z "${PMCP_TEST_SHOW_STATUS:-}" ] || { echo "  --- Status, $1:"; sed 's/^/  | /' "$W/out"; }   # opt-in sample
         [ -z "$_long" ] && ok "$1: every Status line <= 48 characters" || { bad "$1: lines over 48: $(echo "$_long" | head -3)"; }
         [ "$(tail -1 "$W/out")" = PMCP_STATUS_OK ] && ok "$1: PMCP_STATUS_OK last" || bad "$1: last line $(tail -1 "$W/out")"
+        _n=$(wc -l < "$W/out" | tr -d ' ')
+        [ "$_n" -le 20 ] && ok "$1: short Status, $_n lines" || bad "$1: Status has $_n lines (more than 20)"
+        _o=$(grep -o '^\(CP\|WL\|AA\|Java\|Bridge\|Route guidance\|Problems\):' "$W/out" | tr '\n' ' ')
+        [ "$_o" = "CP: WL: AA: Java: Bridge: Route guidance: Problems: " ] && ok "$1: CP, WL, AA, Java, Bridge, Route guidance, Problems" || bad "$1: parts $_o"
+        grep -q '^Versions on the unit:$\|^Unit state: \|^Boot log\|^Installed packages' "$W/out" && bad "$1: details in the short Status" || ok "$1: no details"
+    }
+    std81() {   # $1 = the state's name: Status details
+        run status-details
+        _long=$(awk 'length > 48' "$W/out")
+        [ -z "${PMCP_TEST_SHOW_STATUS:-}" ] || { echo "  --- Status details, $1:"; sed 's/^/  | /' "$W/out"; }
+        [ -z "$_long" ] && ok "$1: every Status details line <= 48 characters" || { bad "$1: details lines over 48: $(echo "$_long" | head -3)"; }
+        [ "$(tail -1 "$W/out")" = PMCP_STATUS_DETAILS_OK ] && ok "$1: PMCP_STATUS_DETAILS_OK last" || bad "$1: details last line $(tail -1 "$W/out")"
         _v=$(grep -n '^Versions on the unit:$' "$W/out" | cut -d: -f1); _u=$(grep -n '^Unit state: ' "$W/out" | cut -d: -f1)
-        [ -n "$_v" ] && [ -n "$_u" ] && [ "$_v" -lt "$_u" ] && ok "$1: versions before the state" || bad "$1: versions block missing or late"
+        [ -n "$_v" ] && [ -n "$_u" ] && [ "$_v" -lt "$_u" ] && ok "$1: details: versions before the state" || bad "$1: details: versions block missing or late"
     }
     start_unit; st81 "factory unit"
     expect_out "^CP: not installed$" "factory: CP not installed"; expect_out "^WL: not installed$" "factory: WL not installed"
-    expect_out "^Java: none loaded (factory start)$" "factory: no Java"; expect_out "^lsd.sh: factory$" "factory: lsd.sh"
+    expect_out "^AA: off$" "factory: AA off"; expect_out "^Java: none$" "factory: no Java"
+    expect_out "^Bridge: none$" "factory: no bridge"; expect_out "^Route guidance: off$" "factory: RG off"
+    expect_out "^Problems: none$" "factory: Problems: none"
+    std81 "factory unit"
+    expect_out "^CP: not installed$" "details factory: CP not installed"; expect_out "^Java: none loaded (factory start)$" "details factory: no Java"
+    expect_out "^lsd.sh: factory$" "details factory: lsd.sh"
     iall; st81 "installed (Install all)"
-    expect_out "^CP: $(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "installed: CP version line"
-    expect_out "^CP map layout: $MAINV$" "installed: map layout on its own line"
-    expect_out "^Java ui: $(jdate ui)$" "installed: one line per JAR (ui)"
-    expect_out "^Java nai: $(jdate nai)$" "installed: one line per JAR (nai)"
-    expect_out "^lsd.sh: this card's$" "installed: lsd.sh ours"
-    expect_out "^AA: gamma-" "installed: AA set"
-    expect_out "^iAP2 driver: this card's$" "installed: iAP2 driver"
-    expect_out "^gal: AA wrapper (this card's)$" "installed: gal"
+    _cv=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh"); _cx=""; case "$_cv" in *-exp-*) _cx=" exp" ;; esac
+    _cn=${_cv#pmcp-}; _cn=${_cn%%-*}
+    expect_out "^CP: $_cn (${_cv##*-})$_cx - OK$" "installed: CP version - OK"
+    expect_out "^AA: $(cat "$U/carplaymaps/aa/AA_BOOT" | awk '{print $1}') - on$" "installed: AA set id - on"
+    _js=$(awk '{print $1}' "$U/carplaymaps/HMI_BOOT" | tr '+' '\n' | sed 's/-[0-9]*$//' | tr '\n' ' '); _js=${_js% }
+    _jm=trial; [ -e "$W/unit/mnt/persist/pmcp/ok.$(awk '{print $1}' "$U/carplaymaps/HMI_BOOT")" ] && _jm=confirmed
+    expect_out "^Java: $_js - $_jm$" "installed: Java packages in load order - $_jm"
+    expect_out "^Bridge: pmcp-most - OK$" "installed: Bridge pmcp-most OK"; expect_out "^Route guidance: on$" "installed: RG on"
+    expect_out "^Problems: none$" "clean install: Problems: none"
+    std81 "installed (Install all)"
+    expect_out "^CP: $_cv$" "details installed: CP version line"
+    expect_out "^CP map layout: $MAINV$" "details installed: map layout on its own line"
+    for _p in $(awk '{print $1}' "$U/carplaymaps/HMI_BOOT" | tr '+' ' '); do
+        expect_out "^Java ${_p%-*}: ${_p##*-}$" "details installed: JAR line ${_p%-*}"
+    done
+    expect_out "^lsd.sh: this card's$" "details installed: lsd.sh ours"
+    expect_out "^AA: gamma-" "details installed: AA set"
+    expect_out "^iAP2 driver: this card's$" "details installed: iAP2 driver"
+    expect_out "^gal: AA wrapper (this card's)$" "details installed: gal"
+    expect_out "^This card's packages:$" "details installed: this card's packages"
     _jars=$(grep -c '^Java ' "$W/out"); _set=$(awk '{print NF-1}' "$U/carplaymaps/HMI_BOOT")
-    [ "$_jars" = "$_set" ] && ok "installed: every JAR of the set listed ($_jars)" || bad "installed: $_jars Java lines, set has $_set"
+    [ "$_jars" = "$_set" ] && ok "details installed: every JAR of the set listed ($_jars)" || bad "details installed: $_jars Java lines, set has $_set"
     old_java np; st81 "an earlier Java set"
-    expect_out "^Java np: 199001010000 (not this card's)$" "earlier np JAR named, one line"
+    expect_out "^Problems:$" "earlier np: Problems listed"; expect_out "^  Java np: not this card's ($B_FEAT)$" "earlier np: one problem line"
+    std81 "an earlier Java set"
+    expect_out "^Java np: 199001010000 (not this card's)$" "details: earlier np JAR named, one line"
+    # a foreign JAR next to the set (not loaded): a problem line in the short Status
+    iall; echo foreign > "$U/eso/hmi/lsd/jars/pmcp-foreign.jar"; st81 "a foreign JAR"
+    expect_out "^  unused JAR: pmcp-foreign.jar$" "foreign JAR: problem line"
+    rm -f "$U/eso/hmi/lsd/jars/pmcp-foreign.jar"
     mkdir -p "$W/unit/mnt/persist/pmcp"; i=0; while [ $i -lt 12 ]; do echo "boot $i: a long boot log line that is much longer than the forty-eight characters of a GEM line" >> "$W/unit/mnt/persist/pmcp/boot.log"; i=$((i+1)); done
     st81 "a long boot log"
-    expect_out "^  boot 0: a long boot log line that is much l\.\.\.$" "boot log line cut with ..."
+    std81 "a long boot log"
+    expect_out "^  boot 0: a long boot log line that is much l\.\.\.$" "details: boot log line cut with ..."
     mkdir -p "$U/wlcp/bt"; [ -s "$U/wlcp/bt/INSTALLED" ] || echo "version wlcp-202612091200" > "$U/wlcp/bt/INSTALLED"
     st81 "WL installed"
-    expect_out "^WL: wlcp-[0-9]\{12\}$" "WL installed: WL's own version"
+    expect_out "^WL: wlcp-[0-9]\{12\} - not running$" "WL installed: WL's own version, not running"
+    expect_out "^  WL: not running$" "WL installed, not running: problem line"
+    std81 "WL installed"
+    expect_out "^WL: wlcp-[0-9]\{12\}$" "details WL installed: WL's own version"
     fresh_unit
     fi   # [81]
 
@@ -2757,7 +2807,7 @@ STEPS
     export PMCP_TEST_REG_FAIL=1; run java-off dn; unset PMCP_TEST_REG_FAIL; rc_is 0
     expect_out "PMCP_WARN=INSTALLED_REGISTER_WRITE_FAILED_" "register write failing: a warning only"
     iall; rc_is 0
-    run status; rc_is 0
+    run status-details; rc_is 0
     expect_out "Installed packages (carplaymaps/INSTALLED):" "Status shows the register"
     expect_out "^  ui: $(pver ui)$" "Status: ui line"
     expect_out "^This card's packages:$" "Status shows this card's packages"

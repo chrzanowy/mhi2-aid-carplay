@@ -172,13 +172,20 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
      gdy w próbie jest tylko jedno, potwierdza to jedno i pisze, dlaczego nie drugie (np. „connect the phone
      first, then 2 again”);
    - „3. Try again: the next start is a new trial” → `retry` (obie próby, która nie jest potwierdzona);
-   - „4. Status (read-only)”;
+   - „4. Status (read-only)” (`status`): krótki, jedna linia na część — `CP: <wersja> - OK`, `WL: <wersja> -
+     running`, `AA: <id zestawu> - on`, `Java: <paczki w kolejności ładowania> - confirmed|trial`, `Bridge: pmcp-most -
+     OK`, `Route guidance: on|off` — potem `Problems: none` albo jedna linia na problem (np. `rg: not this card's (1.
+     Install all)`, `unused JAR: ...`, `WL: not running`, stan `PARTIAL`/`UNKNOWN` z krótkim powodem). Nie uruchamia
+     własnego statusu WL (jest na ekranie WL);
    - „5. Remove everything (back to factory files)” → `restore`;
    - „6. Delete saved logs: CarPlay and Android Auto (after the log card copied them)” (`log-clear`), jedyny przycisk
      kasowania: logi AA i CarPlay, nagrane wideo z telefonu, niedokończony plik przełącznika AA, `boot.log` i `boot.log.1`,
      starsza połowa `gem.log`; przełączniki AA i wszystkie znaczniki instalacji zostają;
    - podekran `pmcp_advanced` („Advanced” na ekranie, pod 6) z trzema podekranami:
-     `diagnostics` (tylko odczyt i logi): „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
+     `diagnostics` (tylko odczyt i logi): najpierw „Status details (read-only)” (`status-details`, każda karta:
+     wszystko, co Status pokazywał do 2.2.2 — wersja każdego pliku, każdy JAR, `lsd.sh`, zestaw mostu, sterownik iAP2,
+     `gal`, rejestr, paczki karty, stan jednostki, znaczniki prób i boot log; najwyżej 48 znaków w linii, bez statusu
+     WL), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
      ścisłe mapowanie; gdzie pokazuje main 0, paczka `rg` może jeszcze pokazać strzałkę zastępczą), „Navigation
      diagnostics: …”, „CP save log: copy this start's CarPlay log to the unit (for the log card)” (`cp-log-save`),
@@ -279,7 +286,8 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   (`map-square-kf10`), tak jak „1. Install all”.
 - **WL w rejestrze.** Przyciski na ekranie WL (instalacja, odinstalowanie) nie zapisują `INSTALLED`. Linia `wl`
   pokazuje tylko ostatni krok WL wykonany przez ten instalator. Po nieudanym kroku WL linia ma postać
-  `wl unsure failed=...`. „Status” zawsze pokazuje też własny status WL.
+  `wl unsure failed=...`. „Status” pokazuje wersję WL i czy działa (plik pid `wlcpd`); pełny status WL jest na
+  ekranie WL.
 - **Wspólna karta eksperymentalna.** Budowanie z `PMCP_WL_CARD_TREE=<drzewo karty WL>`. Pliki `wlcp/`,
   `WLCP_CARD_MANIFEST.txt` i `WLCP_README.txt` są kopiowane bajt w bajt. Build odrzuca drzewo, gdy:
   - jego wersja nie jest wersją przypiętej paczki WL;
@@ -287,7 +295,7 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
   - `wl-screen.json` lub `package.json` jest błędny.
 
   Przyciski WL są na ekranie „WL” (=>M.I.B.<= -> WL), generowanym z `wlcp/menu/wl-screen.json`. „1. Install all”,
-  „Status”, „Remove everything” i przycisk usuwania logów uruchamiają też `wlcp/wlcp.sh` z karty, tak jak na karcie
+  „Remove everything” i przycisk usuwania logów uruchamiają też `wlcp/wlcp.sh` z karty, tak jak na karcie
   wydania. `card1_swap.py` i `verify_card.py` sprawdzają oba manifesty.
 
 ## Testy na hoście

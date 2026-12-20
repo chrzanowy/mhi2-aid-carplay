@@ -3,7 +3,8 @@
 # pmcp: CarPlay map on the AID for our Passat B8 (MHI2 MU1161, AID 791). Fail-closed installer.
 #
 #   pmcp.sh verify              read-only: tools, self test, payload hashes, unit state
-#   pmcp.sh status              read-only summary (state, variant, Java set, boot log)
+#   pmcp.sh status              read-only, short: one line per part (CP, WL, AA, Java, bridge, RG), then the problems
+#   pmcp.sh status-details      read-only, everything: versions of every file, state, register, trial markers, boot log
 #   pmcp.sh install VARIANT     stage A: map video only (dio_manager wrapper); lsd.sh and the HMI stay factory
 #   pmcp.sh switch VARIANT      replace only core.so on our own install
 #   pmcp.sh java-on NAME        stage B+: add one Java package (JAR) to the HMI set; needs stage A
@@ -612,10 +613,10 @@ pkg_status() {
         say "  (nothing installed, or a card before"
         say "  2.2.2 installed it)"
     fi
-    # WL's own screen (joint card) installs and removes WL without this register: WL's status below is the live one
+    # WL's own screen (joint card) installs and removes WL without this register: WL's own status is the live one
     if wl_card; then
         say "  WL screen buttons do not write it:"
-        say "  WL's own status follows below"
+        say "  WL's own status is on WL's screen"
     fi
     say "This card's packages:"
     while read _p_t _p_i _p_k _p_v _p_r; do
@@ -945,7 +946,7 @@ java_part_tolerable() {
 # state -> STOCK | VIDEO | JAVA | PARTIAL | UNKNOWN (reason in STATE_WHY)
 #   VIDEO: stage A (wrapper active, factory lsd.sh, no JAR of ours)   JAVA: stage A + lsd.sh block + a consistent JAR set
 detect_state() {
-    STATE=UNKNOWN; STATE_WHY=""; RGSYS=unknown; JAVA_OLD_SET=""; JAVA_STRAY=""; AASYS=unknown; AAMODE=""; LSD_OLD=""
+    STATE=UNKNOWN; STATE_WHY=""; STATE_SHORT=""; RGSYS=unknown; JAVA_OLD_SET=""; JAVA_STRAY=""; AASYS=unknown; AAMODE=""; LSD_OLD=""
     CORE_STATE=UNKNOWN; MAPOK=no; JAVAPART=mixed
     set -- `manifest_get LSD_JAVA`; LJ_SHA=$1; LJ_SIZE=$2
     present=`our_jars_present`
@@ -959,6 +960,7 @@ detect_state() {
             STATE=STOCK; CORE_STATE=STOCK; RGSYS=off; AASYS=off; return
         fi
         STATE_WHY="no carplaymaps, but lsd.sh, dio_manager, gal, the iAP2 driver or iap2.cfg is not the factory file"
+        STATE_SHORT="factory files changed, no pmcp install"
         return
     fi
     if [ -e "$JARS/CarPlayNavigationPatch.jar" ] \
@@ -966,6 +968,7 @@ detect_state() {
         || ! matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" \
         || ! matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"; then
         STATE_WHY="carplaymaps or a navigation JAR exists, but it is not a pmcp install (another mod?)"
+        STATE_SHORT="not a pmcp install (another mod?)"
         return
     fi
     # RGSYS old (RG on with a driver, cfg or reader that is not this card's) works as it is; rg-update brings this card's
@@ -994,12 +997,15 @@ detect_state() {
     STATE=PARTIAL
     if [ $MAPOK = no ]; then
         STATE_WHY="pmcp factory copies are intact, the CarPlay map files are mixed (interrupted action): main menu, $B_MAP repairs it (it removes everything first), or $B_REMOVE"
+        STATE_SHORT="CarPlay map files mixed ($B_MAP)"
     elif [ "$CORE_STATE" = PARTIAL ]; then
         STATE_WHY="route guidance or Java files are mixed or of a version this card does not support (interrupted action, rescue card or another card): main menu, $B_FEAT replaces them"
+        STATE_SHORT="RG or Java files mixed ($B_FEAT)"
         [ "$AASYS" = unknown ] && STATE_WHY="$STATE_WHY; Android Auto files too: then $B_AA"
     else
         # only the Android Auto files: an interrupted AA install, or an AA set this card does not support
         STATE_WHY="Android Auto files are mixed or of a version this card does not support: main menu, $B_AA replaces them (CarPlay stays as it is)"
+        STATE_SHORT="Android Auto files mixed ($B_AA)"
     fi
 }
 
@@ -2858,10 +2864,99 @@ EOF
     say "PMCP_REINSTALL_PLAN_OK"
 }
 
-# Status (user 2026-12-19): GEM does not wrap, so every line is at most 48 characters (SAY_W) and holds one fact. First the
-# versions (status_versions), then the state and what to do about it, trial markers and the boot log (lines cut with
-# "..."), then WL's own status (its lines wrapped here; WL's files unchanged). PMCP_STATUS_OK stays last.
+# Status (user 2026-12-20, in the car: the long list hid what matters): one line per part, then only the problems.
+#   CP / WL / AA / Java / Bridge / Route guidance, then "Problems:" with one line per real problem, or "Problems: none".
+# GEM does not wrap: every line is at most 48 characters (SAY_W). Read-only; WL's own status is on WL's screen (wlcp.sh
+# is not run here). Everything else is in "Status details" (status-details). PMCP_STATUS_OK stays last.
+STATUS_PROBS=""
+prob() { STATUS_PROBS="$STATUS_PROBS
+$1"; }
+
 do_status() {
+    firmware_identity
+    detect_state
+    STATUS_PROBS=""
+    # CP: pmcp-2.2.2[-exp]-<profile tag>-YYYYMMDDHHMM -> "2.2.2 (YYYYMMDDHHMM)", " exp" for an experimental card's install
+    if [ -s "$ROOT/PMCP_VERSION" ]; then
+        _ss_f=`cat "$ROOT/PMCP_VERSION"`; _ss_x=""
+        case "$_ss_f" in *-exp-*) _ss_x=" exp" ;; esac
+        case "$_ss_f" in
+            pmcp-*-*) _ss_v=${_ss_f#pmcp-}; _ss_v="${_ss_v%%-*} (${_ss_f##*-})" ;;
+            *) _ss_v=`fit "$_ss_f" 30` ;;
+        esac
+        case "$CORE_STATE" in VIDEO|JAVA) _ss_s=OK ;; *) _ss_s=$STATE ;; esac
+        say "CP: $_ss_v$_ss_x - $_ss_s"
+    elif [ "$STATE" = STOCK ]; then
+        say "CP: not installed"
+    else
+        say "CP: not installed - $STATE"
+    fi
+    [ "$STATE" = PARTIAL ] || [ "$STATE" = UNKNOWN ] && prob "$STATE: ${STATE_SHORT:-see Status details}"
+    # WL: the version WL's installer recorded; running = wlcpd's pid file in /ramdisk of this start
+    _ss_k=""; _ss_w=""
+    [ -s "$APP/wlcp/bt/INSTALLED" ] && read _ss_k _ss_w < "$APP/wlcp/bt/INSTALLED"
+    if [ -d "$APP/wlcp/bt" ]; then
+        [ "$_ss_k" = version ] && [ -n "$_ss_w" ] || _ss_w=installed
+        if [ -s "$RAMDISK/wlcp/wlcpd.pid" ]; then say "WL: $_ss_w - running"
+        else say "WL: $_ss_w - not running"; prob "WL: not running"; fi
+    else
+        say "WL: not installed"
+    fi
+    # AA: the set id in AA_BOOT (this card's or an earlier card's)
+    _ss_a=""
+    [ -s "$AADIR/AA_BOOT" ] && read _ss_a _ss_r < "$AADIR/AA_BOOT"
+    [ -n "$_ss_a" ] || [ "$AASYS" != on ] || _ss_a=`aa_set_id $AAMODE`
+    case "$AASYS" in
+        on) say "AA: $_ss_a - on" ;;
+        off) say "AA: off" ;;
+        old) say "AA: ${_ss_a:-earlier set} - on"; prob "AA: an earlier card's set ($B_AA)" ;;
+        *) say "AA: unknown" ;;
+    esac
+    # Java: the packages in load order, confirmed (ok. marker) or trial
+    _ss_id=`boot_set_id`
+    if [ -z "$_ss_id" ]; then
+        say "Java: none"
+    else
+        if [ -e "$PERSIST/DISABLED" ]; then _ss_j="off (rescue card)"; prob "Java: switched off by the rescue card"
+        elif [ -e "$PERSIST/ok.$_ss_id" ]; then _ss_j=confirmed
+        else _ss_j=trial; fi
+        say "Java: `current_set` - $_ss_j"
+    fi
+    for _ss_p in $JAVA_OLD_SET; do prob "Java $_ss_p: not this card's ($B_FEAT)"; done
+    for _ss_p in $JAVA_STRAY; do prob "unused JAR: $_ss_p"; done
+    [ -n "$LSD_OLD" ] && prob "lsd.sh: not this card's ($B_FEAT)"
+    # Bridge: pmcp-most at the supervisor's path, its whole set (wrapper, supervisor, shim, no leftovers)
+    if [ ! -e "$ROOT/altscreen-most-bridge" ] || [ -z "`manifest_get PMCP_MOST`" ]; then
+        say "Bridge: none"
+    else
+        case "`bridge_active`" in
+            pmcp-most)
+                if bridge_set_ok; then say "Bridge: pmcp-most - OK"
+                else say "Bridge: pmcp-most - set incomplete"; prob "bridge: not this card's set ($B_MAP)"; fi ;;
+            mathsls) say "Bridge: mathsls - earlier card"; prob "bridge: mathsls of an earlier card ($B_MAP)" ;;
+            *) say "Bridge: not this card's file"; prob "bridge: not this card's file ($B_MAP)" ;;
+        esac
+    fi
+    case "$RGSYS" in
+        old) say "Route guidance: on"; prob "rg: not this card's ($B_FEAT)" ;;
+        *) say "Route guidance: $RGSYS" ;;
+    esac
+    if [ -z "$STATUS_PROBS" ]; then
+        say "Problems: none"
+    else
+        say "Problems:"
+        while read _ss_l; do [ -z "$_ss_l" ] || say "  $_ss_l"; done <<PROBEOF
+$STATUS_PROBS
+PROBEOF
+    fi
+    say "More: diagnostics > Status details"
+    say "PMCP_STATUS_OK"
+}
+
+# Status details (diagnostics screen, every card): everything the Status showed up to 2.2.2 (user 2026-12-19), one fact per
+# line of at most 48 characters (SAY_W): the versions (status_versions), then the state and what to do about it, trial
+# markers and the boot log (lines cut with "..."). Without WL's own status (on WL's screen). PMCP_STATUS_DETAILS_OK last.
+do_status_details() {
     firmware_identity
     detect_state
     status_versions
@@ -2906,11 +3001,7 @@ do_status() {
             while read l; do say "  `fit "$l" 46`"; done < "$PERSIST/boot.log"
         fi
     fi
-    if wl_card; then
-        say "Wireless CarPlay (WL's own status):"
-        wl_run wl-status </dev/null || say "  wl: status not available ($WL_RESULT)"
-    fi
-    say "PMCP_STATUS_OK"
+    say "PMCP_STATUS_DETAILS_OK"
 }
 
 # ---------------------------------------------------------------- MOST bridge (pmcp-most, every card)
@@ -3335,9 +3426,9 @@ do_dm_diag() {
     say "PMCP_DM_DIAG_OK file=logs/dm-diag-$_dd_n.txt (log card; $B_LOGS deletes it)"
 }
 #@@EXP_END
-if [ "$ACTION" = status ]; then
-    SAY_W=1   # Status: every line at most 48 characters (GEM does not wrap)
-    say "pmcp status, card:"
+if [ "$ACTION" = status ] || [ "$ACTION" = status-details ]; then
+    SAY_W=1   # Status, Status details: every line at most 48 characters (GEM does not wrap)
+    if [ "$ACTION" = status ]; then say "pmcp status, card:"; else say "pmcp status details, card:"; fi
     say "$PMCP_VERSION"
 else
     say "pmcp $PMCP_VERSION: $ACTION $ARG"
@@ -3410,6 +3501,7 @@ case "$ACTION" in
     restore)    do_restore ;;
     reinstall-plan) do_reinstall_plan ;;
     status)     do_status ;;
+    status-details) do_status_details ;;
     *) fail "UNKNOWN_ACTION_$ACTION" ;;
 esac
 # the register first: a stop between the two leaves an unmarked (trial) set, never a marked set the action did not finish

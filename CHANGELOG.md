@@ -3,6 +3,15 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## Unreleased
+
+- **Short "Status".** The main-screen Status shows one line per part (`CP`, `WL`, `AA`, `Java`, `Bridge`,
+  `Route guidance`) with its state, then `Problems: none` or one line per real problem (e.g. `rg: not this card's`,
+  an unused JAR, `WL: not running`). It no longer runs WL's own status (WL's screen has it).
+- **New button "Status details (read-only)"** on `pmcp_advanced` → `diagnostics` (every card, release too): everything
+  the Status showed up to 2.2.2 (each file's version, each JAR, the register, trial markers, the boot log), at most 48
+  characters per line.
+
 ## v2.2.2 (2026-12-20)
 
 Tested by the user in the car on 2026-12-20 with the joint experimental card of this content.
