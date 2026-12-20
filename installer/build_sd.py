@@ -955,11 +955,8 @@ def menu_entries():
     feat = [e for e in feat if not (e[0] == "speedlimit-status" and "sl" not in FW["packages"])]
     # the MOST bridge (pmcp-most, the only one since 2026-12-17: no Bridge switch; main menu 1 repairs or updates it)
     feat += [("bridge-status", "bridge-status", "Bridge status (read-only)")]
-    # RC rescue button (2.2.2-rc.1, WL request 2026-12-17): WL's dnsmasq-auth switch off via this card's wlcp.sh.
-    # Drop for the next stable (WL then lists DNSMASQ_AUTH_OFF in OBSOLETE_SWITCH_FILES).
-    if WL_INSTALLER:
-        feat += [("wl-dnsmasq-auth-off", "wl-dnsmasq-auth-off",
-                  "WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)")]
+    # (the RC rescue button "WL dnsmasq authoritative off" of 2.2.2-rc.1 is gone in 2.2.2: WL sets DNSMASQ_AUTH_OFF on
+    # every install itself)
     # the dio_manager teardown shim (dio-teardown/): flag file only, the wrapper reads it at the next unit start. Every card
     # with the shim (supervisor finding F4, user 2026-12-17: the way back from the shim without removing everything)
     if "PMCP_TEARDOWN" in PAYLOAD:

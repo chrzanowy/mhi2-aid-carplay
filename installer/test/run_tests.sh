@@ -261,7 +261,7 @@ wl_join_tests() {
         run log-clear; rc_is 0
         run wl wl-logs-save; rc_is 1; expect_out "UNKNOWN_ACTION_wl" "exp: pmcp.sh wl is gone"
         ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "exp card: dnsmasq button" || ok "exp card: no WL dnsmasq button"
-        run wl-dnsmasq-auth-off; rc_is 1; expect_out "WL_NOT_ON_THIS_CARD" "exp: wl-dnsmasq-auth-off refused without WL"
+        run wl-dnsmasq-auth-off; rc_is 1; expect_out "UNKNOWN_ACTION_wl-dnsmasq-auth-off" "exp: wl-dnsmasq-auth-off is gone"
         restore_exact "exp Remove everything: the exact factory tree of CarPlay and AA"
         [ ! -e "$WLC" ] && ok "exp card: wlcp.sh never called (Install all, Status, log-clear, Remove everything)" || bad "calls: $(calls)"
         [ "$(cat "$W/unit/mnt/app/wlcp/bt/wlcpd" 2>/dev/null)" = keep ] && ok "exp card: WL's files untouched" || bad "exp card changed WL's files"
@@ -308,21 +308,11 @@ wl_join_tests() {
         [ -z "$(calls)" ] && ok "bad saved displaymanager.json: refused before wl-uninstall" || bad "calls: $(calls)"
         cp "$W/dmj.factory" "$_dmj"; rm -f "$U/carplaymaps/rollback/displaymanager.json"
     fi
-    # RC rescue button (2.2.2-rc.1): diagnostics "WL dnsmasq authoritative off", this card's wlcp.sh switch dnsmasq-auth off
-    # (the joint card has WL's own switch button on the screen WL instead)
-    if [ $JOINT = yes ]; then
-        ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "joint card: CP's dnsmasq button" || ok "joint card: no CP dnsmasq button (WL's own sw-dnsmasq-auth)"
-    else
-    grep -q 'WL dnsmasq authoritative off (sets DNSMASQ_AUTH_OFF; acts from the next restart)' "$SDB/esd/"*.esd \
-        && ok "RC card: WL dnsmasq button on diagnostics" || bad "RC card: no WL dnsmasq button"
-    grep -q 'pmcp.sh wl-dnsmasq-auth-off' "$W/sd/menu/wl-dnsmasq-auth-off.sh" 2>/dev/null \
-        && ok "dnsmasq button runs pmcp.sh wl-dnsmasq-auth-off" || bad "dnsmasq button script: $(cat "$W/sd/menu/wl-dnsmasq-auth-off.sh" 2>/dev/null)"
-    rm -f "$WLC"; run wl-dnsmasq-auth-off; rc_is 0
-    [ "$(calls)" = "switch dnsmasq-auth off " ] && ok "dnsmasq off: the card's wlcp.sh switch dnsmasq-auth off, once" || bad "calls: $(calls)"
-    expect_out "PMCP_WL_DNSMASQ_AUTH_OFF_OK" "dnsmasq off: OK after RESULT=SWITCH_dnsmasq-auth_OFF"
-    rm -f "$WLC"; fails switch; run wl-dnsmasq-auth-off; rc_is 1; fails ""
-    expect_out "WL_DNSMASQ_AUTH_OFF_FAILED_FAKE_switch" "dnsmasq off: WL failure shown"
-    fi
+    # 2.2.2: the RC rescue button "WL dnsmasq authoritative off" is gone (WL sets DNSMASQ_AUTH_OFF on every install itself)
+    ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "a CP dnsmasq button left" || ok "no CP dnsmasq button (2.2.2)"
+    ! grep -q 'WL dnsmasq authoritative' "$SDB/esd/"*.esd && ok "menu: no WL dnsmasq text" || bad "menu still names the WL dnsmasq button"
+    rm -f "$WLC"; run wl-dnsmasq-auth-off; rc_is 1; expect_out "UNKNOWN_ACTION_wl-dnsmasq-auth-off" "pmcp.sh wl-dnsmasq-auth-off is gone"
+    [ ! -e "$WLC" ] && ok "wlcp.sh not called for it" || bad "calls: $(calls)"
     mkdir -p "$W/unit/mnt/ota/pmcp/logs"; echo x > "$W/unit/mnt/ota/pmcp/logs/bridge.log"
     rm -f "$WLC"; fails logs-clear; run log-clear; rc_is 1; fails ""
     expect_out "LOG_CLEAR_WL_FAILED_FAKE_logs-clear" "log-clear: WL failure stops"
