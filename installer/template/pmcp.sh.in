@@ -2954,6 +2954,44 @@ PROBEOF
     say "PMCP_STATUS_OK"
 }
 
+# aid_scale NAME: the AID map scale flag $PERSIST/NAME (AID_SCALE_CP or AID_SCALE_AA, written by the ui settings page) as
+# its readers see it (core.so/airplayd, the AA gal hook): exactly one line 100, 90 or 80 (optionally ended by LF or
+# CRLF) = that percent; absent = 100; anything else (other values, more lines, a directory, unreadable) = 100.
+# Sets AS_V (100|90|80|invalid, shown), AS_P (the effective percent), AS_MM (CarPlay physical size, 240x144 mm *
+# 100/percent) and AS_DPI (Android Auto cluster DPI, 138 * percent/100).
+aid_scale() {
+    AS_V=100
+    if [ -e "$PERSIST/$1" ]; then
+        AS_V=invalid; _as_n=0; _as_l=
+        if [ -f "$PERSIST/$1" ]; then
+            while IFS= read -r _as_r || [ -n "$_as_r" ]; do
+                _as_n=$((_as_n + 1)); _as_l=$_as_r
+                [ $_as_n -le 1 ] || break
+            done 2>/dev/null < "$PERSIST/$1"
+        fi
+        if [ $_as_n = 1 ]; then
+            case "$_as_l" in
+                100|90|80) AS_V=$_as_l ;;
+                100?|90?|80?)
+                    # CRLF: the one extra character is a control character (not printable ASCII)
+                    case "$_as_l" in *[!\ -~]) AS_V=${_as_l%?} ;; esac ;;
+            esac
+        fi
+    fi
+    AS_P=$AS_V; [ "$AS_P" != invalid ] || AS_P=100
+    case "$AS_P" in
+        90) AS_MM=267x160; AS_DPI=124 ;;
+        80) AS_MM=300x180; AS_DPI=110 ;;
+        *) AS_MM=240x144; AS_DPI=138 ;;
+    esac
+}
+# aid_scale_line NAME: "NAME: 90 (CarPlay AID 267x160 mm)" / "NAME: invalid (uses 100)" (Status details)
+aid_scale_line() {
+    aid_scale "$1"
+    if [ "$AS_V" = invalid ]; then say "$1: invalid (uses 100)"; return 0; fi
+    if [ "$1" = AID_SCALE_CP ]; then say "$1: $AS_V (CarPlay AID $AS_MM mm)"; else say "$1: $AS_V (AA AID DPI $AS_DPI)"; fi
+}
+
 # Status details (diagnostics screen, every card): everything the Status showed up to 2.2.2 (user 2026-12-19), one fact per
 # line of at most 48 characters (SAY_W): the versions (status_versions), then the state and what to do about it, trial
 # markers and the boot log (lines cut with "..."). Without WL's own status (on WL's screen). PMCP_STATUS_DETAILS_OK last.
@@ -2983,6 +3021,8 @@ do_status_details() {
         say "  not this card's ($B_FEAT replaces them)"
     fi
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
+    aid_scale_line AID_SCALE_CP
+    aid_scale_line AID_SCALE_AA
     _st_dm=`dm_path_state`
     if [ "$_st_dm" != factory ]; then
         say "VW encoder MOST path: $_st_dm"
@@ -3510,6 +3550,12 @@ do_flags() {
     fl_flag AID_MAP_OFF
     fl_flag AID_TIME_ARRIVAL
     fl_flag ROAD_NAME_NEXT
+    aid_scale AID_SCALE_CP
+    if [ "$AS_V" = invalid ]; then say "  AID_SCALE_CP: invalid (uses 100)"; else fl_item AID_SCALE_CP "$AS_V" 100; fi
+    say "  CarPlay AID size $AS_MM mm"
+    aid_scale AID_SCALE_AA
+    if [ "$AS_V" = invalid ]; then say "  AID_SCALE_AA: invalid (uses 100)"; else fl_item AID_SCALE_AA "$AS_V" 100; fi
+    say "  AA AID DPI $AS_DPI"
     _fl_v=off
     if [ -f "$SL_MODE" ]; then
         read _fl_v < "$SL_MODE" 2>/dev/null
@@ -3547,7 +3593,8 @@ do_flags() {
             [ -e "$_fl_p" ] || continue
             _fl_f=${_fl_p##*/}
             case "$_fl_f" in
-                AID_MAP_OFF|AID_TIME_ARRIVAL|ROAD_NAME_NEXT|native-speedlimit-mode|DISABLED|TEARDOWN_SHIM_OFF) ;;
+                AID_MAP_OFF|AID_TIME_ARRIVAL|ROAD_NAME_NEXT|AID_SCALE_CP|AID_SCALE_AA|native-speedlimit-mode) ;;
+                DISABLED|TEARDOWN_SHIM_OFF) ;;
                 AA_DISABLED|aa-extra.conf|most-bridge|most-bridge.pmcp-new|most-sup|most-sup.pmcp-new|aa-capture) ;;
                 ok.*|trial.*|aa-ok.*|aa-trial.*|last-boot|boot.log|boot.log.1|gem.log|gem.log.1) _fl_b=$((_fl_b + 1)) ;;
                 aa-stream.h264*|wifi-test.log|wifi-test.log.1|*.pmcp-new) _fl_b=$((_fl_b + 1)) ;;

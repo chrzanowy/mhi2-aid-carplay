@@ -339,6 +339,8 @@ usuwają cały `/mnt/persist/pmcp`, czyli przywracają domyślne wartości wszys
 | `AID_MAP_OFF` | plik-flaga | off | „Navigation map on AID: Off”: supervisor nie bierze kanału AID (oddaje go od razu); feeder AA v23 tak samo | `pmcp-most-sup` (co 0,5 s), `aa-most-feeder` | wszystkie |
 | `AID_TIME_ARRIVAL` | plik-flaga | off | „Time on AID”: godzina przyjazdu zamiast pozostałego czasu (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
 | `ROAD_NAME_NEXT` | plik-flaga | off | „Road name on AID”: ulica następnego manewru zamiast bieżącej (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
+| `AID_SCALE_CP` | treść pliku `100`/`90`/`80` (jedna linia) | 100 (brak pliku; cokolwiek innego = 100) | „AID map scale (CarPlay)”: fizyczny rozmiar ekranu wysyłany do telefonu, 240x144 mm * 100/procent (90 = 267x160 mm, 80 = 300x180 mm): więcej mapy, mniejsze napisy; od następnego połączenia telefonu | bezprzewodowo: `airplayd` z kompilacji WL, której `wlcp/bt/FLAGS` ma linię `feature|aid-scale`; przewodowo: `core.so` (później) | wszystkie |
+| `AID_SCALE_AA` | treść pliku `100`/`90`/`80` (jedna linia) | 100 (brak pliku; cokolwiek innego = 100) | „AID map scale (Android Auto)”: DPI strumienia dla zegarów 138 * procent/100 (90 = 124, 80 = 110); od następnego połączenia telefonu | hook gal g4 (`7e1c0eba`, przy każdym starcie gal) | wszystkie z AA |
 | `native-speedlimit-mode` | treść pliku `off`/`turnto`/`street` | `off` (brak pliku) | natywny limit prędkości VW (paczka `sl`); także `pmcp.sh speedlimit-mode`; karta ratunkowa go usuwa | `sl` | wszystkie z `sl` |
 | `pmcp-ui-off (RAM)` | `/ramdisk/pmcp-ui-off`, plik-flaga | off | strona ustawień zostaje fabryczna do następnego startu | `ui` | wszystkie (tylko ręcznie) |
 

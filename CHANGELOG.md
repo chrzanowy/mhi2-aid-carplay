@@ -23,6 +23,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 - **AID map scale: readers known to the settings page.** Android Auto reads `AID_SCALE_AA` from gal hook g4 (`7e1c0eba`,
   also insets per step); wireless CarPlay counts as a reader when `wlcp/bt/FLAGS` (`FLAGS 1`) has the line `feature|aid-scale`; wired
   CarPlay follows later. `pmcp-ui` 202612202328.
+- **AID map scale in the diagnostics.** "Status details" shows `AID_SCALE_CP` / `AID_SCALE_AA` (value and what it means:
+  CarPlay size in mm, Android Auto DPI; invalid content = "invalid (uses 100)"); the experimental "Flags and settings"
+  lists both under "Settings page".
 
 ## v2.2.2 (2026-12-20)
 

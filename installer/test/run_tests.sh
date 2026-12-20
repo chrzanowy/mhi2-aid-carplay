@@ -2793,6 +2793,8 @@ PMCP_AA_CAPTURE_S=60
     expect_out "^/mnt/persist/pmcp: none (factory)$" "factory: no /mnt/persist/pmcp"
     expect_out "MAP_LAYOUT: not installed (default $MAINV)" "factory: map layout not installed"
     expect_out "^  AID_MAP_OFF: off (default off)$" "factory: AID_MAP_OFF off"
+    grep -A1 '^  AID_SCALE_CP: 100 (default 100)$' "$W/out" | grep -q '^  CarPlay AID size 240x144 mm$' && ok "factory: AID_SCALE_CP 100, 240x144 mm" || bad "factory: AID_SCALE_CP lines"
+    grep -A1 '^  AID_SCALE_AA: 100 (default 100)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "factory: AID_SCALE_AA 100, DPI 138" || bad "factory: AID_SCALE_AA lines"
     expect_out "^  PMCP_AA_KEEPALIVE_MS: unset (default 1000)$" "factory: keep-alive unset"
     expect_out "^  DM_PATH: factory (default factory)$" "factory: VW encoder path factory"
     expect_out "^  feeder.conf: none (AA not installed)$" "factory: no AA settings files"
@@ -2807,6 +2809,7 @@ PMCP_AA_CAPTURE_S=60
     : > "$P82/AID_MAP_OFF"; : > "$P82/ROAD_NAME_NEXT"; echo turnto > "$P82/native-speedlimit-mode"; : > "$P82/TEARDOWN_SHIM_OFF"
     { echo "# pmcp: AA switches (GEM)"; echo "PMCP_AA_KEEPALIVE_MS=0"; echo "PMCP_AA_OUTPUT=ring"; echo "SOME_KEY=AA:BB:CC:DD:EE:FF"; } > "$P82/aa-extra.conf"
     : > "$P82/most-bridge"; echo "secret-ish" > "$P82/mystery.flag"
+    echo 90 > "$P82/AID_SCALE_CP"; printf '80\r\n' > "$P82/AID_SCALE_AA"   # as the ui writes it; CRLF as the AA hook accepts
     : > "$P82/last-boot"; : > "$P82/ok.someset"; : > "$P82/AID_TIME_ARRIVAL.pmcp-new"   # bookkeeping, not settings
     mkdir -p "$W/unit/mnt/persist/wlcp"; echo "MySSID-1234" > "$W/unit/mnt/persist/wlcp/SECRET_SSID"
     fl82 "installed unit with flags"
@@ -2817,6 +2820,15 @@ PMCP_AA_CAPTURE_S=60
     expect_out "^  AID_TIME_ARRIVAL: off (default off)$" "AID_TIME_ARRIVAL off"
     expect_out "^  TEARDOWN_SHIM_OFF: on (default off)$" "TEARDOWN_SHIM_OFF on"
     expect_out "^  native-speedlimit-mode: turnto (default off)$" "speed limit mode turnto"
+    grep -A1 '^  AID_SCALE_CP: 90 (default 100)$' "$W/out" | grep -q '^  CarPlay AID size 267x160 mm$' && ok "AID_SCALE_CP 90: 267x160 mm" || bad "AID_SCALE_CP 90 lines"
+    grep -A1 '^  AID_SCALE_AA: 80 (default 100)$' "$W/out" | grep -q '^  AA AID DPI 110$' && ok "AID_SCALE_AA 80 (CRLF): DPI 110" || bad "AID_SCALE_AA 80 lines"
+    grep -q '^  AID_SCALE_\(CP\|AA\)$' "$W/out" && bad "AID_SCALE files listed as unknown" || ok "AID_SCALE files are known settings"
+    run status-details; rc_is 0
+    expect_out "^AID_SCALE_CP: 90 (CarPlay AID 267x160 mm)$" "status details: AID_SCALE_CP 90"
+    expect_out "^AID_SCALE_AA: 80 (AA AID DPI 110)$" "status details: AID_SCALE_AA 80"
+    run status; rc_is 0
+    grep -q 'AID_SCALE' "$W/out" && bad "short Status shows AID_SCALE" || ok "short Status: no AID_SCALE lines"
+    run flags; rc_is 0
     expect_out "^  PMCP_AA_KEEPALIVE_MS: 0 (default 1000)$" "keep-alive 0 from aa-extra.conf"
     expect_out "^  PMCP_AA_CAPTURE_S: unset (default 0)$" "capture unset"
     expect_out "^  aa-extra.conf: 1 other lines (ignored)$" "aa-extra.conf: the unknown line counted"
@@ -2833,15 +2845,28 @@ PMCP_AA_CAPTURE_S=60
     grep -q '^  \(ok\|trial\|aa-ok\|aa-trial\)\.\|^  last-boot$\|^  gem.log$' "$W/out" && bad "bookkeeping markers listed as unknown" || ok "no bookkeeping marker listed as unknown"
     # values outside the whitelist: shown as invalid, never as they are
     echo "street-x" > "$P82/native-speedlimit-mode"; echo "PMCP_AA_CAPTURE_S=6O" > "$P82/aa-extra.conf"
+    echo 70 > "$P82/AID_SCALE_CP"; printf '90\n\n' > "$P82/AID_SCALE_AA"   # 70 dropped; two lines
     fl82 "invalid values"
     expect_out "^  native-speedlimit-mode: invalid (default off)$" "invalid speed limit mode"
     expect_out "^  PMCP_AA_CAPTURE_S: invalid (default 0)$" "invalid capture value"
+    grep -A1 '^  AID_SCALE_CP: invalid (uses 100)$' "$W/out" | grep -q '^  CarPlay AID size 240x144 mm$' && ok "AID_SCALE_CP 70: invalid, 240x144 mm" || bad "AID_SCALE_CP invalid lines"
+    grep -A1 '^  AID_SCALE_AA: invalid (uses 100)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "AID_SCALE_AA two lines: invalid, DPI 138" || bad "AID_SCALE_AA invalid lines"
     expect_out "^  PMCP_AA_OUTPUT in aa-extra.conf: absent$" "PMCP_AA_OUTPUT gone"
+    run status-details; rc_is 0
+    expect_out "^AID_SCALE_CP: invalid (uses 100)$" "status details: AID_SCALE_CP invalid"
+    expect_out "^AID_SCALE_AA: invalid (uses 100)$" "status details: AID_SCALE_AA invalid"
     fresh_unit ;;
     *)
     start_unit; run flags; rc_is 1
     expect_out "UNKNOWN_ACTION_flags" "release card: no flags action"
-    [ "$factory" = "$(snapshot "$W/unit")" ] && ok "release: unit tree unchanged" || bad "release: flags changed the unit" ;;
+    [ "$factory" = "$(snapshot "$W/unit")" ] && ok "release: unit tree unchanged" || bad "release: flags changed the unit"
+    run status-details; rc_is 0
+    expect_out "^AID_SCALE_CP: 100 (CarPlay AID 240x144 mm)$" "release status details: AID_SCALE_CP absent = 100"
+    mkdir -p "$P82"; echo 80 > "$P82/AID_SCALE_CP"; echo 90 > "$P82/AID_SCALE_AA"
+    run status-details; rc_is 0
+    expect_out "^AID_SCALE_CP: 80 (CarPlay AID 300x180 mm)$" "release status details: AID_SCALE_CP 80"
+    expect_out "^AID_SCALE_AA: 90 (AA AID DPI 124)$" "release status details: AID_SCALE_AA 90"
+    fresh_unit ;;
     esac
     fi   # [82]
 

@@ -339,6 +339,8 @@ all" remove the whole of `/mnt/persist/pmcp`, which puts every item here back to
 | `AID_MAP_OFF` | flag file | off | "Navigation map on AID: Off": the supervisor never takes the AID channel (gives it back at once); AA feeder v23 the same | `pmcp-most-sup` (every 0.5 s), `aa-most-feeder` | all |
 | `AID_TIME_ARRIVAL` | flag file | off | "Time on AID": arrival time instead of remaining time (CarPlay) | `rg` (at most once a second) | all |
 | `ROAD_NAME_NEXT` | flag file | off | "Road name on AID": the next manoeuvre's road instead of the current one (CarPlay) | `rg` (at most once a second) | all |
+| `AID_SCALE_CP` | file content `100`/`90`/`80` (one line) | 100 (no file; anything else = 100) | "AID map scale (CarPlay)": the physical display size sent to the phone, 240x144 mm * 100/percent (90 = 267x160 mm, 80 = 300x180 mm): more map, smaller labels; from the next phone connection | wireless: `airplayd` of a WL build whose `wlcp/bt/FLAGS` has `feature|aid-scale`; wired: `core.so` (later) | all |
+| `AID_SCALE_AA` | file content `100`/`90`/`80` (one line) | 100 (no file; anything else = 100) | "AID map scale (Android Auto)": the cluster stream's DPI 138 * percent/100 (90 = 124, 80 = 110); from the next phone connection | gal hook g4 (`7e1c0eba`, at each gal start) | all with AA |
 | `native-speedlimit-mode` | file content `off`/`turnto`/`street` | `off` (no file) | the native VW speed limit (package `sl`); also `pmcp.sh speedlimit-mode`; the rescue card removes it | `sl` | all with `sl` |
 | `pmcp-ui-off (RAM)` | `/ramdisk/pmcp-ui-off`, flag file | off | the settings page stays factory until the next unit start | `ui` | all (by hand only) |
 
