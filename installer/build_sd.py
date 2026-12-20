@@ -297,7 +297,7 @@ PAYLOAD_BY_PROFILE["MU1161"].update({
     # v1.7.0: hook g2 + raw dump of the navigation messages (/ramdisk/pmcp-aa-rg-raw.txt, A166) + road name, lanes and
     # destination into the rg mailbox (AA 1.1, A171); v1.7.0/v1.7.1 had cbf2e388 (an earlier set, "old"). Since A185: file writes
     # outside the rg mutex, the raw dump no longer rewrites latest.bin, 0x8006 dedupe over the whole message (review A176)
-    "AA_HOOK": (PROJ / "aa/prebuilt/libgal_hook.so", "8cf95553478c3e89b667b2a8ddd1917ecbc0c8537ed61c1da39952743e2c7450", 144862, "aa/libgal_hook.so"),
+    "AA_HOOK": (PROJ / "aa/prebuilt/libgal_hook.so", "8e44075c319981ea1339a5ffb071e3985ec79c6c94ae0cb8b4f857446799a7d4", 145782, "aa/libgal_hook.so"),
     "AA_DMDT_FLUSH": (PROJ / "aa/prebuilt/libdmdt_flush.so", "4e3202f0f41b5ad5a96d86ff49adbe574ce550f7b168c9a5f385069ca0e5222f", 5328, "aa/libdmdt_flush.so"),
     # AA 1.0 (A153): feeder v14 = v13 (pmcp's own MOST writer, direct) + only direct|ring taken from PMCP_AA_OUTPUT
     # v1.7.0: feeder v15 = v14 + MOST taken back when the factory encoder grabs isoTX2 early after boot (A166; in the car
