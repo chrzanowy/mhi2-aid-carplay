@@ -3,7 +3,7 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## v2.2.2 (date TBD)
+## v2.2.2 (2026-12-20)
 
 Tested by the user in the car on 2026-12-20 with the joint experimental card of this content.
 Everything since v2.2.1 (pre-releases v2.2.2-rc.1 and rc.2 included):
@@ -11,8 +11,9 @@ Everything since v2.2.1 (pre-releases v2.2.2-rc.1 and rc.2 included):
 - **Settings page: "Time on AID": Remaining time (default) / Arrival time.** Arrival time is computed in the car's
   time (the head unit's clock plus the phone's remaining time), so it does not depend on the phone's time zone; 12/24 h
   follows the radio. CarPlay only (wired and wireless). `pmcp-rg` 202612172334, `pmcp-ui` 202612182142.
-- **Wireless CarPlay: music is lowered during navigation prompts** (#11): the phone's duck/unduck requests reach the
-  radio through `airplayd` and the `wl` JAR, both from the same WL bundle.
+- **Wireless CarPlay: navigation prompts are heard over music** (#11): the phone's duck/unduck requests reach the
+  radio through `airplayd` and the `wl` JAR; as with the cable, the radio pauses the music briefly for the prompt
+  (confirmed in the car). WL bundle `202612201429`, source: tag `wl-202612201429` of mhi2-wireless-carplay.
 - **Wireless CarPlay: faster first connection.** When an AirPlay session ends before the phone starts streaming, the
   phone is asked again to start CarPlay (after 1.5 s); `airplayd` reads the MFi certificate ahead while waiting.
 - **Wireless CarPlay: the radio's hotspot DHCP server (dnsmasq) stays as the factory starts it.** The "authoritative"
