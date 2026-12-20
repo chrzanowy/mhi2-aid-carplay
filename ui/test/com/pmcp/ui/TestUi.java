@@ -46,6 +46,7 @@ public final class TestUi {
         aidMap();
         roadName();
         aidTime();
+        aidScale();
         uiLogRules();
         extensionPoint();
         scrollingOwnPage();
@@ -95,7 +96,7 @@ public final class TestUi {
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
             WidgetModel[] lc = t.list.getChildren();
             check(com.wlcp.hmi.SettingsEntry.attaches == 1, "ext: attached once");
-            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext wlcp api 1") >= 0,
+            check(page.rowSlots() == 7 && page.choiceSlots() == 6 && readLog().indexOf("ext wlcp api 1") >= 0,
                 "ext: API 1 consumer (compiled against the API 1 interfaces) gets API 1 slots");
             check(lc.length == 4 && lc[2] == page.entry() && lc[3] == page.extEntry(), "ext: entry after ours");
             check(com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("second-entry=true") >= 0, "ext: API 1 = one entry");
@@ -174,9 +175,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its five rows
+            // our own page still has its seven rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(4) && !page.rowVisible(5) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(6) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -346,8 +347,8 @@ public final class TestUi {
             showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             WidgetList list = page.rowList();
-            check(page.rowVisible(4) && !page.rowVisible(5) && list.get_height() == SettingsPage.SCROLL_HEIGHT
-                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own five rows unchanged, scrolling, note shown");
+            check(page.rowVisible(6) && !page.rowVisible(7) && list.get_height() == SettingsPage.SCROLL_HEIGHT
+                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own seven rows unchanged, scrolling, note shown");
             page.action(SettingsPage.ACTION_BACK);
 
             page.action(SettingsPage.ACTION_EXT_OPEN);
@@ -409,7 +410,7 @@ public final class TestUi {
             Object handler = HostRuntime.createdHandler(t.view);
             start(handler);
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
-            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext consent api 1") >= 0,
+            check(page.rowSlots() == 7 && page.choiceSlots() == 6 && readLog().indexOf("ext consent api 1") >= 0,
                 "api 1: no extra slots");
             boolean refused;
             try {
@@ -418,13 +419,13 @@ public final class TestUi {
             } catch (IllegalStateException expected) {
                 refused = true;
             }
-            check(refused && page.rowSlots() == 6, "slots cannot grow after attach (the list registered its items)");
+            check(refused && page.rowSlots() == 7, "slots cannot grow after attach (the list registered its items)");
             HostRuntime.call(handler, "activate");
             page.action(SettingsPage.ACTION_EXT_OPEN);
             WidgetList list = page.rowList();
             check(com.wlcp.hmi.ConsentListEntry.rows[5] != null && com.wlcp.hmi.ConsentListEntry.rows[6] == null
                 && com.wlcp.hmi.ConsentListEntry.extra == null, "api 1: six rows, the seventh refused");
-            check(page.rowVisible(5) && list.get_height() == 6 * SettingsPage.ROW_PITCH && list.getMaximum() == 0
+            check(page.rowVisible(5) && !page.rowVisible(6) && list.get_height() == 6 * SettingsPage.ROW_PITCH && list.getMaximum() == 0
                 && !page.noteVisible(), "api 1: six rows as before (no scrolling, no room for the note)");
             page.action(SettingsPage.ACTION_ROW + 5);
             check(page.isPopupVisible() && "Choice 6".equals(page.choiceText(5)) && page.choiceText(6) == null
@@ -452,7 +453,7 @@ public final class TestUi {
             Object handler = HostRuntime.createdHandler(t.view);
             start(handler);
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
-            check(page != null && page.extEntry() != null && page.rowSlots() == 6 && page.choiceSlots() == 6
+            check(page != null && page.extEntry() != null && page.rowSlots() == 7 && page.choiceSlots() == 6
                 && readLog().indexOf("ext consent no room for api 2, api 1 limits: java.lang.LinkageError") >= 0,
                 "api 2 without room: extension kept on api 1 limits (logged), six slots");
             HostRuntime.call(handler, "activate");
@@ -786,10 +787,13 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
-        check(page.rowSlots() == 6 && page.rowVisible(4) && !page.rowVisible(5) && page.rowList().get_itemCount() == 5
+        check(page.rowSlots() == 7 && page.rowVisible(6) && page.rowList().get_itemCount() == 7
             && page.rowList().get_height() == SettingsPage.SCROLL_HEIGHT && page.rowList().getMaximum() > 0 && page.noteVisible(),
-            "five rows (Time on AID added): the rows scroll so the note stays under them");
-        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "five rows: scroll bar shown");
+            "seven rows (AID map scale CP + AA added): seven slots, the rows scroll so the note stays under them");
+        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "seven rows: scroll bar shown");
+        check("AID map scale (CarPlay)".equals(page.rowName(5)) && "100% (default)".equals(page.rowValue(5))
+            && "AID map scale (Android Auto)".equals(page.rowName(6)) && "100% (default)".equals(page.rowValue(6)),
+            "rows 6 and 7: AID map scale CarPlay / Android Auto, default 100%");
         check("Current road".equals(page.rowValue(3)), "row 4: road name, default Current road");
         check("Remaining time".equals(page.rowValue(4)), "row 5: time on AID, default Remaining time");
         page.action(SettingsPage.ACTION_ROW + 1);
@@ -1173,6 +1177,71 @@ public final class TestUi {
         check(b.blocked(0) != null && b.blocked(1) != null && error(b) != null
                 && !Files.exists(bare.resolve("mnt/persist/pmcp")), "time: no pmcp persist dir: blocked, nothing made");
         check(readLog().contains("AID_TIME_ARRIVAL") && readLog().contains("AID_TIME_REMAINING"), "time: switch logged");
+    }
+
+    // ---------------------------------------------------------------- AID map scale (AID_SCALE_CP / AID_SCALE_AA)
+
+    static void aidScale() throws Exception {
+        Path root = unit("aidscale");
+        Path cp = root.resolve("mnt/persist/pmcp/AID_SCALE_CP");
+        Path aa = root.resolve("mnt/persist/pmcp/AID_SCALE_AA");
+        Path staged = root.resolve("mnt/persist/pmcp/AID_SCALE_CP.pmcp-new");
+        AidScaleSetting c = new AidScaleSetting(root.toString(), true);
+        AidScaleSetting a = new AidScaleSetting(root.toString(), false);
+        check("AID map scale (CarPlay)".equals(c.label()) && "AID map scale (Android Auto)".equals(a.label())
+                && c.count() == 3 && a.count() == 3 && "100% (default)".equals(c.choice(0)) && "90%".equals(c.choice(1))
+                && "80%".equals(c.choice(2)), "scale: row texts (no 70%)");
+        check(c.current() == 0 && a.current() == 0 && "100% (default)".equals(c.valueText()), "scale: no file = 100% (default)");
+        check(AidScaleSetting.CP_WIRED_READERS.length == 0 && AidScaleSetting.WL_READERS.length == 0
+                && AidScaleSetting.AA_SCALE_FEEDERS.length == 0, "scale: no reader known yet (lists empty)");
+        for (int i = 0; i < 3; i++) {
+            check(c.blocked(i) == null && a.blocked(i) == null, "scale: choice " + i + " free while pmcp is installed");
+        }
+        Files.write(staged, "junk".getBytes(StandardCharsets.US_ASCII));
+        String note = c.select(1);
+        check(note.startsWith("Saved") && note.indexOf("once supported") >= 0, "scale: no reader: saved, takes effect once supported");
+        check("90\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII)) && !Files.exists(staged)
+                && !Files.exists(aa) && c.current() == 1 && "90%".equals(c.valueText()), "scale: CP 90 written, AA untouched");
+        check(c.select(2).startsWith("Saved") && "80\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII))
+                && c.current() == 2, "scale: CP 80 replaces 90");
+        check(a.select(2).startsWith("Saved") && "80\n".equals(new String(Files.readAllBytes(aa), StandardCharsets.US_ASCII))
+                && a.current() == 2 && c.current() == 2, "scale: AA 80 in its own file");
+        check(c.select(0).startsWith("Saved") && "100\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII))
+                && c.current() == 0 && "100% (default)".equals(c.valueText()), "scale: 100% writes 100");
+        check(c.select(0).startsWith("Saved") && c.current() == 0, "scale: 100% twice: fine");
+        Files.write(cp, "100".getBytes(StandardCharsets.US_ASCII));
+        check(c.current() == -1 && "Unknown (100%)".equals(c.valueText()), "scale: no newline: unknown (readers: 100)");
+        Files.write(cp, "85\n".getBytes(StandardCharsets.US_ASCII));
+        check(c.current() == -1, "scale: 85: unknown");
+        Files.write(cp, "70\n".getBytes(StandardCharsets.US_ASCII));
+        check(c.current() == -1, "scale: 70 (dropped): unknown");
+        Files.delete(cp);
+        Files.createDirectories(cp);
+        check(c.current() == -1 && error1(c) != null, "scale: directory flag: unknown, not saved");
+        Files.delete(cp);
+        // a reader that is known: the note says when it applies
+        Files.write(root.resolve("mnt/app/carplaymaps/PMCP_VERSION"), "x\n".getBytes(StandardCharsets.US_ASCII));
+        check(!c.readerPresent(), "scale: unknown CP version: no reader");
+        Files.createDirectories(root.resolve("mnt/app/carplaymaps/aa"));
+        Files.write(root.resolve("mnt/app/carplaymaps/aa/AA_BOOT"), "gamma-h1-2b28911f-c1\n".getBytes(StandardCharsets.US_ASCII));
+        check("2b28911f".equals(AidMapSetting.feeder(root.resolve("mnt/app/carplaymaps/aa/AA_BOOT").toString()))
+                && !a.readerPresent(), "scale: feeder v23 parsed, does not read the scale");
+        check(AidScaleSetting.listed("v", new String[] {"u", "v"}) && !AidScaleSetting.listed(null, new String[] {"v"}),
+                "scale: list match");
+        boolean threw = false;
+        try {
+            c.select(3);
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        check(threw, "scale: unknown choice rejected");
+        Path bare = tmp.resolve("aidscale-bare");
+        Files.createDirectories(bare);
+        AidScaleSetting b = new AidScaleSetting(bare.toString(), false);
+        check(b.blocked(1) != null && error1(b) != null && !Files.exists(bare.resolve("mnt/persist/pmcp")),
+                "scale: no pmcp persist dir: blocked, nothing made");
+        check(readLog().contains("AID_SCALE_CP 90") && readLog().contains("AID_SCALE_AA 80")
+                && readLog().contains("AID_SCALE_CP 100"), "scale: switch logged");
     }
 
     static String error(Setting s) {

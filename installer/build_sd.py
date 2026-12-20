@@ -276,8 +276,10 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # five rows again, the page scrolls; was f7b44820.
     # 202612182142: same page; the unused AaOutputSetting class is gone (source removed with the AA output choice); was
     # 67861f05.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612182142/pmcp-ui.jar",
-               "aae577a7c0d244107a3aca1d78f2cd89c78ceec737a4cd20bf23d728afe78cbd", 47951, "jars/pmcp-ui-202612182142.jar"),
+    # 202612202323: rows "AID map scale (CarPlay)" / "AID map scale (Android Auto)" (AID_SCALE_CP / AID_SCALE_AA,
+    # 100/90/80; no reader yet); seven rows, the page scrolls; was aae577a7.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612202323/pmcp-ui.jar",
+               "e998985c138ef4a1f35c3af9cb5dd84f4190d162dc67dac48add7b508cf8dc2a", 50525, "jars/pmcp-ui-202612202323.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),

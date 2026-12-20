@@ -57,7 +57,8 @@ public final class MenuHook {
             return settingsForTest;
         }
         return new Setting[] {new TrialSetting(root), new SpeedLimitSetting(root), new AidMapSetting(root),
-                new RoadNameSetting(root), new AidTimeSetting(root)};
+                new RoadNameSetting(root), new AidTimeSetting(root), new AidScaleSetting(root, true),
+                new AidScaleSetting(root, false)};
     }
 
     public static void attach(AbstractViewHandler handler) {
