@@ -72,6 +72,22 @@ CarPlay `CP save log`).
 - (Wyjście ring, historia) Producent CarPlay trzymał 16 MB plik ringu zmapowany, więc jego usunięcie zapychało `/ramdisk`.
 - Pełne komunikaty nawigacji Google Maps wymagają protokołu 1.7.
 
+## Pakiet AA dla instalatora
+
+AA dostarcza instalatorowi CP jeden pakiet (umowa `per-package-install.md`, instalator i karty należą do CP):
+`aa/package.json` wymienia każdy plik zestawu AA z kluczem payloadu, źródłem, ścieżką na karcie, sha256, rozmiarem
+i prawami, a do tego wersję (`YYYYMMDDHHMM`), składniki (tag hooka, wersja feedera) i identyfikator zestawu, który
+policzy instalator. `aa/unit/FLAGS` (z `aa/unit/aa_flags.py`, zgodność z kodem sprawdza `aa/unit/test_aa_flags.py`) to
+opis flag czytany na radiu przez przycisk CP „Flags and settings (read-only)” na karcie eksperymentalnej
+(`carplaymaps/aa/FLAGS`).
+
+```
+python3 -I aa/make_package.py YYYYMMDDHHMM   # po każdej zmianie pliku AA: FLAGS + package.json z plików
+python3 -I aa/make_package.py --check        # package.json i FLAGS nadal zgodne z plikami
+```
+
+CP przypina klucze z `package.json` w `installer/build_sd.py` i buduje kartę.
+
 ## Testy na komputerze i build
 
 ```

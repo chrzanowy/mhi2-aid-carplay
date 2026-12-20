@@ -1,0 +1,81 @@
+{
+ "v": 1,
+ "id": "aa",
+ "provider": "AA",
+ "version": "202612202332",
+ "kind": "ours",
+ "label": "Android Auto: gal wrapper, hook, feeder, settings",
+ "components": {
+  "hook": "07361db-pmcp-g4",
+  "feeder": "v24 202612172300"
+ },
+ "set_id": "gamma-7e1c0eba-7481fd43-716516eb",
+ "files": [
+  {
+   "key": "AA_WRAPPER",
+   "src": "aa/unit/gal.wrapper.sh",
+   "card": "aa/gal.wrapper.sh",
+   "sha256": "23ec7f669bd944e31bbd535ddb3bb3dbe387e7c55330f9f261b6cc3688877867",
+   "size": 4067,
+   "mode": "755"
+  },
+  {
+   "key": "AA_HOOK",
+   "src": "aa/prebuilt/libgal_hook.so",
+   "card": "aa/libgal_hook.so",
+   "sha256": "7e1c0eba496b734b3459e1a0e91daeba4fdbeb75238d7405671ee7a43d3fa260",
+   "size": 146440,
+   "mode": "644"
+  },
+  {
+   "key": "AA_DMDT_FLUSH",
+   "src": "aa/prebuilt/libdmdt_flush.so",
+   "card": "aa/libdmdt_flush.so",
+   "sha256": "4e3202f0f41b5ad5a96d86ff49adbe574ce550f7b168c9a5f385069ca0e5222f",
+   "size": 5328,
+   "mode": "644"
+  },
+  {
+   "key": "AA_FEEDER",
+   "src": "aa/prebuilt/aa-most-feeder",
+   "card": "aa/aa-most-feeder",
+   "sha256": "7481fd439e6b2cb45c3b309b47e770ad113f7b518d60c7bdb156840d1fdefc4d",
+   "size": 66096,
+   "mode": "755"
+  },
+  {
+   "key": "AA_HOOK_CONF",
+   "src": "aa/unit/gal-hook-gamma.conf",
+   "card": "aa/gal-hook.conf",
+   "sha256": "716516eb36b50f7b7230ff36ad8057713ba2b1c97c2fd0b55afe2c8f17559173",
+   "size": 1839,
+   "mode": "644"
+  },
+  {
+   "key": "AA_MODE",
+   "src": "aa/unit/feeder-gamma.conf",
+   "card": "aa/feeder.conf",
+   "sha256": "40a93c80319e8508da298163a245fbfa64e493f77ac61e515ee369671d528c9f",
+   "size": 844,
+   "mode": "644"
+  },
+  {
+   "key": "AA_FLAGS",
+   "src": "aa/unit/FLAGS",
+   "card": "aa/FLAGS",
+   "sha256": "de47bd1c075a97ff51c2ce6d335adbefeb7a2f23cdf01ec983983243622cc791",
+   "size": 1168,
+   "mode": "644"
+  }
+ ],
+ "requires": [
+  "map"
+ ],
+ "restart": "phone",
+ "install_all": true,
+ "features": [
+  "aid-scale",
+  "aid-map-off"
+ ],
+ "notes": "AID_SCALE_AA / AID_MAP_OFF are written by the ui (CP's files); FLAGS is read by CP's \"Flags and settings (read-only)\" button"
+}
