@@ -48,6 +48,21 @@ final class AidMapSetting extends Setting {
         return set.substring(b + 1, c);
     }
 
+    /** The hook sha8 of the installed AA set (AA_BOOT "gamma-HOOK-FEEDER-CONF", part 1), or null. */
+    static String hook(String aaBootPath) {
+        String set = SpeedLimitSetting.firstLine(aaBootPath);
+        if (set == null || !set.startsWith("gamma-")) {
+            return null;
+        }
+        int a = set.indexOf('-');
+        int b = set.indexOf('-', a + 1);
+        int c = b < 0 ? -1 : set.indexOf('-', b + 1);
+        if (b < 0 || c < 0 || b == a + 1) {
+            return null;
+        }
+        return set.substring(a + 1, b);
+    }
+
     /** true when the installed AA set's feeder reads AID_MAP_OFF. */
     boolean aaReads() {
         return AidScaleSetting.listed(feeder(aaBoot), AA_FLAG_FEEDERS);

@@ -1192,8 +1192,9 @@ public final class TestUi {
                 && c.count() == 3 && a.count() == 3 && "100% (default)".equals(c.choice(0)) && "90%".equals(c.choice(1))
                 && "80%".equals(c.choice(2)), "scale: row texts (no 70%)");
         check(c.current() == 0 && a.current() == 0 && "100% (default)".equals(c.valueText()), "scale: no file = 100% (default)");
-        check(AidScaleSetting.CP_WIRED_READERS.length == 0 && AidScaleSetting.WL_READERS.length == 0
-                && AidScaleSetting.AA_SCALE_FEEDERS.length == 0, "scale: no reader known yet (lists empty)");
+        check(AidScaleSetting.CP_WIRED_READERS.length == 0, "scale: no wired CarPlay reader known yet (list empty)");
+        check(AidScaleSetting.listed("7e1c0eba", AidScaleSetting.AA_SCALE_HOOKS)
+                && !AidScaleSetting.listed("8e44075c", AidScaleSetting.AA_SCALE_HOOKS), "scale: AA hook g4 7e1c0eba reads the scale");
         for (int i = 0; i < 3; i++) {
             check(c.blocked(i) == null && a.blocked(i) == null, "scale: choice " + i + " free while pmcp is installed");
         }
@@ -1224,8 +1225,41 @@ public final class TestUi {
         check(!c.readerPresent(), "scale: unknown CP version: no reader");
         Files.createDirectories(root.resolve("mnt/app/carplaymaps/aa"));
         Files.write(root.resolve("mnt/app/carplaymaps/aa/AA_BOOT"), "gamma-h1-2b28911f-c1\n".getBytes(StandardCharsets.US_ASCII));
-        check("2b28911f".equals(AidMapSetting.feeder(root.resolve("mnt/app/carplaymaps/aa/AA_BOOT").toString()))
-                && !a.readerPresent(), "scale: feeder v23 parsed, does not read the scale");
+        Path boot = root.resolve("mnt/app/carplaymaps/aa/AA_BOOT");
+        String aaBoot = boot.toString();
+        check("2b28911f".equals(AidMapSetting.feeder(aaBoot)) && "h1".equals(AidMapSetting.hook(aaBoot))
+                && !a.readerPresent(), "scale: hook h1 parsed, does not read the scale");
+        Files.write(boot, "gamma-2b28911f-7e1c0eba-c1\n".getBytes(StandardCharsets.US_ASCII));
+        check(!a.readerPresent(), "scale: 7e1c0eba as the feeder part: no reader (hook part only)");
+        Files.write(boot, "gamma-8e44075c-7481fd43-716516eb\n".getBytes(StandardCharsets.US_ASCII));
+        check(!a.readerPresent(), "scale: hook 8e44075c (never shipped): no reader");
+        Files.write(boot, "gamma-7e1c0eba-7481fd43-716516eb\n".getBytes(StandardCharsets.US_ASCII));
+        check("7e1c0eba".equals(AidMapSetting.hook(aaBoot)) && a.readerPresent() && !c.readerPresent(),
+                "scale: AA set with hook g4: AA reader present, CarPlay still none");
+        check("Saved. Applies from the next phone connection.".equals(a.select(1)) && a.current() == 1,
+                "scale: AA with reader: applies from the next connection");
+        Files.write(boot, "gamma-7e1c0eba-7481fd43\n".getBytes(StandardCharsets.US_ASCII));
+        check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: set id without conf part: no reader");
+        Files.write(boot, "beta-7e1c0eba-7481fd43-c1\n".getBytes(StandardCharsets.US_ASCII));
+        check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: not a gamma set: no reader");
+        // wireless: capability "feature|aid-scale" in wlcp/bt/FLAGS (header "FLAGS 1")
+        Path wl = root.resolve("mnt/app/wlcp/bt/FLAGS");
+        check(!c.readerPresent(), "scale: no WL FLAGS file: no wireless reader");
+        Files.createDirectories(wl.getParent());
+        Files.write(wl, "FLAGS 2\nfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
+        check(!c.readerPresent(), "scale: WL FLAGS with another header: no reader");
+        Files.write(wl, "feature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
+        check(!c.readerPresent(), "scale: WL FLAGS without the header: no reader");
+        Files.write(wl, "FLAGS 1\nfeature|day-night\nfeature|aid-scaleX\nfeature|aid-scale|x\nxfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
+        check(!c.readerPresent(), "scale: WL FLAGS without the line: no reader");
+        Files.write(wl, "FLAGS 1\n".getBytes(StandardCharsets.US_ASCII));
+        check(!c.readerPresent(), "scale: WL FLAGS header only: no reader");
+        Files.write(wl, "FLAGS 1\nfeature|day-night\nfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
+        check(c.readerPresent() && AidScaleSetting.wlFeature(wl.toString(), "aid-scale"), "scale: WL feature|aid-scale: wireless reader");
+        Files.write(wl, "FLAGS 1\nfeature|aid-scale".getBytes(StandardCharsets.US_ASCII));
+        check(c.readerPresent(), "scale: last line without newline: reader");
+        check(c.select(1).startsWith("Saved. Applies from the next phone connection (wireless"), "scale: CP note with a reader");
+        Files.delete(wl);
         check(AidScaleSetting.listed("v", new String[] {"u", "v"}) && !AidScaleSetting.listed(null, new String[] {"v"}),
                 "scale: list match");
         boolean threw = false;

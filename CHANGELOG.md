@@ -20,6 +20,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   A lower percent shows more map with smaller labels on the AID. The page writes `/mnt/persist/pmcp/AID_SCALE_CP`
   (wired and wireless CarPlay alike) and `AID_SCALE_AA`; the parts that read them come later, until then the row
   saves the choice and says it takes effect once supported. Seven rows, the page scrolls. `pmcp-ui` 202612202323.
+- **AID map scale: readers known to the settings page.** Android Auto reads `AID_SCALE_AA` from gal hook g4 (`7e1c0eba`,
+  also insets per step); wireless CarPlay counts as a reader when `wlcp/bt/FLAGS` (`FLAGS 1`) has the line `feature|aid-scale`; wired
+  CarPlay follows later. `pmcp-ui` 202612202328.
 
 ## v2.2.2 (2026-12-20)
 

@@ -22,9 +22,12 @@ import java.io.FileOutputStream;
  *  - Written like the other flags: staged in AID_SCALE_xx.pmcp-new, synced, renamed over the flag, read back.
  *  - The restore card and "Remove everything" remove /mnt/persist/pmcp, so a factory unit has no flag left.
  *
- * Readers: CP_WIRED_READERS (PMCP_VERSION lines of CP cores that read AID_SCALE_CP), WL_READERS (WL versions from
- * wlcp/bt/INSTALLED "version X") and AA_SCALE_FEEDERS (feeder sha8, AA set id part 2) are EMPTY until a reader ships:
- * add every later pin. The rows are never blocked for a missing reader (there is no experimental-only row mechanism
+ * Readers:
+ *  - CP_WIRED_READERS (PMCP_VERSION lines of CP cores that read AID_SCALE_CP): EMPTY until the wired reader ships.
+ *  - Wireless: a capability, not a version: /mnt/app/wlcp/bt/FLAGS starts with the line "FLAGS 1" and has a line
+ *    "feature|aid-scale" (fields split by "|"; WL_FEATURE). No file, another header or no such line = not supported.
+ *  - AA_SCALE_HOOKS (gal hook sha8, AA set id part 1 of AA_BOOT "gamma-HOOK-FEEDER-CONF"): hook g4 7e1c0eba. Add every
+ *    later hook pin by appending. The rows are never blocked for a missing reader (there is no experimental-only row mechanism
  * in the page), so an experimental card can write the flag already; without a known reader the saved note says that
  * it takes effect once supported.
  */
@@ -33,16 +36,16 @@ final class AidScaleSetting extends Setting {
     static final String[] PERCENT = {"100", "90", "80"};
     /** PMCP_VERSION first lines of CP builds whose core.so reads AID_SCALE_CP (none yet). */
     static final String[] CP_WIRED_READERS = {};
-    /** WL versions (wlcp/bt/INSTALLED "version X") whose airplayd reads AID_SCALE_CP (none yet). */
-    static final String[] WL_READERS = {};
-    /** sha8 of feeder builds that read AID_SCALE_AA (AA set id part 2; none yet). */
-    static final String[] AA_SCALE_FEEDERS = {};
+    /** Feature name in wlcp/bt/FLAGS ("feature|NAME") of WL builds whose airplayd reads AID_SCALE_CP. */
+    static final String WL_FEATURE = "aid-scale";
+    /** sha8 of gal hook builds that read AID_SCALE_AA (AA set id part 1): g4. Append later hooks. */
+    static final String[] AA_SCALE_HOOKS = {"7e1c0eba"};
 
     private final boolean carplay;
     private final String persist;
     private final String flag;
     private final String cpVersion;
-    private final String wlInstalled;
+    private final String wlFlags;
     private final String aaBoot;
 
     AidScaleSetting(String root, boolean carplay) {
@@ -50,7 +53,7 @@ final class AidScaleSetting extends Setting {
         persist = new StringBuffer(root).append("/mnt/persist/pmcp").toString();
         flag = new StringBuffer(persist).append(carplay ? "/AID_SCALE_CP" : "/AID_SCALE_AA").toString();
         cpVersion = new StringBuffer(root).append("/mnt/app/carplaymaps/PMCP_VERSION").toString();
-        wlInstalled = new StringBuffer(root).append("/mnt/app/wlcp/bt/INSTALLED").toString();
+        wlFlags = new StringBuffer(root).append("/mnt/app/wlcp/bt/FLAGS").toString();
         aaBoot = new StringBuffer(root).append("/mnt/app/carplaymaps/aa/AA_BOOT").toString();
     }
 
@@ -66,16 +69,51 @@ final class AidScaleSetting extends Setting {
         return false;
     }
 
+    /**
+     * true when the WL flags file at path (at most 4 KB) starts with the line "FLAGS 1" and has a line that equals
+     * "feature|" + name (fields split by "|"). No file, another header or no such line = false.
+     */
+    static boolean wlFeature(String path, String name) {
+        byte[] data = SpeedLimitSetting.readSmall(new File(path), 4096);
+        if (data == null) {
+            return false;
+        }
+        String text;
+        try {
+            text = new String(data, "ISO-8859-1");
+        } catch (Throwable error) {
+            return false;
+        }
+        String want = new StringBuffer("feature|").append(name).toString();
+        int start = 0;
+        int n = 0;
+        while (start < text.length()) {
+            int end = text.indexOf('\n', start);
+            if (end < 0) {
+                end = text.length();
+            }
+            String line = text.substring(start, end);
+            if (n == 0 && !"FLAGS 1".equals(line)) {
+                return false;
+            }
+            if (n > 0 && want.equals(line)) {
+                return true;
+            }
+            n++;
+            start = end + 1;
+        }
+        return false;
+    }
+
     /** true when an installed component is known to read this row's file. */
     boolean readerPresent() {
         if (!carplay) {
-            return listed(AidMapSetting.feeder(aaBoot), AA_SCALE_FEEDERS);
+            return listed(AidMapSetting.hook(aaBoot), AA_SCALE_HOOKS);
         }
         if (listed(SpeedLimitSetting.firstLine(cpVersion), CP_WIRED_READERS)) {
             return true;
         }
-        String wl = SpeedLimitSetting.firstLine(wlInstalled);
-        return wl != null && wl.startsWith("version ") && listed(wl.substring(8).trim(), WL_READERS);
+        return wlFeature(wlFlags, WL_FEATURE);
     }
 
     static byte[] data(int i) {
