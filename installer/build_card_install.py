@@ -100,7 +100,7 @@ def main():
     # 1. the installer build: exactly the files of its BUILD-MANIFEST.txt, nothing more, nothing less
     man = (sdb / "BUILD-MANIFEST.txt").read_text().splitlines()
     ver, entries = man[0], [l.split() for l in man[1:] if l.strip()]
-    if not ver.startswith(("pmcp-2.2.2-rc.2-%s-" % FW["version_tag"], "pmcp-2.2.2-rc.2-exp-%s-" % FW["version_tag"])):
+    if not ver.startswith(("pmcp-2.2.2-%s-" % FW["version_tag"], "pmcp-2.2.2-exp-%s-" % FW["version_tag"])):
         sys.exit("unexpected build version: %s" % ver)
     if "-exp-" in ver and os.environ.get("PMCP_CARD_EXPERIMENTAL") != "1":
         sys.exit("experimental build %s: set PMCP_CARD_EXPERIMENTAL=1 to make an install card of it" % ver)
@@ -138,7 +138,7 @@ def main():
                                                               "steps": STEPS_EXP if "-exp-" in ver else STEPS_RELEASE,
                                                               "wl": WL_NOTE % wl_ver if wl else ""})
     shutil.copyfile(sdb / "BUILD-MANIFEST.txt", out / "BUILD-MANIFEST.txt")   # run_tests.sh reads it from the card root
-    # the card's packages (2.2.2-rc.2): PMCP_PACKAGES.txt = the version, then pmcp.sh's PKG lines (which package and
+    # the card's packages (2.2.2): PMCP_PACKAGES.txt = the version, then pmcp.sh's PKG lines (which package and
     # version this card installs). Its own file, listed in the card manifest: every manifest line stays "SHA SIZE PATH".
     sh = (out / "pmcp/pmcp.sh").read_text()
     pkgs = [l for l in sh[sh.index("\nPACKAGES='\n") + 12:].split("\n'\n", 1)[0].splitlines() if l.startswith("PKG ")]

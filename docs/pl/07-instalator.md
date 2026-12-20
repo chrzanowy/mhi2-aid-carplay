@@ -2,7 +2,7 @@
 
 Stan: **przetestowany w aucie (październik 2026; prowadzenie v1.4 listopad 2026).** Kod: [`installer/`](../../installer/).
 Build SD tworzy `installer/build_sd.py` (w katalogu wyjściowym `BUILD-MANIFEST.txt` z hashami wszystkich plików, wersja
-w GEM `pmcp-2.2.2-rc.2-mu1161-791-<czas buildu RRRRMMDDGGMM>`, np. `pmcp-2.2.2-rc.2-mu1161-791-202611291244`; końcówka to lokalny czas
+w GEM `pmcp-2.2.2-mu1161-791-<czas buildu RRRRMMDDGGMM>`, np. `pmcp-2.2.2-mu1161-791-202611291244`; końcówka to lokalny czas
 buildu, nie hash).
 Kartę instalacyjną składa `installer/build_card_install.py`, kartę ratunkową `installer/build_rescue.py`.
 
@@ -261,7 +261,7 @@ wraca do mapy VW po odejściu telefonu. Przed wydaniem otwarte: zimny start i te
 - Testy: `run_tests.sh` sekcja [57] (domyślna instalacja, instalacja wcześniejszej karty z mathsls z wyborem i bez,
   resztki, przyciski teardown, linie wrappera, log CP, dokładny powrót do fabryki).
 
-## Pakiety i wspólna karta eksperymentalna (2.2.2-rc.2)
+## Pakiety i wspólna karta eksperymentalna (2.2.2)
 
 - **Pakiety.** Każda karta instaluje listę pakietów. Opisy pakietów CP, AA i JAR-a wl są w `installer/packages.json`,
   WL ma własny `wlcp/package.json`. `build_sd.py` sprawdza te opisy i zapisuje po jednej linii `PKG` na pakiet do

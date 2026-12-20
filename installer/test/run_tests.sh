@@ -93,7 +93,7 @@ NAI=$(jid nai); NP=$(jid np); RG=$(jid rg); ZOOM=$(jid zoom); DN=$(jid dn); UI=$
 jf() { sed -n "s#^JAR_$1 [0-9a-f]* [0-9]* jars/##p" "$SDB/pmcp/pmcp.sh"; }
 NPF=$(jf np); RGF=$(jf rg); ZOOMF=$(jf zoom); DNF=$(jf dn); SLF=$(jf sl); UIF=$(jf ui)
 msha() { sed -n "s/^$1 \([0-9a-f]*\) .*/\1/p" "$SDB/pmcp/pmcp.sh"; }
-# 1. Install all's steps (since 2.2.2-rc.2 the card's package list: PKG lines marked yes, WL's own package left out)
+# 1. Install all's steps (since 2.2.2 the card's package list: PKG lines marked yes, WL's own package left out)
 ia_steps() { sed -n "/^PACKAGES='$/,/^'$/p" "$SDB/pmcp/pmcp.sh" | awk '$1=="PKG" && $6=="yes" && $3!="delegated" { s=$8; if ($9!="") s=s" "$9; print s }'; }
 # the dio_manager wrapper button 2 installs: pmcp-most's (writes the MOST owner; the only bridge since 2026-12-17)
 WR_LIVE=$(msha PMCP_MOST_WRAPPER)
@@ -848,8 +848,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.2.2-rc.2-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.2.2-rc.2-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.2.2-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.2.2-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in
@@ -2712,7 +2712,7 @@ PMCP_AA_CAPTURE_S=60
     fi   # [81]
 
     if want 80 17; then   # section [80], needs 17 (iall)
-    echo "[80] packages (2.2.2-rc.2): Install all = the package list, register INSTALLED, pkg-install (experimental cards)"
+    echo "[80] packages (2.2.2): Install all = the package list, register INSTALLED, pkg-install (experimental cards)"
     case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) _x80=yes ;; *) _x80=no ;; esac
     REGF="$U/carplaymaps/INSTALLED"
     # the tree without the register and /ramdisk (a simulated start and the action lock write there)

@@ -29,7 +29,7 @@ GIT_ONLY = {".git-blame-ignore-revs", ".gitattributes", ".github/FUNDING.yml",
             ".github/ISSUE_TEMPLATE/bug_report.md", ".gitignore"}
 MIB_ESD_SHA = "22739f7226f36d089e2e0485fe2b6874aba2ee6b7b57c807de7bc25c0fdc9121"   # M.I.B. 3.6.0 esd/Launcher-sda0.esd
 APPLEDOUBLE = b"\x00\x05\x16\x07"
-# install card files outside pmcp/ that replace or add to the M.I.B. tree; the joint experimental card (2.2.2-rc.2) also
+# install card files outside pmcp/ that replace or add to the M.I.B. tree; the joint experimental card (2.2.2) also
 # carries WL's card tree (wlcp/, WLCP_CARD_MANIFEST.txt, WLCP_README.txt)
 OVERLAY = {"BUILD-MANIFEST.txt", "PMCP_INSTRUKCJA.txt", "PMCP_PACKAGES.txt", "esd/Launcher-sda0.esd",
            "WLCP_CARD_MANIFEST.txt", "WLCP_README.txt"}

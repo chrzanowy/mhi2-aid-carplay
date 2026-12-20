@@ -153,7 +153,7 @@ case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*) XAA+=("map-install map-s
 grep -q '^AAX_FEEDER ' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && \
     XAA+=("map-install map-square-fps40" "aa-install" "aa-on-exp" "aa-install" "aa-on-exp" "aa-remove" "aa-on-exp" "restore")
 OWN+=("${XAA[@]}")
-# packages (2.2.2-rc.2, experimental cards: pkg-install): a package not in Install all (sl), an earlier np and rg in the set
+# packages (2.2.2, experimental cards: pkg-install): a package not in Install all (sl), an earlier np and rg in the set
 # (java-update through pkg-install np), rg-system already on; each with the register write (INSTALLED, tmp + mv)
 case "$(head -1 "$SDB/BUILD-MANIFEST.txt")" in *-exp-*)
     OWN+=("map-install map-square-fps40" "rg-system-on" "java-on rg" "java-on np" "pkg-install sl" "fx:java-old" "pkg-install np" \

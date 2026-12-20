@@ -3,27 +3,38 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased (2.2.2-rc.2)
+## v2.2.2 (date TBD)
 
-- **Wireless CarPlay: music is lowered during navigation prompts** (#11, WL bundle `202612182203`, WL source
-  3ac2086; public tag `wl-202612182203` is pushed by the WL project when this release is published). The phone's
-  duck/unduck requests reach the radio through `airplayd` and the `wl` JAR; both come from the same bundle.
-- **Packages and the register `INSTALLED`.** "1. Install all" now installs the card's package list. The steps are the
-  same as before, and a test compares the result. "Status" shows which packages, in which versions, a card installed.
+Tested by the user in the car on 2026-12-20 with the joint experimental card of this content.
+Everything since v2.2.1 (pre-releases v2.2.2-rc.1 and rc.2 included):
+
+- **Settings page: "Time on AID": Remaining time (default) / Arrival time.** Arrival time is computed in the car's
+  time (the head unit's clock plus the phone's remaining time), so it does not depend on the phone's time zone; 12/24 h
+  follows the radio. CarPlay only (wired and wireless). `pmcp-rg` 202612172334, `pmcp-ui` 202612182142.
+- **Wireless CarPlay: music is lowered during navigation prompts** (#11): the phone's duck/unduck requests reach the
+  radio through `airplayd` and the `wl` JAR, both from the same WL bundle.
+- **Wireless CarPlay: faster first connection.** When an AirPlay session ends before the phone starts streaming, the
+  phone is asked again to start CarPlay (after 1.5 s); `airplayd` reads the MFi certificate ahead while waiting.
+- **Wireless CarPlay: the radio's hotspot DHCP server (dnsmasq) stays as the factory starts it.** The "authoritative"
+  dnsmasq of v2.2.2-rc.1 is off by default: WL sets `DNSMASQ_AUTH_OFF` on every install. The RC rescue button "WL
+  dnsmasq authoritative off" of v2.2.2-rc.1 is therefore gone.
+- **"Status" fits the GEM screen.** Every line is at most 48 characters (GEM does not wrap), one fact per line, and the
+  first block lists the versions on the unit: CarPlay, WL, Android Auto, each Java package in load order, `lsd.sh`,
+  the MOST bridge, iAP2 driver and `gal`.
+- **Packages and the register `INSTALLED`.** "1. Install all" installs the card's package list (the same steps as
+  before; a test compares the result). "Status" shows which packages, in which versions, a card installed.
 - **Joint experimental card** (experimental only): the CarPlay installer and the WL project's card on one SD card.
-  WL's buttons are on the screen "WL". "1. Install all" installs wireless CarPlay too.
+  WL's buttons are on the screen "WL"; "1. Install all" installs wireless CarPlay too.
 - **pmcp-most is the only MOST bridge.** mathsls's bridge, its supervisor and its `dio_manager` wrapper are no longer
-  on the card, and the "Bridge: pmcp-most" / "Bridge: mathsls" buttons are gone ("Bridge status (read-only)" stays;
-  the experimental "MOST supervisor" buttons are gone too). An install of an earlier card with mathsls's bridge is
-  still recognised: "1. Install all" puts pmcp-most in place, says so, and removes mathsls's leftover copies and the
-  bridge choice. If you had chosen "Bridge: mathsls", you get pmcp-most. mathsls's CarPlay pairing files stay; credit
-  for them and for the wrapper that ours is based on is unchanged.
-- **No Android Auto output choice.** The feeder writes the map to MOST itself; the fallback through the CarPlay bridge
-  ("AA output" buttons, `pmcp.sh aa-output`) is gone. A saved `PMCP_AA_OUTPUT` line is dropped when Android Auto is
-  installed; the other AA switches are kept.
-- **"Teardown shim: off/on" on every card**, release cards too (`pmcp_advanced` → `diagnostics`), so the
-  `dio_manager` teardown shim of 2.2.1 can be switched off without removing everything.
-- The unused "Android Auto output" setting class is removed from `pmcp-ui` (`pmcp-ui` 202612182142, same page as 202612172335).
+  on the card, and the "Bridge: pmcp-most" / "Bridge: mathsls" buttons are gone ("Bridge status (read-only)" stays).
+  An install of an earlier card with mathsls's bridge is still recognised: "1. Install all" puts pmcp-most in place
+  and removes mathsls's leftover copies. mathsls's CarPlay pairing files stay; credit for them and for the wrapper
+  that ours is based on is unchanged.
+- **No Android Auto output choice.** The feeder writes the map to MOST itself; the "AA output" buttons and
+  `pmcp.sh aa-output` are gone. A saved `PMCP_AA_OUTPUT` line is dropped when Android Auto is installed.
+- **"Teardown shim: off/on" on every card**, release cards too (`pmcp_advanced` > `diagnostics`).
+- "Remove everything" on a card with wireless CarPlay refuses before taking WL off when CarPlay or Android Auto
+  could not be removed (nothing changes).
 
 ## v2.2.2-rc.1 (pre-release, 2026-12-18)
 

@@ -610,7 +610,7 @@ pkg_status() {
     else
         say "Installed packages: no register"
         say "  (nothing installed, or a card before"
-        say "  2.2.2-rc.2 installed it)"
+        say "  2.2.2 installed it)"
     fi
     # WL's own screen (joint card) installs and removes WL without this register: WL's status below is the live one
     if wl_card; then

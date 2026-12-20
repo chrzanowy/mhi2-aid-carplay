@@ -44,12 +44,12 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.2-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record; the teardown shim switches are on every card since 2026-12-17). Same payload otherwise, so it never forces
 # another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.2-rc.2-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.2-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 # the medium's path in the generated launcher (menu/*.sh, the esd file); pmcp.sh itself finds its files from its own path
 MEDIA_ROOT = "/net/mmx/fs/sda0"
@@ -773,7 +773,7 @@ BUTTON_NAMES = {"@@B_MAP@@": "1. Install all", "@@B_AA@@": "1. Install all", "@@
 if NO_TRIAL:   # release cards: 1 Install all, 2 Status, 3 Remove everything, 4 Delete saved logs (no Confirm, no Try again)
     BUTTON_NAMES.update({"@@B_CONFIRM@@": "Confirm (experimental cards only)", "@@B_RETRY@@": "Try again (experimental cards only)",
                          "@@B_REMOVE@@": "3. Remove everything", "@@B_LOGS@@": "main menu 4"})
-# The steps of 1. Install all up to 2.2.2-rc.1 (one list per card). Since 2.2.2-rc.2 Install all runs the card's package
+# The steps of 1. Install all up to 2.2.2-rc.1 (one list per card). Since 2.2.2 Install all runs the card's package
 # list (PACKAGES below); this list stays only as the build-time check that the package list gives the very same steps.
 INSTALL_ALL_STEPS = ["map-install " + START_VARIANT] + (["rg-system-on"] if "rg" in FW["packages"] else []) \
     + ["java-on " + n for n, _ in JAVA_PACKAGES if n != "sl"] + (["aa-install"] if HAS_AA else [])

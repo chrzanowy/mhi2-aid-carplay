@@ -2,7 +2,7 @@
 
 Status: **tested in the car (October 2026; v1.4 route guidance November 2026).** Code: [`installer/`](../../installer/).
 The SD build is made by `installer/build_sd.py` (the output directory holds `BUILD-MANIFEST.txt` with the hash of every file;
-the version shown in GEM is `pmcp-2.2.2-rc.2-mu1161-791-<build time YYYYMMDDHHMM>`, e.g. `pmcp-2.2.2-rc.2-mu1161-791-202611291244`; the suffix is the
+the version shown in GEM is `pmcp-2.2.2-mu1161-791-<build time YYYYMMDDHHMM>`, e.g. `pmcp-2.2.2-mu1161-791-202611291244`; the suffix is the
 local build time, not a hash). The install card is assembled by `installer/build_card_install.py`, the rescue card by
 `installer/build_rescue.py`.
 
@@ -267,7 +267,7 @@ unplug test without the WL receiver.
 - Tests: `run_tests.sh` section [57] (default install, an earlier card's mathsls install with and without the choice,
   leftovers, teardown buttons, wrapper lines, CarPlay log, restore exact).
 
-## Packages and the joint experimental card (2.2.2-rc.2)
+## Packages and the joint experimental card (2.2.2)
 
 - **Packages.** Every card installs a list of packages (`installer/packages.json` for CP, AA and the wl JAR, plus WL's own
   `wlcp/package.json`). `build_sd.py` checks the descriptors and writes one `PKG` line per package into `pmcp.sh`;
