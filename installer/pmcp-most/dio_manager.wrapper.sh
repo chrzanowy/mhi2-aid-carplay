@@ -66,9 +66,10 @@ fi
 # preloads the installed layout's copy with the physical size 240x144 mm * 100 / percent (core-aid90.so 267x160,
 # core-aid80.so 300x180; patches/mu1161/build_core.py SCALES) instead of core.so, from this phone connection on. The
 # copy is used only when all of this holds, else core.so exactly as before: the flag's first line is exactly 90 or 80,
-# the copy is there and not empty, AID_SCALE_SET (written by pmcp.sh after its own hash check, removed before any
-# core.so change) names the layout in VARIANT, and the factory sha1sum of the copy equals the SHA-1 in AID_SCALE_SET.
-# No flag or 100: nothing is read but the flag. Result: /ramdisk/pmcp-aid-scale (one line, the snapshot and
+# the copy is there and not empty, AID_SCALE_SET (written by pmcp.sh after its own hash check of the copies, removed
+# before core.so or a copy changes) names the layout in VARIANT, and the copy's size (ls -l) is the size in
+# AID_SCALE_SET. No hashing here (supervisor 2026-12-21: no qnet, no /net/rcc tool in the dio_manager start); the hash is
+# checked when pmcp.sh writes the copy. No flag or 100: nothing is read but the flag. Result: /ramdisk/pmcp-aid-scale (one line, the snapshot and
 # Status details show it) and launcher.log.
 AIDF=/mnt/persist/pmcp/AID_SCALE_CP
 AIDR=/ramdisk/pmcp-aid-scale
@@ -83,22 +84,18 @@ aid_pick() {
     esac
     F="$ROOT/core-aid$P.so"
     test -f "$F" && test -s "$F" && test -r "$F" || { echo "scale=100 why=copy-missing want=$P"; return 0; }
-    V=; TV=; S=
+    V=; TV=; S=; Z=
     test -f "$ROOT/VARIANT" && read V < "$ROOT/VARIANT"
     if test -f "$ROOT/AID_SCALE_SET"; then
         while read K A B; do
-            case "$K" in variant) TV=$A ;; "$P") S=$A ;; esac
+            case "$K" in variant) TV=$A ;; "$P") S=$A; Z=$B ;; esac
         done < "$ROOT/AID_SCALE_SET"
     fi
     test -n "$V" && test "$TV" = "$V" || { echo "scale=100 why=set-not-this-layout want=$P"; return 0; }
     case "$S" in ""|*[!0-9a-f]*) echo "scale=100 why=set-invalid want=$P"; return 0 ;; esac
-    H=
-    for T in /usr/bin/sha1sum /net/rcc/usr/bin/sha1sum; do
-        if test -x "$T"; then H=$("$T" "$F" 2>/dev/null); break; fi
-    done
-    set -- $H
-    test -n "$1" || { echo "scale=100 why=no-hash want=$P"; return 0; }
-    test "$1" = "$S" || { echo "scale=100 why=hash-mismatch want=$P"; return 0; }
+    case "$Z" in ""|*[!0-9]*) echo "scale=100 why=set-invalid want=$P"; return 0 ;; esac
+    set -- $(ls -l "$F" 2>/dev/null)
+    test "$5" = "$Z" || { echo "scale=100 why=size-mismatch want=$P"; return 0; }
     echo "scale=$P core=core-aid$P.so layout=$V"
 }
 # in a subshell without LD_PRELOAD, its errors dropped

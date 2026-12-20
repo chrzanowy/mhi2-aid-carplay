@@ -108,7 +108,7 @@ Strumień ma 800×480 i leży 1:1 na panelu AID. Safe area: x / y / szerokość 
 Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podmienia jeden plik (`core.so`) i wymaga restartu.
 Zainstalowany wariant ma też dwie kopie z rozmiarem 267×160 mm i 300×180 mm (`core-aid90.so`, `core-aid80.so`): wiersz
 „AID map scale (CarPlay)” strony ustawień (90 % / 80 %) sprawia, że wrapper `dio_manager` od następnego podłączenia telefonu
-ładuje jedną z nich po sprawdzeniu hasha; gdy czegoś brakuje albo się nie zgadza, ładuje `core.so` jak dotąd.
+ładuje jedną z nich (instalator sprawdza je hashem); gdy czegoś brakuje albo się nie zgadza, ładuje `core.so` jak dotąd.
 
 ## Pobieranie i instalacja
 

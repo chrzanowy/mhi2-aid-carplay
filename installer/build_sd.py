@@ -347,8 +347,9 @@ if PROFILE_ID == "MU1161":
         # 2026-12-16: automatic CarPlay snapshot cp-auto.txt (+ .1, .2) in the log root, written by the dio exit watcher
         # 2026-12-20: AID map scale: preloads core-aid90.so / core-aid80.so for AID_SCALE_CP when verified, else core.so;
         # /ramdisk/pmcp-aid-scale (in the snapshot)
+        # 2026-12-21 (supervisor): no hashing at start (no /net/rcc tool), the copy's size against AID_SCALE_SET
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "3b56f0f0c7555cec6fc02a90fd9ef5a0739d51ffb5810ab68c18d1732973e5c4", 14519,
+                              "3e5b4f1fe9ea1edfdbd761357158d4e552b8ccbc06b95c3ad74d6b9feb66222d", 14579,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the

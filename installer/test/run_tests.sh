@@ -2471,26 +2471,19 @@ PYEOF
         done
     done
     [ -z "$_bad" ] && ok "card: 90 % and 80 % copy of every layout, pinned, only the physical size differs" || bad "scale copies:$_bad"
-    cat > "$W/fake-sha1" <<'SHEOF'
-#!/bin/sh
-shasum -a 1 "$1"
-SHEOF
-    printf '#!/bin/sh\nexit 1\n' > "$W/fail-sha1"; chmod 755 "$W/fake-sha1" "$W/fail-sha1"
-    # one start of the live wrapper (flag, ramdisk and carplaymaps in the fake unit, the factory sha1sum replaced by
-    # shasum, or by $1); prints the preload and the arguments dio_manager would get
+    # one start of the live wrapper (flag, ramdisk and carplaymaps in the fake unit); prints the preload and the
+    # arguments dio_manager would get
     aid_dio() {
         rm -rf "$W/as-logs"; mkdir -p "$W/as-logs" "$W/unit/ramdisk"
         sed -e "s#/mnt/app/carplaymaps#$CM#g" -e "s#/ramdisk/#$W/unit/ramdisk/#g" -e "s#/mnt/persist/pmcp/#$W/unit/mnt/persist/pmcp/#g" \
             -e 's#^        "$SUPERVISOR" >/dev/null 2>&1$#        :#' -e 's#^            "$PAIR_HELPER" --server >/dev/null 2>&1$#            :#' \
-            -e "s#^    for T in /usr/bin/sha1sum /net/rcc/usr/bin/sha1sum; do\$#    for T in ${1:-$W/fake-sha1}; do#" \
             -e 's|^exec "$REAL" "$@"|echo "preload=$LD_PRELOAD args=$#:$1:$2"; exit 0|' "$LDIO" > "$W/dio-as.sh"
-        grep -q "for T in ${1:-$W/fake-sha1}; do" "$W/dio-as.sh" || echo "TOOL-LINE-NOT-REPLACED"
         env -u LD_PRELOAD PMCP_LOG_ROOT="$W/as-logs" $SH "$W/dio-as.sh" a1 "b 2" 2>&1 | tail -1
     }
-    # aid_case LABEL WANT(core.so|core-aid90.so|core-aid80.so) RESULT-PATTERN [TOOL]
+    # aid_case LABEL WANT(core.so|core-aid90.so|core-aid80.so) RESULT-PATTERN
     aid_case() {
         rm -f "$W/unit/ramdisk/pmcp-aid-scale"
-        o=$(aid_dio "${4:-}"); r=$(cat "$W/unit/ramdisk/pmcp-aid-scale" 2>/dev/null)
+        o=$(aid_dio); r=$(cat "$W/unit/ramdisk/pmcp-aid-scale" 2>/dev/null)
         case "$o" in
             *"$CM/$2:"*"args=2:a1:b 2") case "$r" in $3) ok "$1: $2 ($r)" ;; *) bad "$1: result '$r' (wanted $3)" ;; esac ;;
             *) bad "$1: wanted $2, got: $o" ;;
@@ -2510,6 +2503,8 @@ SHEOF
     grep -q 'pmcp-aid-scale' "$LDIO" && ok "live wrapper has the AID map scale block" || bad "live wrapper without the scale block"
     grep -Eq '(^|[^a-z_-])(printf|tr|cut)( |$)' "$LDIO" && bad "wrapper uses printf/tr/cut" || ok "wrapper: no printf, tr, cut"
     bash --posix -n "$LDIO" 2>/dev/null && ok "wrapper: bash --posix -n" || bad "wrapper: posix syntax"
+    grep -v '^ *#' "$LDIO" | grep -q 'sha1sum\|/net/rcc\|shasum' && bad "wrapper hashes at start (sha1sum or /net/rcc)" \
+        || ok "wrapper: no hashing, no /net/rcc tool in the dio_manager start (supervisor 2026-12-21)"
     rm -rf "$W/unit/mnt/persist/pmcp"
     aid_case "no flag" core.so "scale=100 why=no-flag"
     grep -q '^aid-scale=100 why=no-flag$' "$W/as-logs/launcher.log" && ok "launcher.log: aid-scale=100 why=no-flag" || bad "launcher.log: $(cat "$W/as-logs/launcher.log" 2>&1)"
@@ -2528,18 +2523,18 @@ SHEOF
     # every broken or unverified piece: core.so, dio_manager still starts with its arguments
     mv "$CM/core-aid90.so" "$W/c90"; aid_case "copy missing" core.so "scale=100 why=copy-missing want=90"
     : > "$CM/core-aid90.so"; aid_case "copy empty" core.so "scale=100 why=copy-missing want=90"
-    cp "$W/c90" "$CM/core-aid90.so"; printf x >> "$CM/core-aid90.so"; aid_case "copy changed (one byte more)" core.so "scale=100 why=hash-mismatch want=90"
-    cp "$W/c90" "$CM/core-aid90.so"; cp "$CM/core-aid80.so" "$W/c80"; cp "$W/c80" "$CM/core-aid90.so"
-    aid_case "copy of the other scale" core.so "scale=100 why=hash-mismatch want=90"
+    cp "$W/c90" "$CM/core-aid90.so"; printf x >> "$CM/core-aid90.so"; aid_case "copy one byte longer" core.so "scale=100 why=size-mismatch want=90"
+    head -c 1000 "$W/c90" > "$CM/core-aid90.so"; aid_case "copy cut short" core.so "scale=100 why=size-mismatch want=90"
     cp "$W/c90" "$CM/core-aid90.so"; cp "$CM/AID_SCALE_SET" "$W/set"
     rm -f "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET missing" core.so "scale=100 why=set-not-this-layout want=90"
     sed "s/^variant .*/variant map-square-fps40/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET of another layout" core.so "scale=100 why=set-not-this-layout want=90"
     grep -v '^90 ' "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET without the 90 line" core.so "scale=100 why=set-invalid want=90"
     sed "s/^90 [0-9a-f]*/90 XYZ/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET with a bad SHA-1" core.so "scale=100 why=set-invalid want=90"
+    sed "s/^\(90 [0-9a-f]*\) .*/\1 75x99/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET size not a number" core.so "scale=100 why=set-invalid want=90"
+    sed "s/^\(90 [0-9a-f]*\) .*/\1/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET without the size" core.so "scale=100 why=set-invalid want=90"
+    sed "s/^\(90 [0-9a-f]*\) .*/\1 75100/" "$W/set" > "$CM/AID_SCALE_SET"; aid_case "AID_SCALE_SET with another size" core.so "scale=100 why=size-mismatch want=90"
     cp "$W/set" "$CM/AID_SCALE_SET"; mv "$CM/VARIANT" "$W/variant"; aid_case "VARIANT missing" core.so "scale=100 why=set-not-this-layout want=90"
     mv "$W/variant" "$CM/VARIANT"
-    aid_case "no sha1sum on the unit" core.so "scale=100 why=no-hash want=90" "$W/no-such-tool"
-    aid_case "sha1sum fails" core.so "scale=100 why=no-hash want=90" "$W/fail-sha1"
     aid_case "all intact again" core-aid90.so "scale=90 *"
     chmod 000 "$W/unit/ramdisk"; o=$(aid_dio); chmod 755 "$W/unit/ramdisk"
     case "$o" in *"$CM/core-aid90.so:"*"args=2:a1:b 2") ok "ramdisk not writable: the choice stands, dio_manager starts" ;; *) bad "ramdisk not writable: $o" ;; esac

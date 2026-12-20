@@ -109,7 +109,7 @@ The stream is 800×480 and lies 1:1 on the AID panel. Safe area values are x / y
 All variants declare a physical size of 240×144 mm. Switching a variant swaps one file (`core.so`) and needs a restart.
 The installed variant also has two copies that declare 267×160 mm and 300×180 mm (`core-aid90.so`, `core-aid80.so`): the
 settings page row "AID map scale (CarPlay)" (90 % / 80 %) makes the `dio_manager` wrapper load one of them from the next
-phone connection on, after a hash check; anything missing or not verified loads `core.so` as before.
+phone connection on (the installer verifies them by hash); anything missing or not matching loads `core.so` as before.
 
 ## Download and install
 
