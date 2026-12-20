@@ -66,6 +66,14 @@ Left out on purpose: mathsls's `libcardshim.so` (`zoomFactor` 1.5, display `prop
 takes only mathsls's safe-area layout, not their whole configuration.
 
 `core.so` variants (`switch` changes only this file, then restart, no "2. Confirm"), all built by `build_core.py`, all 240×144 mm.
+AID map scale (settings page row "AID map scale (CarPlay)", `/mnt/persist/pmcp/AID_SCALE_CP` 90 / 80): the installed
+variant also has `core-aid90.so` (267×160 mm) and `core-aid80.so` (300×180 mm), verified by hash when written, with
+`AID_SCALE_SET` (variant, SHA-1 and size of each copy) and `FEATURES` (`features aid-scale`, the settings page's marker).
+The `dio_manager` wrapper loads a copy from the next phone connection on when the copy is there, `AID_SCALE_SET` names
+the variant in `VARIANT` and the size matches; anything else loads `core.so`. `switch` stages and checks the new variant's
+copies before anything changes, and `AID_SCALE_SET`/`FEATURES` are removed while `core.so` changes. `switch` to the
+variant already installed answers `SWITCH_ALREADY_<variant>` and changes nothing: missing copies (an install of an earlier
+card) are added by "1. Install all" (main menu 2, `map-install`).
 Safe area = x / y / width / height on the 800×480 stream:
 
 | Variant | URL | Safe area | Description |

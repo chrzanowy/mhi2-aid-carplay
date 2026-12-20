@@ -66,7 +66,14 @@ Celowo pominięte: `libcardshim.so` mathsls (`zoomFactor` 1.5, `properties`/`uid
 więc tylko układ safe area mathsls, nie całą ich konfigurację.
 
 Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „2. Confirm”), wszystkie z `build_core.py`, wszystkie
-240×144 mm. Safe area = x / y / szerokość / wysokość na strumieniu 800×480:
+240×144 mm. Skala mapy AID (wiersz „AID map scale (CarPlay)” strony ustawień, `/mnt/persist/pmcp/AID_SCALE_CP` 90 / 80):
+zainstalowany wariant ma też `core-aid90.so` (267×160 mm) i `core-aid80.so` (300×180 mm), sprawdzone hashem przy zapisie,
+z `AID_SCALE_SET` (wariant, SHA-1 i rozmiar każdej kopii) i `FEATURES` (`features aid-scale`, znacznik dla strony ustawień).
+Wrapper `dio_manager` od następnego podłączenia telefonu ładuje kopię, gdy jest, `AID_SCALE_SET` nazywa wariant z `VARIANT`
+i rozmiar się zgadza; w każdym innym przypadku `core.so`. `switch` sprawdza i przygotowuje kopie nowego wariantu, zanim
+cokolwiek zmieni; na czas zmiany `core.so` `AID_SCALE_SET`/`FEATURES` są usunięte. `switch` na już zainstalowany wariant
+odpowiada `SWITCH_ALREADY_<wariant>` i nic nie zmienia: brakujące kopie (instalacja ze starszej karty) dokłada
+„1. Install all” (menu główne 2, `map-install`). Safe area = x / y / szerokość / wysokość na strumieniu 800×480:
 
 | Wariant | URL | Safe area | Opis |
 |---|---|---|---|

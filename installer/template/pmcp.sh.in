@@ -2095,8 +2095,10 @@ do_switch() {
     [ "$MAPOK" = yes ] || fail "SWITCH_NEEDS_PMCP_INSTALL_STATE_$STATE"
     set -- `manifest_get "$key"`; C_SHA=$1; C_SIZE=$2; C_PATH=$3
     check "$PAYLOAD/$C_PATH" "$C_SHA" "$C_SIZE" "$key"
-    # same map already active: nothing to do (main menu 2 answers "already installed" itself)
+    # same map already active: nothing to do (main menu 2 answers "already installed" itself, and adds missing AID map
+    # scale copies)
     if [ "`cat "$ROOT/VARIANT" 2>/dev/null`" = "$ARG" ] && matches "$ROOT/core.so" "$C_SHA" "$C_SIZE"; then
+        say "Layout $ARG is already in place; missing AID map scale copies are added by $B_MAP"
         fail "SWITCH_ALREADY_$ARG"
     fi
     # the layout's AID map scale copies on the card, before anything on the unit changes
