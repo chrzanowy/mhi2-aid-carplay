@@ -11,6 +11,13 @@
 #define PMCP_SCALE_HIDDEN __attribute__((visibility("hidden")))
 /* The percent the file asks for: 100 (file "100", absent or invalid), 90 or 80. *why: "absent", "invalid" or "file". */
 PMCP_SCALE_HIDDEN unsigned pmcp_scale_percent(const char **why);
+/*
+ * The manoeuvre card's place for a smaller step: GAL_PMCP_INSETS_90 / GAL_PMCP_INSETS_80 in gal-hook-gamma.conf hold
+ * "top,bottom,left,right" (pixels of the 800x480 frame, sent to the phone as UiConfig contentInsets, as
+ * GAL_SECONDARY_INSETS). Returns 1 and fills out[4] when value has exactly four numbers that leave room in a
+ * width x height frame (top + bottom < height, left + right < width), else 0 (the base insets stay).
+ */
+PMCP_SCALE_HIDDEN int pmcp_scale_insets(const char *value, unsigned width, unsigned height, unsigned out[4]);
 /* dpi * percent / 100, rounded half up; dpi unchanged at 100 or when dpi is 0. */
 PMCP_SCALE_HIDDEN unsigned pmcp_scale_dpi(unsigned dpi, unsigned percent);
 #endif
