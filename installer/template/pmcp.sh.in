@@ -1890,23 +1890,56 @@ scale_off() {
     [ ! -e "$ROOT/FEATURES" ] && [ ! -e "$ROOT/AID_SCALE_SET" ] || fail "AID_SCALE_SET_REMOVE_FAILED"
 }
 
-# scale_put: the copies of the layout in VARIANT (staged, verified, renamed), then AID_SCALE_SET and FEATURES. A card
-# without them for this layout: only the old ones go (core.so stays in use). Needs remount_rw.
+# scale_check_payload LAYOUT: both copies of LAYOUT on the card verify (a card without them: nothing to check). Before
+# anything on the unit changes.
+scale_check_payload() {
+    _sc_v=$1
+    [ "`scale_keys "$_sc_v"`" = yes ] || return 0
+    for _sc_p in $AID_SCALES; do
+        set -- `manifest_get "AID${_sc_p}_$_sc_v"`
+        check "$PAYLOAD/$3" "$1" "$2" "AID${_sc_p}_$_sc_v"
+    done
+}
+
+# scale_stage LAYOUT: both copies of LAYOUT as core-aidNN.so.pmcp-new, verified (nothing live changes). Needs remount_rw.
+scale_stage() {
+    _sg_v=$1
+    rm -f "$ROOT"/core-aid*.so.pmcp-new 2>/dev/null
+    [ "`scale_keys "$_sg_v"`" = yes ] || return 0
+    for _sg_p in $AID_SCALES; do
+        set -- `manifest_get "AID${_sg_p}_$_sg_v"`
+        cp "$PAYLOAD/$3" "$ROOT/core-aid$_sg_p.so.pmcp-new" && chmod 644 "$ROOT/core-aid$_sg_p.so.pmcp-new" \
+            || { rm -f "$ROOT"/core-aid*.so.pmcp-new; fail "AID${_sg_p}_STAGE_FAILED"; }
+        check "$ROOT/core-aid$_sg_p.so.pmcp-new" "$1" "$2" "STAGED_AID$_sg_p"
+    done
+}
+
+# scale_commit: after scale_off and core.so/VARIANT, the staged copies of the layout in VARIANT renamed into place, then
+# AID_SCALE_SET and FEATURES. A card without copies for this layout: the old copies go, core.so stays in use.
+scale_commit() {
+    _sm_v=`cat "$ROOT/VARIANT" 2>/dev/null`
+    if [ -z "`variant_key "$_sm_v"`" ] || [ "`scale_keys "$_sm_v"`" != yes ]; then
+        rm -f "$ROOT"/core-aid*.so "$ROOT"/core-aid*.so.pmcp-new 2>/dev/null
+        say "  AID map scale: no copies for layout $_sm_v on this card (CarPlay uses 100 %)"
+        return 0
+    fi
+    for _sm_p in $AID_SCALES; do
+        mv -f "$ROOT/core-aid$_sm_p.so.pmcp-new" "$ROOT/core-aid$_sm_p.so" \
+            || { rm -f "$ROOT"/core-aid*.so.pmcp-new; fail "AID${_sm_p}_ACTIVATION_FAILED_CORE_SO_IN_USE"; }
+    done
+    scale_write "$ROOT" "$_sm_v"
+    scale_ok || fail "POST_AID_SCALE_SET"
+}
+
+# scale_put: the copies of the layout in VARIANT when they are not this card's (main menu 2 on the same layout). Needs
+# remount_rw.
 scale_put() {
     scale_ok && return 0
     _sq_v=`cat "$ROOT/VARIANT" 2>/dev/null`
+    scale_check_payload "$_sq_v"
+    scale_stage "$_sq_v"
     scale_off
-    if [ -z "`variant_key "$_sq_v"`" ] || [ "`scale_keys "$_sq_v"`" != yes ]; then
-        rm -f "$ROOT"/core-aid*.so 2>/dev/null
-        say "  AID map scale: no copies for layout $_sq_v on this card (CarPlay uses 100 %)"
-        return 0
-    fi
-    for _sq_p in $AID_SCALES; do
-        set -- `manifest_get "AID${_sq_p}_$_sq_v"`
-        map_put "$3" "core-aid$_sq_p.so" "$1" "$2" 644 "AID$_sq_p"
-    done
-    scale_write "$ROOT" "$_sq_v"
-    scale_ok || fail "POST_AID_SCALE_SET"
+    scale_commit
 }
 
 do_verify() {
@@ -2066,19 +2099,22 @@ do_switch() {
     if [ "`cat "$ROOT/VARIANT" 2>/dev/null`" = "$ARG" ] && matches "$ROOT/core.so" "$C_SHA" "$C_SIZE"; then
         fail "SWITCH_ALREADY_$ARG"
     fi
+    # the layout's AID map scale copies on the card, before anything on the unit changes
+    scale_check_payload "$ARG"
     remount_rw
     # A251: nothing is stopped. The running dio_manager keeps the core.so it loaded (a rename leaves that file alone);
     # the new layout takes effect at the next unit start, which this switch asks for anyway.
     cp "$PAYLOAD/$C_PATH" "$ROOT/core.so.pmcp-new" || fail "CORE_STAGE_FAILED"
     chmod 644 "$ROOT/core.so.pmcp-new" || fail "CHMOD_FAILED"
     check "$ROOT/core.so.pmcp-new" "$C_SHA" "$C_SIZE" STAGED_CORE
-    # the AID map scale copies of the old layout are out of use before core.so changes; scale_put brings the new ones
+    scale_stage "$ARG"
+    # the AID map scale copies of the old layout are out of use before core.so changes; scale_commit brings the new ones
     scale_off
     mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so" 2>/dev/null || { stop_runtime; mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so"; } \
         || fail "CORE_ACTIVATION_FAILED"
     echo "$ARG" > "$ROOT/VARIANT"
     matches "$ROOT/core.so" "$C_SHA" "$C_SIZE" || fail "POST_SWITCH_CORE"
-    scale_put
+    scale_commit
     flush
     say "PMCP_SWITCH_OK variant=$ARG"
     say "A full unit reboot is required."
@@ -2205,10 +2241,13 @@ map_overwrite() {
     done <<EOF
 $MANIFEST
 EOF
+    # the AID map scale copies staged and verified before core.so changes, out of use while it does
+    scale_check_payload "$ARG"
+    scale_stage "$ARG"
     scale_off
     map_put "$_mo_c_path" core.so "$_mo_c_sha" "$_mo_c_size" 644 CORE
     echo "$ARG" > "$ROOT/VARIANT" || fail "VARIANT_WRITE_FAILED"
-    scale_put
+    scale_commit
     bridge_check_payload
     bridge_mathsls_note
     bridge_apply
