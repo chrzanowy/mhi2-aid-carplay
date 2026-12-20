@@ -313,6 +313,10 @@ PAYLOAD_BY_PROFILE["MU1161"].update({
     "AA_HOOK_CONF": (PROJ / "aa/unit/gal-hook-gamma.conf", "716516eb36b50f7b7230ff36ad8057713ba2b1c97c2fd0b55afe2c8f17559173", 1839, "aa/gal-hook.conf"),
     # feeder v24: direct-only settings (start hold PMCP_AA_SYNC_HOLD_MS=1500 = v14-v23's direct hold); was 08daec96
     "AA_MODE": (PROJ / "aa/unit/feeder-gamma.conf", "40a93c80319e8508da298163a245fbfa64e493f77ac61e515ee369671d528c9f", 844, "aa/feeder.conf"),
+    # AA package 202612202332 (aa/package.json): AA's flag descriptor (FLAGS 1, aa/unit/aa_flags.py) for the experimental
+    # "Flags and settings (read-only)"; installed as carplaymaps/aa/FLAGS (644) with the set and on every AA install, also
+    # when the set id stays (metadata: not part of the set id, no trial; a failed copy never fails the AA install)
+    "AA_FLAGS": (PROJ / "aa/unit/FLAGS", "de47bd1c075a97ff51c2ce6d335adbefeb7a2f23cdf01ec983983243622cc791", 1168, "aa/FLAGS"),
 })
 # pmcp-most (bridge/, docs 23-wlasny-most.md): our build of the MOST bridge, every MU1161 card since v2.0 (A227); the only
 # bridge since 2026-12-17 (user: mathsls's bridge, its "Bridge: mathsls" switch and most-sup removed). Prebuilt and pinned

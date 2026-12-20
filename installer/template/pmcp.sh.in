@@ -1130,6 +1130,23 @@ aa_state() {
     return 0
 }
 
+# aa_flags_put: carplaymaps/aa/FLAGS is this card's AA flag list (aa/unit/FLAGS; metadata: not part of the set id, no
+# trial). Best effort: a failure says so and never fails the AA install (the set works without it). Needs remount_rw.
+aa_flags_put() {
+    set -- `manifest_get AA_FLAGS`
+    [ -n "$1" ] && [ -d "$AADIR" ] || return 0
+    matches "$AADIR/FLAGS" "$1" "$2" && return 0
+    rm -f "$AADIR/FLAGS.pmcp-new" 2>/dev/null
+    if cp "$PAYLOAD/$3" "$AADIR/FLAGS.pmcp-new" 2>/dev/null && chmod 644 "$AADIR/FLAGS.pmcp-new" 2>/dev/null \
+        && matches "$AADIR/FLAGS.pmcp-new" "$1" "$2" && mv -f "$AADIR/FLAGS.pmcp-new" "$AADIR/FLAGS" 2>/dev/null; then
+        say "  AA flag list: carplaymaps/aa/FLAGS"
+    else
+        rm -f "$AADIR/FLAGS.pmcp-new" 2>/dev/null
+        say "  note: AA flag list not written (Android Auto works without it)"
+    fi
+    return 0
+}
+
 aa_check_payload() {    # [gammax]: the experimental feeder too
     _p_x=""; [ "$1" = gammax ] && _p_x=AAX_FEEDER
     for _p_k in AA_WRAPPER AA_HOOK AA_DMDT_FLUSH AA_FEEDER AA_HOOK_CONF AA_MODE $_p_x; do
@@ -1255,6 +1272,7 @@ do_aa_on() {
         aa_off
         fail "POST_AA_ON_STATE_${AASYS}_${AAMODE}_ROLLED_BACK"
     fi
+    aa_flags_put
     flush
     say "PMCP_AA_ON_OK mode=$ARG set=$SET"
     [ "$ARG" = gammax ] && say "EXPERIMENTAL Android Auto set (aa_advanced). Main menu 3 goes back to the stable set."
@@ -1286,6 +1304,9 @@ do_aa_install() {    # [gammax]: aa-on-exp, the experimental set of an experimen
     firmware_identity
     detect_state
     if [ "$AASYS" = on ] && [ "$AAMODE" = $_n_t ]; then
+        # the set id stays: only the flag list (metadata, no trial) when it is not this card's
+        set -- `manifest_get AA_FLAGS`
+        if [ -n "$1" ] && ! matches "$AADIR/FLAGS" "$1" "$2"; then ( remount_rw ) >/dev/null 2>&1; aa_flags_put; flush; fi
         say "PMCP_AA_INSTALL_OK (already installed: this card's Android Auto set `aa_set_id $_n_t`, nothing changed)"
         return 0
     fi

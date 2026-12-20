@@ -1324,6 +1324,8 @@ PEOF
         && ok "feeder settings (v24): MOST, start sync 1.5 s, no pacing/KF/output keys" || bad "feeder.conf"
     [ -x "$AAD/aa-most-feeder" ] && [ -x "$AAD/gal.real" ] && [ ! -e "$U/carplaymaps/.aa-new" ] && ok "executables, no staging leftovers" || bad "aa files"
     case "$(cat "$AAD/AA_BOOT")" in gamma-7e1c0eba-*-716516eb) ok "set id gamma-hook-feeder-conf" ;; *) bad "AA_BOOT $(cat "$AAD/AA_BOOT")" ;; esac
+    [ "$(h "$AAD/FLAGS")" = "$(msha AA_FLAGS)" ] && [ "$(msha AA_FLAGS)" = "$(h "$PROJ/aa/unit/FLAGS")" ] && [ ! -x "$AAD/FLAGS" ] \
+        && ok "AA flag list aa/FLAGS (aa/unit/FLAGS, 644)" || bad "aa/FLAGS"
     run status-details; expect_out "Unit state: VIDEO" "still VIDEO with AA"; expect_out "Android Auto: on mode=gamma" "status: AA on"
     run aa-on; rc_is 1; expect_out "AA_ALREADY_ON" "second aa-on refused"
     run aa-confirm; rc_is 1; expect_out "AA_NO_TRIAL_YET" "confirm before any AA connection refused"

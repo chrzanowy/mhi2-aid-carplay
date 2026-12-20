@@ -25,5 +25,5 @@
    "step": "java-on wl", "requires": ["map"], "restart": "unit", "install_all": true, "files": ["JAR_wl", "LSD_JAVA"]},
   {"id": "aa", "provider": "AA", "kind": "ours", "label": "Android Auto: gal wrapper, hook, feeder, settings",
    "step": "aa-install", "requires": ["map"], "restart": "phone", "install_all": true,
-   "files": ["AA_WRAPPER", "AA_HOOK", "AA_DMDT_FLUSH", "AA_FEEDER", "AA_HOOK_CONF", "AA_MODE"]}
+   "files": ["AA_WRAPPER", "AA_HOOK", "AA_DMDT_FLUSH", "AA_FEEDER", "AA_HOOK_CONF", "AA_MODE", "AA_FLAGS?"]}
  ]}
