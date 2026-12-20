@@ -1,0 +1,22 @@
+FLAGS 1
+pkg|aa|hook-07361db-pmcp-g4 feeder-202612172300
+feature|aid-scale
+feature|aid-map-off
+flag|aa-off|/mnt/persist/pmcp/AA_DISABLED|kill|on|AA hook off, factory gal
+flag|aa-capture|/mnt/persist/pmcp/aa-capture|enable|off|AAP 1.7 dump on next start (one-shot)
+known|/mnt/persist/pmcp/aa-extra.conf
+known|/mnt/persist/pmcp/aa-extra.conf.pmcp-new
+known|/mnt/persist/pmcp/aa-ok.*
+known|/mnt/persist/pmcp/aa-trial.*
+known|/mnt/persist/pmcp/aa-stream.h264*
+conf|/mnt/persist/pmcp/aa-extra.conf|PMCP_AA_SEC_REASSERT|0
+conf|/mnt/persist/pmcp/aa-extra.conf|PMCP_AA_KEEPALIVE_MS|1000
+conf|/mnt/persist/pmcp/aa-extra.conf|PMCP_AA_CAPTURE_S|0
+conf|/mnt/app/carplaymaps/aa/feeder.conf|PMCP_AA_MODE|analyze
+conf|/mnt/app/carplaymaps/aa/feeder.conf|PMCP_AA_SYNC_HOLD_MS|0
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_DUALSCREEN_AAP_MINOR|none
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_SECONDARY_DPI|140
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_SECONDARY_INSETS|40,40,127,127
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_PMCP_INSETS_90|base
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_PMCP_INSETS_80|base
+conf|/mnt/app/carplaymaps/aa/gal-hook.conf|GAL_PMCP_RG|0

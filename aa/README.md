@@ -79,6 +79,21 @@ CarPlay).
 - (Ring output, history) CarPlay's producer kept the 16 MB ring file mapped, so deleting it filled `/ramdisk`.
 - Full Google Maps navigation messages need protocol 1.7.
 
+## AA package for the installer
+
+AA delivers one package to the CP installer (contract `per-package-install.md`, CP owns the installer and the cards):
+`aa/package.json` lists every file of the AA set with its payload key, source, card path, sha256, size and mode, plus
+the version (`YYYYMMDDHHMM`), the components (hook tag, feeder version) and the set id the installer will compute.
+`aa/unit/FLAGS` (made by `aa/unit/aa_flags.py`, checked against the code by `aa/unit/test_aa_flags.py`) is the flag
+descriptor CP's experimental "Flags and settings (read-only)" button reads on the unit (`carplaymaps/aa/FLAGS`).
+
+```
+python3 -I aa/make_package.py YYYYMMDDHHMM   # after any change of an AA file: FLAGS + package.json from the files
+python3 -I aa/make_package.py --check        # package.json and FLAGS still match the files
+```
+
+CP pins the keys from `package.json` in `installer/build_sd.py` and builds the card.
+
 ## Host tests and build
 
 ```
