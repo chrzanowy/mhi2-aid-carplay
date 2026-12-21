@@ -3,6 +3,16 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+
+## v2.2.3-rc.1 (pre-release, 2026-12-21)
+
+Stable v2.2.2 plus one change, for testing:
+
+- **Wireless CarPlay: navigation prompts lower CarPlay music instead of pausing it** (WL bundle 202612211350). When
+  CarPlay music plays, the wireless receiver lowers the music itself during the prompt, like the cable does in some cars
+  (#11). When a car source plays (FM, USB, Bluetooth), the radio mutes it for the prompt as before. Not yet tested in a
+  car. To go back: "1. Install all" from the v2.2.2 card.
+
 ## v2.2.2 (2026-12-20)
 
 Tested by the user in the car on 2026-12-20 with the joint experimental card of this content.

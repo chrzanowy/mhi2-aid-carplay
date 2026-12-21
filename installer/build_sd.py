@@ -147,7 +147,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2.2.2 stable (user 2026-12-20): WL bundle 202612201429 (WL dd47dda, tag wl-202612201429 after the user's "tak") =
 # 202612182203 (ducking confirmed in the car 2026-12-20) + every WL install creates DNSMASQ_AUTH_OFF (dnsmasq-auth off by
 # default; car logs showed two dnsmasq processes); JAR b99ee5f5, airplayd and wlcpd byte-identical to 202612182203.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612201429.tar", "bdfa6fe61728cae0bc17588fdfd5539a36f9226dace169a903dbff0423d76453", 1648640)
+# 2.2.3-rc.1 (user 2026-12-21, for the tester of #11): WL bundle 202612211350 (WL 0f29d62, branch duck-only from dd47dda)
+# = 202612201429 + soft ducking only (CarPlay music lowered by airplayd, duck volume in dB; car sources keep the factory
+# relay; duck_mode soft/factory/off in airplayd-tune.conf); airplayd df4ca1d3, JAR b99ee5f5 and wlcpd unchanged.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612211350.tar", "b40858e6a906ffe3568f45a3f1c863ca4c085008f4d9b27f9b939a8f11af411e", 1658880)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
