@@ -60,7 +60,8 @@
 #   pmcp.sh speedlimit-mode MODE  optional native VW limit (package sl): off (default); turnto = before the street that rg
 #                               writes to TurnToInfo (needs rg); street = trial, in CurrentPositionInfo only
 #   pmcp.sh speedlimit-status   read-only saved mode and native-limit reader snapshot
-#   pmcp.sh restore             back to the exact factory files
+#   pmcp.sh restore             back to the exact factory files (another known mod: taken over first, like install-all)
+#   pmcp.sh takeover-check      read-only: what install-all would take over of another mod (or why it refuses)
 # Main menu (GEM pmcp_stream_map_aid), each repairs its own part and replaces versions this card does not support:
 #   pmcp.sh map-install VARIANT 2: factory -> install; ours -> layout VARIANT; mixed map files -> restore, then install
 #   pmcp.sh reinstall-plan VARIANT  10 (read-only first step): what is on now, as the actions that put this card's
@@ -962,21 +963,52 @@ detect_state() {
             && matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE"; then
             STATE=STOCK; CORE_STATE=STOCK; RGSYS=off; AASYS=off; return
         fi
-        STATE_WHY="no carplaymaps, but lsd.sh, dio_manager, gal, the iAP2 driver or iap2.cfg is not the factory file"
-        STATE_SHORT="factory files changed, no pmcp install"
+        # name the file(s): only on this path, so the extra hashing never slows a healthy unit
+        _d_f=""
+        matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" || _d_f="$_d_f lsd.sh"
+        matches "$DIO" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" || _d_f="$_d_f dio_manager"
+        matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" || _d_f="$_d_f gal"
+        matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" || _d_f="$_d_f iAP2-driver"
+        matches "$CFG" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE" || _d_f="$_d_f iap2.cfg"
+        STATE_WHY="no carplaymaps, but not the factory file:$_d_f (another mod?); Check another mod (diagnostics) shows what $B_MAP would do"
+        STATE_SHORT="not factory:$_d_f (another mod?)"
         return
     fi
-    if [ -e "$JARS/CarPlayNavigationPatch.jar" ] \
-        || ! [ -s "$ROOT/PMCP_VERSION" ] \
-        || ! matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" \
-        || ! matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"; then
-        STATE_WHY="carplaymaps or a navigation JAR exists, but it is not a pmcp install (another mod?)"
-        STATE_SHORT="not a pmcp install (another mod?)"
+    # UNKNOWN names the condition that fails (user 2026-12-21): Check another mod (takeover-check) has the details
+    _d_w=""
+    if [ ! -e "$ROOT" ]; then
+        for _d_j in $_d_cat CarPlayNavigationPatch.jar CarPlayClusterControls.jar; do
+            [ -e "$JARS/$_d_j" ] && { _d_w="foreign $_d_j, no carplaymaps"; break; }
+        done
+    elif ! [ -s "$ROOT/PMCP_VERSION" ]; then
+        _d_v=""; [ -f "$ROOT/VERSION" ] && { read -r _d_v < "$ROOT/VERSION" || :; } 2>/dev/null
+        case "$_d_v" in
+            V70-PLAINTEXT-*) _d_w="carplaymaps of mathsls/omonob ($_d_v), no PMCP_VERSION" ;;
+            *) _d_w="carplaymaps without PMCP_VERSION (mathsls?)" ;;
+        esac
+    elif [ -e "$JARS/CarPlayNavigationPatch.jar" ] && [ ! -f "$ROOT/TAKEOVER" ]; then
+        _d_w="foreign CarPlayNavigationPatch.jar next to pmcp"
+    elif ! matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE"; then
+        _d_w="carplaymaps/stock_first/dio_manager.real is not the factory file"
+    elif ! matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"; then
+        _d_w="carplaymaps/rollback/lsd.sh is not the factory file"
+    fi
+    if [ -n "$_d_w" ]; then
+        STATE_WHY="not a pmcp install: $_d_w; Check another mod (diagnostics) shows what $B_MAP would do"
+        STATE_SHORT="not pmcp: $_d_w"
         return
     fi
     # RGSYS old (RG on with a driver, cfg or reader that is not this card's) works as it is; rg-update brings this card's
     rg_state
     aa_state
+    # our carplaymaps made by taking over another mod (tk_adopt): an unfinished takeover, which restore (1 or 5) finishes
+    # (the mod's JARs are still in jars/ until then; dio_manager and lsd.sh are factory already)
+    if [ -f "$ROOT/TAKEOVER" ]; then
+        STATE=PARTIAL; CORE_STATE=PARTIAL; MAPOK=no; JAVAPART=mixed
+        STATE_WHY="taking over another mod is not finished: main menu, $B_MAP finishes it (or $B_REMOVE)"
+        STATE_SHORT="another mod: takeover unfinished ($B_MAP)"
+        return
+    fi
     # the three parts, each repaired by its own main-menu button: map (2), Android Auto (3), features (4)
     MAPOK=no; JAVAPART=mixed
     # this card's pmcp-most wrapper, or mathsls's of an earlier card (its map works; 2 and Install all bring pmcp-most)
@@ -1013,8 +1045,9 @@ detect_state() {
 }
 
 # carplaymaps is our install: version file, verified factory dio_manager and lsd.sh copies, no other navigation mod
+# (with TAKEOVER: the taken-over mod's CarPlayNavigationPatch.jar is still there until restore moves it away)
 pmcp_root() {
-    [ -s "$ROOT/PMCP_VERSION" ] && [ ! -e "$JARS/CarPlayNavigationPatch.jar" ] \
+    [ -s "$ROOT/PMCP_VERSION" ] && { [ ! -e "$JARS/CarPlayNavigationPatch.jar" ] || [ -f "$ROOT/TAKEOVER" ]; } \
         && matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" \
         && matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"
 }
@@ -1950,6 +1983,12 @@ do_verify() {
     detect_state
     say "Unit state: $STATE"
     [ -n "$STATE_WHY" ] && say "  $STATE_WHY"
+    # another mod: what 1. Install all would do with it (the plan in full: Check another mod)
+    if [ "$STATE" = UNKNOWN ]; then
+        tk_plan
+        if [ "$TK_OK" = yes ]; then say "  known mod: $B_MAP can take it over (details: Check another mod)"
+        else say "  not taken over by $B_MAP: $TK_WHY (PMCP_TAKEOVER_REFUSED=$TK_CODE)"; fi
+    fi
     if [ "$STATE" = VIDEO ] || [ "$STATE" = JAVA ]; then
         say "Installed: `cat "$ROOT/PMCP_VERSION"` variant `cat "$ROOT/VARIANT" 2>/dev/null`"
     fi
@@ -2705,6 +2744,9 @@ do_install_all() {
     verify_payload
     PMCP_ONCE_SELFTEST=yes; PMCP_ONCE_PAYLOAD=yes
     detect_state
+    # another known mod (issue #16): taken over here (our carplaymaps with the verified factory copies), then the restore
+    # below finishes it like any unfinished pmcp install; an unknown one refuses before any write
+    [ "$STATE" != UNKNOWN ] || tk_takeover
     case "$STATE" in
         STOCK) say "- remove everything first: factory unit, nothing to remove" ;;
         VIDEO|JAVA|PARTIAL)
@@ -2917,9 +2959,379 @@ dm_path_state() {
     else echo other; fi
 }
 
+# ---------------------------------------------------------------- another mod: take it over (issue #16, user 2026-12-21)
+# A unit with a KNOWN other mod is taken over by 1. Install all (and by 5. Remove everything) in one press: no other
+# tool first, nothing by hand. Known (research foreign-mod-takeover, 2026-12-21): mathsls 1.2.2 / omonob plaintext
+# CarPlay Maps VC (carplaymaps with VERSION V70-PLAINTEXT-*, its dio_manager wrapper, CarPlayClusterControls.jar,
+# CarPlayNavigationPatch.jar, one merged class path line), NavActiveIgnore of MQB Toolbox (one line, lsd.sh.bu,
+# lsd.shr), of M.I.B. (#Append jar files + one line) and of MacsInSpace's lsd_jar.sh (one line, lsd.sh.before_<Name>),
+# VCAndroidAuto.jar lines, and MQB Toolbox's HMI_JXE line. No VW file is on the card: every factory file comes from the
+# unit (the file itself, a copy a mod left, or lsd.sh with exactly the known mod lines taken out) and must have the
+# factory hash. Files of the mods are never deleted: they are moved (the live ones a factory file replaces: copied
+# first) to /mnt/app/pmcp-foreign/<date>/ under their path below /mnt/app. Anything else refuses before any write, the
+# running mod stays as it is.
+#   tk_plan (read-only; a rebuilt lsd.sh is hashed in /ramdisk): the live lsd.sh factory or only known mod lines in it,
+#     a verified factory source for dio_manager and lsd.sh, gal, iAP2 driver, iap2.cfg, displaymanager.json factory,
+#     every foreign file a known one
+#   tk_adopt: our carplaymaps with the verified factory copies, PMCP_VERSION and TAKEOVER (the quarantine folder), staged
+#     and checked; copies of the live mod files to the quarantine; factory dio_manager (the mathsls wrapper starts
+#     carplaymaps/stock_first, so it goes before its folder), then factory lsd.sh (from then on nothing loads the mod's
+#     JARs); the mod's carplaymaps and staging leftovers moved to the quarantine; ours renamed into place. From then on
+#     it is a pmcp install (PARTIAL) and restore finishes it: tk_finish moves the mod's JARs and copies to the
+#     quarantine, then carplaymaps goes.
+#   An interruption before our carplaymaps is in place: 1 or 5 plans again from what is there (the quarantine is one
+#     of the places a factory copy is looked for); after it: the usual restore.
+QROOT="$APP/pmcp-foreign"
+TK_JARS="NavActiveIgnore.jar CarPlayNavigationPatch.jar CarPlayClusterControls.jar VCAndroidAuto.jar"
+TK_BCP='BOOTCLASSPATH="$BOOTCLASSPATH -Xbootclasspath/p:'
+TK_JXE_MOD='HMI_JXE=/net/mmx/mnt/app/eso/hmi/engdefs/scripts/mqb/lsd/lsd.jxe'
+TK_JXE_FAC='HMI_JXE=$IFS_DIR/lsd.jxe'
+TK_N=0
+
+# host tests only: stop after takeover write step N (PMCP_TEST_TK_STOP), as a power cut there would
+tk_step() {
+    TK_N=$((TK_N + 1))
+    if [ -n "${PMCP_TEST_ROOT:-}" ] && [ "${PMCP_TEST_TK_STOP:-0}" = "$TK_N" ]; then
+        echo "PMCP_TEST_STOP after takeover step $TK_N"
+        exit 9
+    fi
+    return 0
+}
+
+# tk_mod_line LINE: 0 when LINE is exactly a known mod's class path line: no indent, nothing after the closing quote,
+# every entry one of the known mod JARs in $BASE_DIR/lsd/jars
+tk_mod_line() {
+    case "$1" in "$TK_BCP"*'"') ;; *) return 1 ;; esac
+    _tl_r=${1#"$TK_BCP"}; _tl_r=${_tl_r%\"}
+    [ -n "$_tl_r" ] || return 1
+    _tl_s=$IFS; IFS=:; set -f
+    set -- $_tl_r
+    IFS=$_tl_s; set +f
+    [ $# -gt 0 ] || return 1
+    for _tl_i in "$@"; do
+        case "$_tl_i" in
+            '$BASE_DIR/lsd/jars/NavActiveIgnore.jar'|'$BASE_DIR/lsd/jars/CarPlayNavigationPatch.jar') ;;
+            '$BASE_DIR/lsd/jars/CarPlayClusterControls.jar'|'$BASE_DIR/lsd/jars/VCAndroidAuto.jar') ;;
+            *) return 1 ;;
+        esac
+    done
+    return 0
+}
+
+# tk_lsd_rebuild SRC DST: SRC without the known mod lines (class path lines, "#Append jar files"), MQB Toolbox's HMI_JXE
+# line back to the factory one; TK_REB_N = lines changed. Shell only (RCC has no awk or sed). A last line without its
+# newline gets one: the hash then differs and the takeover refuses.
+tk_lsd_rebuild() {
+    TK_REB_N=0
+    rm -f "$2" 2>/dev/null
+    { while IFS= read -r _tb_l; do
+        if tk_mod_line "$_tb_l" || [ "$_tb_l" = '#Append jar files' ]; then TK_REB_N=$((TK_REB_N + 1)); continue; fi
+        if [ "$_tb_l" = "$TK_JXE_MOD" ]; then _tb_l=$TK_JXE_FAC; TK_REB_N=$((TK_REB_N + 1)); fi
+        print -r -- "$_tb_l"
+    done < "$1" > "$2"; } 2>/dev/null
+    [ -f "$2" ]
+}
+
+# tk_first SHA SIZE PATH...: the first plain file of PATH... with that factory hash
+tk_first() {
+    _tf_h=$1; _tf_z=$2; shift 2
+    for _tf_p in "$@"; do
+        [ -f "$_tf_p" ] && [ ! -h "$_tf_p" ] || continue
+        matches "$_tf_p" "$_tf_h" "$_tf_z" && { echo "$_tf_p"; return 0; }
+    done
+    return 1
+}
+
+# tk_rest: the known mod files restore moves (tk_finish), as paths below /mnt/app, one per line: the mods' JARs (with
+# their .new / .restore / .before_update copies) and the copies next to lsd.sh and dio_manager
+tk_rest() {
+    for _tr_j in $TK_JARS; do
+        for _tr_p in "$JARS/$_tr_j" "$JARS/$_tr_j.new" "$JARS/$_tr_j.restore" "$JARS/$_tr_j.before_update"; do
+            if [ -e "$_tr_p" ] || [ -h "$_tr_p" ]; then echo "${_tr_p#$APP/}"; fi
+        done
+    done
+    for _tr_p in "$LSD.bu" "${LSD}r" "$LSD".before_* "$LSD.cpmap-new" "$LSD.restore" "$LSD.jar_new" "$LSD.new" \
+        "$DIO.new" "$DIO.restore" "$DIO.stock"; do
+        if [ -e "$_tr_p" ] || [ -h "$_tr_p" ]; then echo "${_tr_p#$APP/}"; fi
+    done
+}
+
+tk_refuse() { TK_OK=no; TK_CODE=$1; TK_WHY=$2; return 1; }
+
+# tk_plan: read-only. TK_OK yes|no; refused: TK_CODE, TK_WHY. Planned: TK_MODS (one line per mod found), TK_DIO / TK_LSD
+# (live | a path | rebuild), TK_DIO_T / TK_LSD_T (text), TK_MOVE (folders tk_adopt moves), TK_REST (tk_rest).
+tk_plan() {
+    TK_OK=no; TK_CODE=""; TK_WHY=""; TK_MODS=""; TK_DIO=""; TK_LSD=""; TK_DIO_T=""; TK_LSD_T=""; TK_MOVE=""; TK_REST=""
+    # the mod's carplaymaps (mathsls / omonob plaintext layout) and staging leftovers next to it
+    if [ -e "$ROOT" ] || [ -h "$ROOT" ]; then
+        if [ -s "$ROOT/PMCP_VERSION" ] || [ -e "$ROOT/TAKEOVER" ]; then
+            tk_refuse MIXED_WITH_PMCP "a pmcp install together with another mod"; return 1
+        fi
+        [ -d "$ROOT" ] && [ ! -h "$ROOT" ] || { tk_refuse CARPLAYMAPS_NOT_A_FOLDER "carplaymaps is not a plain folder"; return 1; }
+        _tp_v=""; [ -f "$ROOT/VERSION" ] && { read -r _tp_v < "$ROOT/VERSION" || :; } 2>/dev/null
+        case "$_tp_v" in
+            V70-PLAINTEXT-*) ;;
+            *) tk_refuse UNKNOWN_CARPLAYMAPS "carplaymaps of an unknown mod (VERSION: ${_tp_v:-none})"; return 1 ;;
+        esac
+        [ ! -e "$ROOT/stock_first/mm-ipod.real" ] \
+            || { tk_refuse OMONOB_MM_IPOD "omonob 2.1+ (mm-ipod wrapper): not a known mod"; return 1; }
+        TK_MODS="mathsls/omonob CarPlay Maps VC: $_tp_v"
+        TK_MOVE="carplaymaps"
+    fi
+    for _tp_p in "$APP"/.carplaymaps-new-* "$APP"/.carplaymaps-old-*; do
+        [ -e "$_tp_p" ] || [ -h "$_tp_p" ] || continue
+        [ ! -f "$_tp_p/TAKEOVER" ] || continue   # our own staging of an interrupted takeover: tk_adopt removes it
+        TK_MOVE="$TK_MOVE${TK_MOVE:+ }${_tp_p#$APP/}"
+    done
+    # mods this takeover does not know: refuse
+    [ ! -e "$APP/carplaymaps-open" ] || { tk_refuse OMONOB_OPEN "carplaymaps-open (older omonob): not a known mod"; return 1; }
+    [ ! -e "$APP/eso/lib/gal_dualscreen" ] && [ ! -e "$APP/navigation/stream-player" ] \
+        || { tk_refuse MACSINSPACE_CLUSTER_MAP "MacsInSpace cluster map (gal_dualscreen): not taken over"; return 1; }
+    [ ! -e "$APP/carplay-route-guidance" ] \
+        || { tk_refuse ROUTE_GUIDANCE_MOD "carplay-route-guidance (another mod): not taken over"; return 1; }
+    # the four pinned files no known mod changes: factory, or refused
+    matches "$GAL" "$STOCK_GAL_SHA" "$STOCK_GAL_SIZE" || { tk_refuse GAL_NOT_FACTORY "gal is not the factory file"; return 1; }
+    matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" || { tk_refuse IAP2_DRIVER_NOT_FACTORY "iAP2 driver is not the factory file"; return 1; }
+    matches "$CFG" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE" || { tk_refuse IAP2_CFG_NOT_FACTORY "iap2.cfg is not the factory file"; return 1; }
+    matches "$DMJ" "$STOCK_DMJ_SHA" "$STOCK_DMJ_SIZE" \
+        || { tk_refuse DM_JSON_NOT_FACTORY "displaymanager.json is not the factory file"; return 1; }
+    # jars/: factory JARs, ours (restore and install remove them), the known mods' JARs; anything else refuses
+    for _tp_p in "$JARS"/*; do
+        [ -e "$_tp_p" ] || [ -h "$_tp_p" ] || continue
+        _tp_f=${_tp_p##*/}
+        case "$_tp_f" in
+            GEM.jar|nullservice.jar|pmcp-*.jar|*.pmcp-new) continue ;;
+        esac
+        _tp_k=no
+        for _tp_j in $TK_JARS; do
+            case "$_tp_f" in "$_tp_j"|"$_tp_j.new"|"$_tp_j.restore"|"$_tp_j.before_update") _tp_k=yes ;; esac
+        done
+        [ $_tp_k = yes ] || { tk_refuse UNKNOWN_JAR "jars/$_tp_f: not a known JAR"; return 1; }
+    done
+    if [ -f "$JARS/NavActiveIgnore.jar" ]; then
+        _tp_z=`size_of "$JARS/NavActiveIgnore.jar"`
+        case "$_tp_z" in
+            27179) _tp_n="NavActiveIgnore.jar (MQB Toolbox)" ;;
+            23733) _tp_n="NavActiveIgnore.jar (M.I.B.)" ;;
+            *) _tp_n="NavActiveIgnore.jar" ;;
+        esac
+        TK_MODS="$TK_MODS${TK_MODS:+
+}$_tp_n"
+    fi
+    # dio_manager: factory, or the mathsls wrapper with a verified factory copy
+    if matches "$DIO" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE"; then
+        TK_DIO=live; TK_DIO_T="factory"
+    else
+        [ -f "$DIO" ] && [ ! -h "$DIO" ] && matches "$DIO" "$OLD_MATHSLS_WRAPPER_SHA" "$OLD_MATHSLS_WRAPPER_SIZE" \
+            || { tk_refuse DIO_UNKNOWN "dio_manager: neither factory nor the mathsls wrapper"; return 1; }
+        TK_DIO=`tk_first "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" "$ROOT/stock_first/dio_manager.real" "$ROOT/rollback/dio_manager" \
+            "$DIO.stock" "$APP"/.carplaymaps-old-*/stock_first/dio_manager.real \
+            "$QROOT"/*/carplaymaps/stock_first/dio_manager.real "$QROOT"/*/carplaymaps/rollback/dio_manager \
+            "$QROOT"/*/eso/bin/apps/dio_manager.stock "$QROOT"/*/.carplaymaps-old-*/stock_first/dio_manager.real`
+        [ -n "$TK_DIO" ] || { tk_refuse DIO_NO_FACTORY_COPY "dio_manager: no copy with the factory hash"; return 1; }
+        TK_DIO_T="mathsls wrapper; factory copy ${TK_DIO#$APP/}"
+    fi
+    # lsd.sh: factory, or only known mod lines in it (checked by rebuilding it without them); then the source: a copy a
+    # mod left with the factory hash, else the rebuilt file
+    [ -f "$LSD" ] && [ ! -h "$LSD" ] || { tk_refuse LSD_NOT_A_FILE "lsd.sh is not a plain file"; return 1; }
+    if matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"; then
+        TK_LSD=live; TK_LSD_T="factory"
+    else
+        [ -d "$RAMDISK" ] || { tk_refuse LSD_NO_RAMDISK "lsd.sh: no /ramdisk to check it in"; return 1; }
+        _tp_t="$RAMDISK/pmcp-takeover-lsd.$$"
+        if ! tk_lsd_rebuild "$LSD" "$_tp_t"; then
+            rm -f "$_tp_t" 2>/dev/null
+            tk_refuse LSD_NO_RAMDISK "lsd.sh: could not be checked in /ramdisk"; return 1
+        fi
+        _tp_ok=no; matches "$_tp_t" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" && _tp_ok=yes
+        rm -f "$_tp_t" 2>/dev/null
+        [ $_tp_ok = yes ] || { tk_refuse LSD_UNKNOWN_LINES "lsd.sh: unknown lines (not factory without the known mod lines)"; return 1; }
+        TK_LSD=`tk_first "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" "$ROOT/rollback/lsd.sh" "$ROOT/map_control_rollback/lsd.sh" \
+            "$LSD.bu" "${LSD}r" "$LSD".before_* "$APP"/.carplaymaps-old-*/rollback/lsd.sh \
+            "$QROOT"/*/carplaymaps/rollback/lsd.sh "$QROOT"/*/carplaymaps/map_control_rollback/lsd.sh \
+            "$QROOT"/*/eso/hmi/lsd/lsd.sh.bu "$QROOT"/*/eso/hmi/lsd/lsd.shr "$QROOT"/*/eso/hmi/lsd/lsd.sh.before_*`
+        if [ -n "$TK_LSD" ]; then
+            TK_LSD_T="$TK_REB_N known mod lines; factory copy ${TK_LSD#$APP/}"
+        else
+            TK_LSD=rebuild; TK_LSD_T="factory after taking out $TK_REB_N known mod lines"
+        fi
+        TK_MODS="$TK_MODS${TK_MODS:+
+}lsd.sh: $TK_REB_N known mod lines"
+    fi
+    TK_REST=`tk_rest`
+    [ "$TK_DIO" != live ] || [ "$TK_LSD" != live ] || [ -n "$TK_MOVE" ] || [ -n "$TK_REST" ] \
+        || { tk_refuse NOTHING_KNOWN "no known mod found"; return 1; }
+    TK_OK=yes
+    return 0
+}
+
+# tk_show: the plan or the refusal, lines of at most 48 characters
+tk_show() {
+    _ts_w=${SAY_W:-}; SAY_W=1
+    if [ "$TK_OK" != yes ]; then
+        say "Another mod: NOT taken over"
+        say "  $TK_WHY"
+        say "PMCP_TAKEOVER_REFUSED=$TK_CODE"
+        SAY_W=$_ts_w
+        return 0
+    fi
+    while read -r _ts_l; do [ -z "$_ts_l" ] || say "Found: $_ts_l"; done <<TKEOF
+$TK_MODS
+TKEOF
+    say "dio_manager: $TK_DIO_T"
+    say "lsd.sh: $TK_LSD_T"
+    say "gal, iAP2 driver, iap2.cfg, displaymanager.json: factory"
+    if [ -n "$TK_MOVE$TK_REST" ]; then
+        say "To move to /mnt/app/pmcp-foreign/<date>/:"
+        for _ts_r in $TK_MOVE $TK_REST; do say "  $_ts_r"; done
+    fi
+    SAY_W=$_ts_w
+}
+
+# tk_mv REL QDIR: /mnt/app/REL to QDIR/REL (one rename; never over a file there)
+tk_mv() {
+    _tv_s="$APP/$1"; _tv_d="$2/$1"
+    [ -e "$_tv_s" ] || [ -h "$_tv_s" ] || return 0
+    mkdir -p "${_tv_d%/*}" || fail "TAKEOVER_QUARANTINE_FOLDER_FAILED_PRESS_1_AGAIN"
+    if [ -e "$_tv_d" ] || [ -h "$_tv_d" ]; then _tv_d="$_tv_d.$$"; fi
+    [ ! -e "$_tv_d" ] && [ ! -h "$_tv_d" ] || fail "TAKEOVER_QUARANTINE_NAME_TAKEN"
+    mv "$_tv_s" "$_tv_d" || fail "TAKEOVER_MOVE_FAILED_PRESS_1_AGAIN"
+    say "  moved $1"
+    tk_step
+}
+
+# tk_keep REL QDIR: a copy of the live mod file /mnt/app/REL in the quarantine (the factory file replaces it later)
+tk_keep() {
+    _tk_d="$2/$1"
+    mkdir -p "${_tk_d%/*}" && cp "$APP/$1" "$_tk_d" || fail "TAKEOVER_KEEP_COPY_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+}
+
+# tk_adopt: after tk_plan said yes (see above). Nothing of the mod changes before our staged copies are verified.
+tk_adopt() {
+    remount_rw
+    _ta_d=`date +%Y%m%d%H%M 2>/dev/null`
+    case "$_ta_d" in 20[2-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]) ;; *) _ta_d=${PMCP_VERSION##*-} ;; esac
+    case "$_ta_d" in ""|*[!0-9]*) _ta_d=0 ;; esac
+    _ta_q="pmcp-foreign/$_ta_d"
+    [ ! -e "$APP/$_ta_q" ] || _ta_q="$_ta_q-$$"
+    TK_Q="$APP/$_ta_q"
+    mkdir -p "$TK_Q" || fail "TAKEOVER_QUARANTINE_FOLDER_FAILED_NOTHING_CHANGED"
+    say "Taking over: the mod's files go to /mnt/app/$_ta_q"
+    # our own staging of an interrupted takeover (TAKEOVER is its first file): not the mod's, removed
+    for _ta_p in "$APP"/.carplaymaps-new-*; do [ -f "$_ta_p/TAKEOVER" ] && rm -rf "$_ta_p" 2>/dev/null; done
+    _ta_n="$APP/.carplaymaps-new-$$"
+    rm -rf "$_ta_n" 2>/dev/null
+    mkdir -p "$_ta_n/stock_first" "$_ta_n/rollback" && echo "quarantine $_ta_q" > "$_ta_n/TAKEOVER" \
+        || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+    if [ "$TK_DIO" = live ]; then _ta_s=$DIO; else _ta_s=$TK_DIO; fi
+    cp "$_ta_s" "$_ta_n/stock_first/dio_manager.real" && chmod 755 "$_ta_n/stock_first/dio_manager.real" \
+        || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+    check "$_ta_n/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" STAGED_STOCK_DIO
+    case "$TK_LSD" in
+        live) cp "$LSD" "$_ta_n/rollback/lsd.sh" ;;
+        rebuild) tk_lsd_rebuild "$LSD" "$_ta_n/rollback/lsd.sh" ;;
+        *) cp "$TK_LSD" "$_ta_n/rollback/lsd.sh" ;;
+    esac
+    chmod 644 "$_ta_n/rollback/lsd.sh" || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+    check "$_ta_n/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" STAGED_STOCK_LSD
+    echo "$PMCP_VERSION" > "$_ta_n/PMCP_VERSION" && [ -s "$_ta_n/PMCP_VERSION" ] && [ -s "$_ta_n/TAKEOVER" ] || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+    # the live mod files the factory ones replace: a copy in the quarantine first
+    [ "$TK_LSD" = live ] || tk_keep eso/hmi/lsd/lsd.sh "$TK_Q"
+    [ "$TK_DIO" = live ] || tk_keep eso/bin/apps/dio_manager "$TK_Q"
+    flush
+    # factory dio_manager before the mod's folder goes (its wrapper starts carplaymaps/stock_first/dio_manager.real)
+    if [ "$TK_DIO" != live ]; then
+        rm -f "$DIO.pmcp-takeover" 2>/dev/null
+        cp "$_ta_n/stock_first/dio_manager.real" "$DIO.pmcp-takeover" && chmod 755 "$DIO.pmcp-takeover" \
+            || fail "TAKEOVER_DIO_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+        check "$DIO.pmcp-takeover" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" STAGED_FACTORY_DIO
+        mv "$DIO.pmcp-takeover" "$DIO" || fail "TAKEOVER_DIO_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+        tk_step
+        check "$DIO" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" FACTORY_DIO
+        say "  dio_manager: factory"
+    fi
+    # factory lsd.sh before any of the mod's files move: from here the unit starts as a factory one (J9 loads none of
+    # the mod's JARs, nothing reads its folder)
+    if [ "$TK_LSD" != live ]; then
+        rm -f "$LSD.pmcp-takeover" 2>/dev/null
+        cp "$_ta_n/rollback/lsd.sh" "$LSD.pmcp-takeover" && chmod 755 "$LSD.pmcp-takeover" \
+            || fail "TAKEOVER_LSD_STAGE_FAILED_PRESS_1_AGAIN"
+        check "$LSD.pmcp-takeover" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" STAGED_FACTORY_LSD
+        mv "$LSD.pmcp-takeover" "$LSD" || fail "TAKEOVER_LSD_FAILED_PRESS_1_AGAIN"
+        tk_step
+        check "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" FACTORY_LSD
+        say "  lsd.sh: factory"
+    fi
+    for _ta_r in $TK_MOVE; do tk_mv "$_ta_r" "$TK_Q"; done
+    mv "$_ta_n" "$ROOT" || fail "TAKEOVER_ROOT_FAILED_PRESS_1_AGAIN"
+    tk_step
+    flush
+    say "  carplaymaps: pmcp's, with the verified factory copies"
+}
+
+# tk_finish: restore of an install made by tk_adopt, once lsd.sh and dio_manager are factory: the mod's JARs and copies
+# (tk_rest) to the quarantine named in TAKEOVER
+tk_finish() {
+    [ -f "$ROOT/TAKEOVER" ] || return 0
+    _tz_k=""; _tz_q=""
+    { read -r _tz_k _tz_q < "$ROOT/TAKEOVER" || :; } 2>/dev/null
+    case "$_tz_k:$_tz_q" in quarantine:pmcp-foreign/[0-9]*) ;; *) fail "TAKEOVER_MARKER_UNREADABLE" ;; esac
+    case "$_tz_q" in */*/*|*..*|*[!A-Za-z0-9/_.-]*) fail "TAKEOVER_MARKER_UNREADABLE" ;; esac
+    _tz_l=`tk_rest`
+    for _tz_r in $_tz_l; do tk_mv "$_tz_r" "$APP/$_tz_q"; done
+    say "Another mod: its files are in /mnt/app/$_tz_q"
+}
+
+# tk_takeover: state UNKNOWN in Install all or Remove everything: plan, then refuse (nothing written) or adopt
+tk_takeover() {
+    say "- another mod on the unit: can $B_MAP take it over?"
+    tk_plan
+    tk_show
+    if [ "$TK_OK" != yes ]; then
+        say "- not taken over: $TK_WHY"
+        say "Nothing was changed; the other mod stays as it is."
+        fail "TAKEOVER_REFUSED_$TK_CODE"
+    fi
+    say "- taking over another mod (its files kept in /mnt/app/pmcp-foreign)"
+    tk_adopt
+    detect_state
+    [ "$STATE" = PARTIAL ] && [ -f "$ROOT/TAKEOVER" ] || fail "POST_TAKEOVER_STATE_$STATE"
+}
+
+# Check another mod (diagnostics, every card): read-only, what 1. Install all would take over
+do_takeover_check() {
+    SAY_W=1
+    say "Check another mod (read-only)"
+    selftest
+    firmware_identity
+    detect_state
+    say "Unit state: $STATE"
+    [ -n "$STATE_WHY" ] && say "  $STATE_WHY"
+    if [ "$STATE" != UNKNOWN ]; then
+        if [ -f "$ROOT/TAKEOVER" ]; then say "Taking over another mod is not finished: $B_MAP finishes it."
+        else say "No other mod to take over."; fi
+        say "PMCP_TAKEOVER_NOT_NEEDED state=$STATE"
+        return 0
+    fi
+    tk_plan
+    tk_show
+    if [ "$TK_OK" = yes ]; then
+        say "$B_MAP takes it over in one press: factory files back, the mod's files kept, then everything fresh."
+        say "PMCP_TAKEOVER_PLAN_OK"
+    else
+        say "Nothing would be changed: $B_MAP and $B_REMOVE refuse."
+    fi
+    return 0
+}
+
 do_restore() {
     selftest
     firmware_identity
+    # another known mod (state UNKNOWN): taken over first, then this restore finishes it (Install all did it already)
+    if [ -z "${PMCP_IN_INSTALL_ALL:-}" ]; then
+        detect_state
+        [ "$STATE" != UNKNOWN ] || tk_takeover
+    fi
     # wireless CarPlay first (docs 33): only for "Remove everything" itself, never inside Install all (which updates WL in
     # place); a WL failure stops here, nothing of CarPlay or Android Auto changed. WL keeps its switches, pairing and logs
     # (wlcp.sh wl-uninstall); its factory btstack is verified back.
@@ -2977,6 +3389,14 @@ do_restore() {
         chmod 755 "$DIO.pmcp-restore" || fail "CHMOD_FAILED"
         check "$DIO.pmcp-restore" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" STAGED_FACTORY_DIO
         mv "$DIO.pmcp-restore" "$DIO" || fail "DIO_RESTORE_FAILED"
+    fi
+    # a taken-over mod (TAKEOVER; tk_adopt made lsd.sh and dio_manager factory, checked again here): nothing loads its JARs,
+    # they and its copies go to the quarantine (moved, never deleted), before our JAR names below are removed
+    # (NavActiveIgnore.jar is one of them)
+    if [ -f "$ROOT/TAKEOVER" ]; then
+        check "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" FACTORY_LSD
+        check "$DIO" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" FACTORY_DIO
+        tk_finish
     fi
     _r_set=`cat "$ROOT/HMI_BOOT" 2>/dev/null`
     # this card's JAR names whether present or not (an interrupted java-on leaves only NAME.pmcp-new), every pmcp-*.jar
@@ -3890,6 +4310,8 @@ FLEOF
 # Flags and settings: every line at most 48 characters too (its first line, "pmcp VERSION: flags", wrapped)
 [ "$ACTION" = flags ] && SAY_W=1
 #@@EXP_END
+# Check another mod: every line at most 48 characters too
+[ "$ACTION" = takeover-check ] && SAY_W=1
 if [ "$ACTION" = status ] || [ "$ACTION" = status-details ]; then
     SAY_W=1   # Status, Status details: every line at most 48 characters (GEM does not wrap)
     if [ "$ACTION" = status ]; then say "pmcp status, card:"; else say "pmcp status details, card:"; fi
@@ -3919,6 +4341,15 @@ case "$ACTION" in
 esac
 #@@UNSUP_END
 # Sharing this lock prevents an enable check from racing with a Java-set change or a full restore.
+# a takeover of another mod that is not finished (carplaymaps/TAKEOVER): only 1. Install all or Remove everything finish
+# it; a single part's button would build on the mod's lsd.sh and JARs
+case "$ACTION" in
+    install|map-install|switch|aa-install|aa-on|aa-on-exp|aa-remove|features-reset|java-on|java-off|java-update|rg-system-on|rg-system-off|rg-update|dm-path|pkg-install)
+        if [ -f "$ROOT/TAKEOVER" ]; then
+            say "Taking over another mod is not finished: press $B_MAP (or $B_REMOVE) first."
+            fail "TAKEOVER_UNFINISHED_NOTHING_CHANGED"
+        fi ;;
+esac
 case "$ACTION" in
     speedlimit-mode|java-on|java-off|java-update|features-reset|install-all|pkg-install) speedlimit_lock ;;
 esac
@@ -3964,6 +4395,7 @@ case "$ACTION" in
     speedlimit-mode) do_speedlimit_mode ;;
     speedlimit-status) do_speedlimit_status ;;
     restore)    do_restore ;;
+    takeover-check) do_takeover_check ;;
     reinstall-plan) do_reinstall_plan ;;
     status)     do_status ;;
     status-details) do_status_details ;;

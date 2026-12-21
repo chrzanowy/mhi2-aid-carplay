@@ -117,7 +117,15 @@ Safe area = x / y / width / height on the 800×480 stream:
      `restore`, `rg-system-off`, and the main-screen repairs of the part that is mixed: 2 / `map-install` (map files:
      `restore`, then install), 3 / `aa-install` (Android Auto files: `aa_off`, then install), 4 / `features-reset` (route
      guidance or Java files: back to the verified factory files, then 4 installs).
-   - `UNKNOWN`: anything else, e.g. another mod or a modified `lsd.sh`. **Everything is refused.**
+   - `UNKNOWN`: anything else, e.g. another mod or a modified `lsd.sh`; "Check card and unit" names the condition.
+     A known mod (mathsls 1.2.2 / omonob plaintext `carplaymaps`, NavActiveIgnore from MQB Toolbox, M.I.B. or
+     MacsInSpace, MQB Toolbox's `HMI_JXE` line) is taken over by "1. Install all" in one press: every factory file from
+     the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known mod lines), each checked by
+     hash; the mod's files are moved, never deleted, to `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; then the normal
+     install. "Remove everything" does the same, then stops at the factory files. An interrupted takeover is `PARTIAL`
+     and finished by pressing 1 (or Remove everything) again; single-part buttons refuse it. Anything not verifiable
+     (unknown mod, unknown edit, no factory copy, our install mixed with another mod): **everything is refused**, nothing
+     is written, and "Check another mod (read-only)" (diagnostics) shows the reason (`PMCP_TAKEOVER_REFUSED=<code>`).
    - Android Auto (`AASYS`, since v1.5.0, shown by "Status"): `off`, `on` (this card's set), `old` (a whole set of an
      earlier card, whatever its version: our wrapper, the verified factory `gal` copy, `libdmdt_flush.so` and a well-formed
      `AA_BOOT`, since A188 without a list of hashes; "1. Install all" / `aa-install` updates it in place) or `unknown`
@@ -196,7 +204,7 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
      card: everything the Status showed up to 2.2.2 — the version of every file, each JAR, `lsd.sh`, the bridge set,
      iAP2 driver, `gal`, the register, the card's packages, the unit state, trial markers and the boot log; at most 48
      characters per line, without WL's status); on experimental cards next "Flags and settings (read-only): every
-     feature flag and config value on the unit" (`flags`, see "Flags and settings" below), "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
+     feature flag and config value on the unit" (`flags`, see "Flags and settings" below), "Check another mod (read-only): what 1. Install all would take over" (`takeover-check`, every card), "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
      self test), "Start timeline: …", "RG last maneuver: …" (what the iPhone sent and which VW arrow the strict mapping
      gives; where it shows main 0 the `rg` package may still show a fallback arrow), "Navigation diagnostics: …", "CP save
      log: copy this start's CarPlay log to the unit (for the log card)" (`cp-log-save`) and "Speed limit status: …";

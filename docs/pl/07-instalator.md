@@ -115,7 +115,16 @@ odpowiada `SWITCH_ALREADY_<wariant>` i nic nie zmienia: brakujące kopie (instal
      `restore`, `rg-system-off` oraz naprawę pomieszanej części z menu głównego: 2 / `map-install` (pliki mapy: `restore`,
      potem instalacja), 3 / `aa-install` (pliki Android Auto: `aa_off`, potem instalacja), 4 / `features-reset` (pliki
      prowadzenia lub Javy: powrót do sprawdzonych plików fabrycznych, potem 4 instaluje).
-   - `UNKNOWN`: cokolwiek innego, np. inny mod albo zmieniony `lsd.sh`. **Wszystko jest odrzucane.**
+   - `UNKNOWN`: cokolwiek innego, np. inny mod albo zmieniony `lsd.sh`; „Check card and unit” podaje warunek.
+     Znany mod (mathsls 1.2.2 / omonob z jawnym `carplaymaps`, NavActiveIgnore z MQB Toolbox, M.I.B. albo MacsInSpace,
+     linia `HMI_JXE` z MQB Toolbox) „1. Install all” przejmuje jednym naciśnięciem: każdy plik fabryczny z samego radia
+     (plik, kopia zostawiona przez mod albo `lsd.sh` bez dokładnie znanych linii moda), każdy sprawdzony hashem; pliki
+     moda są przenoszone, nigdy kasowane, do `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; potem zwykła instalacja.
+     „Remove everything” robi to samo i kończy na plikach fabrycznych. Przerwane przejęcie to `PARTIAL`, kończy je
+     ponowne 1 (albo Remove everything); przyciski pojedynczych części odmawiają. Czego nie da się sprawdzić (nieznany
+     mod, nieznana zmiana, brak kopii fabrycznej, nasza instalacja zmieszana z innym modem): **wszystko jest
+     odrzucane**, nic nie jest zapisywane, a „Check another mod (read-only)” (diagnostics) pokazuje powód
+     (`PMCP_TAKEOVER_REFUSED=<kod>`).
    - Android Auto (`AASYS`, od v1.5.0, pokazuje go „Status”): `off`, `on` (zestaw tej karty), `old` (cały zestaw
      wcześniejszej karty w dowolnej wersji: nasz wrapper, sprawdzona kopia fabrycznego `gal`, `libdmdt_flush.so` i poprawny
      `AA_BOOT`, od A188 bez listy hashy; „1. Install all” / `aa-install` aktualizuje go na miejscu) albo `unknown`
@@ -193,7 +202,7 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
      wszystko, co Status pokazywał do 2.2.2 — wersja każdego pliku, każdy JAR, `lsd.sh`, zestaw mostu, sterownik iAP2,
      `gal`, rejestr, paczki karty, stan jednostki, znaczniki prób i boot log; najwyżej 48 znaków w linii, bez statusu
      WL); na kartach eksperymentalnych dalej „Flags and settings (read-only): every feature flag and config value on
-     the unit” (`flags`, zob. „Flagi i ustawienia” niżej), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
+     the unit” (`flags`, zob. „Flagi i ustawienia” niżej), „Check another mod (read-only): what 1. Install all would take over” (`takeover-check`, każda karta), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
      ścisłe mapowanie; gdzie pokazuje main 0, paczka `rg` może jeszcze pokazać strzałkę zastępczą), „Navigation
      diagnostics: …”, „CP save log: copy this start's CarPlay log to the unit (for the log card)” (`cp-log-save`),

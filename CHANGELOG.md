@@ -5,6 +5,17 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Another CarPlay map mod on the unit is taken over by "1. Install all" in one press** (issue #16). Known mods:
+  mathsls 1.2.2 / omonob CarPlay Maps VC (plaintext `carplaymaps`), NavActiveIgnore from MQB Toolbox, M.I.B. or
+  MacsInSpace, and MQB Toolbox's `HMI_JXE` line. No need to uninstall the other mod first or to clean anything by hand.
+  Every factory file comes from the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known
+  mod lines) and must have the factory hash; no VW file is on the card. The mod's files are moved, never deleted, to
+  `/mnt/app/pmcp-foreign/<date>/`. An unknown mod, an unknown change or no verified factory copy: nothing is changed
+  and the reason is shown. "Remove everything" does the same takeover, then stops at the factory files.
+- **New button "Check another mod (read-only)"** on `pmcp_advanced` → `diagnostics` (every card): what 1. Install all
+  would take over (the mod found, the source of each factory file, the files to move) or why it refuses.
+  "Check card and unit" now names what makes a unit `UNKNOWN` (e.g. `carplaymaps without PMCP_VERSION (mathsls?)`).
+
 - **Wireless CarPlay bundle 202612210951.** Navigation prompts lower CarPlay music instead of pausing it (the car's own
   sources are still muted for the prompt, as before); the AID map scale applies to wireless too (from the next unit
   start); WL ships its flag list for "Flags and settings". The WL screen can switch ducking between soft,
