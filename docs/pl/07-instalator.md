@@ -120,7 +120,8 @@ odpowiada `SWITCH_ALREADY_<wariant>` i nic nie zmienia: brakujące kopie (instal
      linia `HMI_JXE` z MQB Toolbox) „1. Install all” przejmuje jednym naciśnięciem: każdy plik fabryczny z samego radia
      (plik, kopia zostawiona przez mod albo `lsd.sh` bez dokładnie znanych linii moda), każdy sprawdzony hashem; pliki
      moda są przenoszone, nigdy kasowane, do `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; potem zwykła instalacja.
-     „Remove everything” robi to samo i kończy na plikach fabrycznych. Przerwane przejęcie to `PARTIAL`, kończy je
+     „Remove everything” robi to samo i kończy na plikach fabrycznych (decyzja użytkownika 2026-12-21);
+     po przejęciu wypisuje, co przeniósł, dokąd i jak wrócić do moda (zainstalować go ponownie jego narzędziem). Przerwane przejęcie to `PARTIAL`, kończy je
      ponowne 1 (albo Remove everything); pozostałe przyciski poza tymi tylko do odczytu odmawiają. Czego nie da się sprawdzić (nieznany
      mod, nieznana zmiana, brak kopii fabrycznej, nasza instalacja zmieszana z innym modem): **wszystko jest
      odrzucane**, nic nie jest zapisywane, a „Check another mod (read-only)” (diagnostics) pokazuje powód

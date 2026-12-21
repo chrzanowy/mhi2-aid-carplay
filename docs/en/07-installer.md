@@ -122,7 +122,8 @@ Safe area = x / y / width / height on the 800×480 stream:
      MacsInSpace, MQB Toolbox's `HMI_JXE` line) is taken over by "1. Install all" in one press: every factory file from
      the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known mod lines), each checked by
      hash; the mod's files are moved, never deleted, to `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; then the normal
-     install. "Remove everything" does the same, then stops at the factory files. An interrupted takeover is `PARTIAL`
+     install. "Remove everything" does the same, then stops at the factory files (user decision 2026-12-21);
+     after a takeover it lists what was moved, where, and how to get the mod back (install it again with its own tool). An interrupted takeover is `PARTIAL`
      and finished by pressing 1 (or Remove everything) again (in the same quarantine folder); every other button except
      the read-only ones refuses it. Anything not verifiable
      (unknown mod, unknown edit, no factory copy, our install mixed with another mod): **everything is refused**, nothing

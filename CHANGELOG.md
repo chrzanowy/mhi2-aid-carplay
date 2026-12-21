@@ -12,7 +12,8 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   mod lines) and must have the factory hash; no VW file is on the card. The mod's files are moved, never deleted, to
   `/mnt/app/pmcp-foreign/<date>/` (with `MANIFEST.txt`: path, SHA-1, size of every file). An unknown mod, an unknown
   change or no verified factory copy: nothing is changed and the reason is shown. On the release card
-  "3. Remove everything" also takes over a known foreign mod, then stops at the factory files. After a takeover of
+  "3. Remove everything" also takes over a known foreign mod, then stops at the factory files (user decision); it
+  lists what was moved, where, and how to get the mod back (install it again with its own tool). After a takeover of
   mathsls: restart the unit and "Forget This Car" on the iPhone (its pairings are in the quarantine). Known limit:
   `mm-ipod`, `gal.json`, `smartphone_integrator.json` and `pf*.conf` are not checked.
 - **New button "Check another mod (read-only)"** on `pmcp_advanced` → `diagnostics` (every card): what 1. Install all
