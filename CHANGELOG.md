@@ -5,9 +5,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
-- **Wireless CarPlay bundle 202612210013.** Navigation prompts lower CarPlay music instead of pausing it (the car's own
+- **Wireless CarPlay bundle 202612210951.** Navigation prompts lower CarPlay music instead of pausing it (the car's own
   sources are still muted for the prompt, as before); the AID map scale applies to wireless too (from the next unit
-  start); WL ships its flag list for "Flags and settings".
+  start); WL ships its flag list for "Flags and settings". The WL screen can switch ducking between soft,
+  factory (pause, as in 2.2.2) and off.
 
 - **Short "Status".** The main-screen Status shows one line per part (`CP`, `WL`, `AA`, `Java`, `Bridge`,
   `Route guidance`) with its state, then `Problems: none` or one line per real problem (e.g. `rg: not this card's`,
