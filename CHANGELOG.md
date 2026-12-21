@@ -10,8 +10,11 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   MacsInSpace, and MQB Toolbox's `HMI_JXE` line. No need to uninstall the other mod first or to clean anything by hand.
   Every factory file comes from the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known
   mod lines) and must have the factory hash; no VW file is on the card. The mod's files are moved, never deleted, to
-  `/mnt/app/pmcp-foreign/<date>/`. An unknown mod, an unknown change or no verified factory copy: nothing is changed
-  and the reason is shown. "Remove everything" does the same takeover, then stops at the factory files.
+  `/mnt/app/pmcp-foreign/<date>/` (with `MANIFEST.txt`: path, SHA-1, size of every file). An unknown mod, an unknown
+  change or no verified factory copy: nothing is changed and the reason is shown. On the release card
+  "3. Remove everything" also takes over a known foreign mod, then stops at the factory files. After a takeover of
+  mathsls: restart the unit and "Forget This Car" on the iPhone (its pairings are in the quarantine). Known limit:
+  `mm-ipod`, `gal.json`, `smartphone_integrator.json` and `pf*.conf` are not checked.
 - **New button "Check another mod (read-only)"** on `pmcp_advanced` → `diagnostics` (every card): what 1. Install all
   would take over (the mod found, the source of each factory file, the files to move) or why it refuses.
   "Check card and unit" now names what makes a unit `UNKNOWN` (e.g. `carplaymaps without PMCP_VERSION (mathsls?)`).

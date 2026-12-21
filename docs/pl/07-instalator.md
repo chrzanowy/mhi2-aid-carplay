@@ -121,10 +121,14 @@ odpowiada `SWITCH_ALREADY_<wariant>` i nic nie zmienia: brakujące kopie (instal
      (plik, kopia zostawiona przez mod albo `lsd.sh` bez dokładnie znanych linii moda), każdy sprawdzony hashem; pliki
      moda są przenoszone, nigdy kasowane, do `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; potem zwykła instalacja.
      „Remove everything” robi to samo i kończy na plikach fabrycznych. Przerwane przejęcie to `PARTIAL`, kończy je
-     ponowne 1 (albo Remove everything); przyciski pojedynczych części odmawiają. Czego nie da się sprawdzić (nieznany
+     ponowne 1 (albo Remove everything); pozostałe przyciski poza tymi tylko do odczytu odmawiają. Czego nie da się sprawdzić (nieznany
      mod, nieznana zmiana, brak kopii fabrycznej, nasza instalacja zmieszana z innym modem): **wszystko jest
      odrzucane**, nic nie jest zapisywane, a „Check another mod (read-only)” (diagnostics) pokazuje powód
-     (`PMCP_TAKEOVER_REFUSED=<kod>`).
+     (`PMCP_TAKEOVER_REFUSED=<kod>`). Folder kwarantanny ma `MANIFEST.txt` (ścieżka, SHA-1 i rozmiar każdego pliku)
+     i `MOVED.txt`; pomocnicze procesy CarPlay moda są zatrzymywane przed przeniesieniem jego folderu (potem restart
+     i „Forget This Car” na iPhonie: parowania moda są w kwarantannie). Znane ograniczenie: `mm-ipod`, `gal.json`,
+     `smartphone_integrator.json` i pliki `pf*.conf` nie są przypięte, więc ukryty tam hak innego moda przetrwa
+     przejęcie.
    - Android Auto (`AASYS`, od v1.5.0, pokazuje go „Status”): `off`, `on` (zestaw tej karty), `old` (cały zestaw
      wcześniejszej karty w dowolnej wersji: nasz wrapper, sprawdzona kopia fabrycznego `gal`, `libdmdt_flush.so` i poprawny
      `AA_BOOT`, od A188 bez listy hashy; „1. Install all” / `aa-install` aktualizuje go na miejscu) albo `unknown`

@@ -123,9 +123,14 @@ Safe area = x / y / width / height on the 800×480 stream:
      the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known mod lines), each checked by
      hash; the mod's files are moved, never deleted, to `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; then the normal
      install. "Remove everything" does the same, then stops at the factory files. An interrupted takeover is `PARTIAL`
-     and finished by pressing 1 (or Remove everything) again; single-part buttons refuse it. Anything not verifiable
+     and finished by pressing 1 (or Remove everything) again (in the same quarantine folder); every other button except
+     the read-only ones refuses it. Anything not verifiable
      (unknown mod, unknown edit, no factory copy, our install mixed with another mod): **everything is refused**, nothing
      is written, and "Check another mod (read-only)" (diagnostics) shows the reason (`PMCP_TAKEOVER_REFUSED=<code>`).
+     The quarantine folder holds `MANIFEST.txt` (path, SHA-1 and size of every file) and `MOVED.txt`; the mod's CarPlay
+     helpers are stopped before its folder moves (restart afterwards, and "Forget This Car" on the iPhone: the mod's
+     pairings are in the quarantine). Known limit: `mm-ipod`, `gal.json`, `smartphone_integrator.json` and the `pf*.conf`
+     files are not pinned, so a hook another mod hid there survives the takeover.
    - Android Auto (`AASYS`, since v1.5.0, shown by "Status"): `off`, `on` (this card's set), `old` (a whole set of an
      earlier card, whatever its version: our wrapper, the verified factory `gal` copy, `libdmdt_flush.so` and a well-formed
      `AA_BOOT`, since A188 without a list of hashes; "1. Install all" / `aa-install` updates it in place) or `unknown`
