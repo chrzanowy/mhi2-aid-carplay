@@ -852,8 +852,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.2.3-rc.2-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.2.3-rc.2-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.2.3-rc.3-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.2.3-rc.3-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in

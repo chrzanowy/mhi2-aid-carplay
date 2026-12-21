@@ -3,6 +3,13 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## v2.2.3-rc.3 (pre-release, 2026-12-21)
+
+v2.2.3-rc.2 plus one fix:
+
+- **Wireless CarPlay: soft ducking now holds** (WL bundle 202612211911). The 20 s safety release fired right after every
+  duck, so the music came back at once and prompts were heard at full music volume (found in @vitor-uraeus's logs, #11).
+
 ## v2.2.3-rc.2 (pre-release, 2026-12-21)
 
 v2.2.3-rc.1 plus one change, for testing:
