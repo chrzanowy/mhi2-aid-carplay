@@ -1761,7 +1761,7 @@ PEOF
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [37]
 
-    if want 38 17; then   # section [38], needs 17
+    if want 38 17 27; then   # section [38], needs 17 and 27 (HOOKED)
     echo "[38] after the rescue card: 5 refuses, 6 gives both a new trial (also confirmed sets)"
     fresh_unit; factory=$(snapshot "$W/unit")
     run map-install map-square-fps40; feat; run aa-install; S=$(cat "$U/carplaymaps/aa/AA_BOOT")
