@@ -3,6 +3,24 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
+## v2.2.3-rc.2 (pre-release, 2026-12-21)
+
+v2.2.3-rc.1 plus one change, for testing:
+
+- **Another CarPlay map mod on the unit is taken over by "1. Install all" in one press** (issue #16). Known mods:
+  mathsls 1.2.2 / omonob CarPlay Maps VC (plaintext `carplaymaps`), NavActiveIgnore from MQB Toolbox, M.I.B. or
+  MacsInSpace, and MQB Toolbox's `HMI_JXE` line. No need to uninstall the other mod first or to clean anything by hand.
+  Every factory file comes from the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known
+  mod lines) and must have the factory hash; no VW file is on the card. The mod's files are moved, never deleted, to
+  `/mnt/app/pmcp-foreign/<date>/` (with `MANIFEST.txt`: path, SHA-1, size of every file). An unknown mod, an unknown
+  change or no verified factory copy: nothing is changed and the reason is shown. On the release card
+  "3. Remove everything" also takes over a known foreign mod, then stops at the factory files (user decision); it
+  lists what was moved, where, and how to get the mod back (install it again with its own tool). After a takeover of
+  mathsls: restart the unit and "Forget This Car" on the iPhone (its pairings are in the quarantine). Known limit:
+  `mm-ipod`, `gal.json`, `smartphone_integrator.json` and `pf*.conf` are not checked.
+- **New button "Check another mod (read-only)"** on `pmcp_advanced` → `diagnostics` (every card): what 1. Install all
+  would take over (the mod found, the source of each factory file, the files to move) or why it refuses.
+  "Check card and unit" now names what makes a unit `UNKNOWN` (e.g. `carplaymaps without PMCP_VERSION (mathsls?)`).
 
 ## v2.2.3-rc.1 (pre-release, 2026-12-21)
 

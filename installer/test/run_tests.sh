@@ -750,7 +750,7 @@ PY
         fi
         args=$(sed -n 's#^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh ##p' "$m")
         case "$args" in
-            verify|status|restore|confirm|retry|aa-install|cp-log-save|log-clear|"map-install $MAINV"|java-retry|java-confirm|java-update|aa-remove|aa-on|aa-confirm|aa-retry|aa-status|aa-log-save|rg-system-on|rg-system-off|rg-update|speedlimit-status|"speedlimit-mode turnto"|"speedlimit-mode street"|"speedlimit-mode off"|"install "*|"switch "*|"java-on "*|"java-off "*) ;;
+            verify|status|takeover-check|restore|confirm|retry|aa-install|cp-log-save|log-clear|"map-install $MAINV"|java-retry|java-confirm|java-update|aa-remove|aa-on|aa-confirm|aa-retry|aa-status|aa-log-save|rg-system-on|rg-system-off|rg-update|speedlimit-status|"speedlimit-mode turnto"|"speedlimit-mode street"|"speedlimit-mode off"|"install "*|"switch "*|"java-on "*|"java-off "*) ;;
             # Bridge status (read-only) on every card with pmcp-most; the teardown shim off/on on every card with the shim
             # (F4, user 2026-12-17: release cards too)
             bridge-status)
@@ -817,6 +817,10 @@ PY
     case "$adv" in "1 diagnostics|2 features|3 aa_advanced|"|"1 diagnostics|2 features|3 aa_advanced|4 experimental|") ok "pmcp_advanced: one line per screen, in screen order" ;; *) bad "pmcp_advanced lines: $adv" ;; esac
     feat=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen diagnostics/,/^screen features/p' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$feat" in "menu/diag.sh menu/timeline.sh menu/rglast.sh menu/navdiag.sh menu/cp-log-save.sh "*) ok "diagnostics: diagnostics and the CarPlay log first" ;; *) bad "diagnostics: $feat" ;; esac
+    case "$feat" in *"menu/takeover-check.sh menu/verify.sh "*) ok "diagnostics: Check another mod (every card), before Check card and unit" ;; *) bad "diagnostics: no takeover-check: $feat" ;; esac
+    grep -q '^    label   "Check another mod (read-only): what 1. Install all would take over"$' <(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd") \
+        && grep -q '^/bin/ksh /net/mmx/fs/sda0/pmcp/pmcp.sh takeover-check$' "$SDB/pmcp/menu/takeover-check.sh" && grep -q '^    takeover-check) do_takeover_check ;;$' "$SDB/pmcp/pmcp.sh" \
+        && ok "Check another mod (read-only) runs pmcp.sh takeover-check" || bad "Check another mod button"
     case "$feat" in *java-*|*rg-system*|*rg-update*) bad "diagnostics still has on/off or update buttons: $feat" ;; *) ok "diagnostics: no on/off, no update buttons" ;; esac
     if [ -e "$SDB/pmcp/payload/pmcp-most/altscreen-most-bridge" ]; then
         _td=""; [ -e "$SDB/pmcp/payload/pmcp-most/pmcp-teardown.so" ] && _td="menu/teardown-off.sh menu/teardown-on.sh "
@@ -2798,6 +2802,151 @@ STEPS
         fresh_unit
     fi
     fi   # [80]
+
+    if want 90; then   # section [90]
+    echo "[90] another mod taken over by 1. Install all (issue #16): known mods (foreign_states.py), refusals, interruptions"
+    U="$W/unit/mnt/app"
+    FS="$T/foreign_states.py"
+    MSW="$REPO/upstream/mathsls/$(pf mathsls_payload)/common/dio_manager.wrapper.sh"
+    STOCK_DIO=$(pf stock.DIO | sed -n 2p)
+    [ -f "$MSW" ] || bad "mathsls wrapper missing: $MSW (the foreign states need it)"
+    # fm STATE: a fresh factory unit (factory = its tree), then the foreign state (pre = its tree)
+    fm() { fresh_unit; rm -f "$W/stop_runtime.calls"; factory=$(snapshot "$W/unit"); python3 -I "$FS" "$W/unit" "$1" "$MSW" || bad "foreign_states.py $1"; pre=$(snapshot "$W/unit"); }
+    # the mod's files: every file of the foreign state that is not a factory file, as "path-below-/mnt/app sha" (a path may
+    # hold a space)
+    foreign_set() { comm -23 <(echo "$pre" | grep -v '  \./ramdisk/' | sort) <(echo "$factory" | sort) | sed -E 's#^([0-9a-f]{64})  \./mnt/app/(.*)$#\2 \1#' | sort -u; }
+    # the quarantine (every /mnt/app/pmcp-foreign/<date>/ folder): the same form, without the date folder, MANIFEST.txt
+    # and MOVED.txt
+    quar_set() { [ -d "$U/pmcp-foreign" ] && (cd "$U/pmcp-foreign" && find . -mindepth 2 -type f -exec shasum -a 256 {} +) \
+        | sed -E 's#^([0-9a-f]{64})  \./[^/]*/(.*)$#\2 \1#' | grep -v '^MANIFEST\.txt \|^MOVED\.txt ' | sort -u; }
+    # the factory tree plus the quarantine, nothing else
+    tk_factory() { [ "$factory" = "$(snapshot "$W/unit" | grep -v '  \./ramdisk/' | grep -v '  \./mnt/app/pmcp-foreign/')" ]; }
+    tk_kept() { [ "$(quar_set)" = "$(foreign_set)" ] && ok "$1: every file of the mod in /mnt/app/pmcp-foreign" \
+        || { bad "$1: quarantine differs from the mod's files"; diff <(foreign_set) <(quar_set) | head -6 | sed 's/^/       | /'; }; }
+    # one quarantine folder, its MANIFEST.txt names every file in it with its SHA-1 and size
+    tk_manifest() {
+        _qd=$(ls "$U/pmcp-foreign" 2>/dev/null)
+        [ "$(echo "$_qd" | grep -c .)" = 1 ] && ok "$1: one quarantine folder ($_qd)" || { bad "$1: quarantine folders: $(echo $_qd)"; return; }
+        _qm=yes
+        while IFS= read -r _qf; do
+            _qr=${_qf#./}
+            case "$_qr" in MANIFEST.txt|MOVED.txt) continue ;; esac
+            _qs="$_qr $(shasum -a 1 < "$U/pmcp-foreign/$_qd/$_qr" | cut -d' ' -f1) $(wc -c < "$U/pmcp-foreign/$_qd/$_qr" | tr -d ' ')"
+            grep -qxF "$_qs" "$U/pmcp-foreign/$_qd/MANIFEST.txt" 2>/dev/null || _qm="$_qr"
+        done < <(cd "$U/pmcp-foreign/$_qd" && find . -type f)
+        [ "$_qm" = yes ] && ok "$1: MANIFEST.txt: path, SHA-1, size of every file" || bad "$1: not in MANIFEST.txt: $_qm"
+    }
+    # the unit still starts: dio_manager factory or the mathsls wrapper with its folder; every JAR the live lsd.sh loads is
+    # there (or was missing in the foreign state already)
+    tk_boots() {
+        _d=$(h "$U/eso/bin/apps/dio_manager"); _b=yes
+        if [ "$_d" != "$STOCK_DIO" ]; then
+            [ "$_d" = "$(h "$MSW")" ] && [ "$(h "$U/carplaymaps/stock_first/dio_manager.real")" = "$STOCK_DIO" ] && [ -f "$U/carplaymaps/core.so" ] || _b="dio_manager"
+        fi
+        for _j in $(grep -o -- '-Xbootclasspath/p:[^"]*' "$U/eso/hmi/lsd/lsd.sh" | sed 's#-Xbootclasspath/p:##' | tr ':' ' '); do
+            _j=${_j#\$BASE_DIR/lsd/jars/}
+            [ -e "$U/eso/hmi/lsd/jars/$_j" ] || echo "$pre" | grep -q " \./mnt/app/eso/hmi/lsd/jars/$_j\$" || _b="$_b jar:$_j"
+        done
+        # no card (an older one too) may ever see our carplaymaps next to the mod's JARs
+        [ -s "$U/carplaymaps/PMCP_VERSION" ] && ls "$U/eso/hmi/lsd/jars" | grep -q 'CarPlay\|VCAndroid' && _b="$_b pmcp+foreign-jar"
+        [ "$_b" = yes ] && ok "$1: the unit still starts (dio_manager and lsd.sh JARs)" || bad "$1: would not start: $_b"
+    }
+    _lsdno="F16:LSD_UNKNOWN_LINES F17:LSD_UNKNOWN_LINES F18:LSD_UNKNOWN_LINES F18m:LSD_UNKNOWN_LINES F19:LSD_UNKNOWN_LINES F20:LSD_UNKNOWN_LINES"
+    case "$SH" in
+        # mksh (scope): the rebuilt lsd.sh, the last line without a newline, one interruption
+        *mksh) TK_OK_ST="F4r"; TK_NO_ST="F8:LSD_UNKNOWN_LINES F18:LSD_UNKNOWN_LINES"; TK_INT="F4r:install-all:3" ;;
+        *) TK_OK_ST="F1 F2 F3 F4 F4r F5 F6 F6m F12 F12s F13"
+           TK_NO_ST="F7:DIO_NO_FACTORY_COPY F8:LSD_UNKNOWN_LINES F9:DIO_NO_FACTORY_COPY F10a:MACSINSPACE_CLUSTER_MAP F10b:OMONOB_MM_IPOD F10c:ROUTE_GUIDANCE_MOD F14:UNKNOWN_JAR F15:UNKNOWN_CARPLAYMAPS $_lsdno"
+           TK_INT="F1:install-all:all F1:restore:all F4:install-all:all F4:restore:all F4r:install-all:all F4r:restore:all" ;;
+    esac
+    for _st in $TK_OK_ST; do
+        fm $_st
+        run takeover-check; rc_is 0; expect_out "^PMCP_TAKEOVER_PLAN_OK$" "$_st: Check another mod: takeover planned"
+        [ -z "$(awk 'length > 48' "$W/out")" ] && ok "$_st: check lines <= 48 characters" || bad "$_st: long lines: $(awk 'length > 48' "$W/out" | head -2)"
+        [ "$pre" = "$(snapshot "$W/unit")" ] && ok "$_st: Check another mod wrote nothing" || bad "$_st: takeover-check changed the unit"
+        case $_st in
+            F3|F4|F4r|F6|F6m) expect_out "^  V70-PLAINTEXT-TOOLBOX-1.2.2-MATHSLS-1$" "$_st: mathsls named (its VERSION)"
+                          expect_out "^dio_manager: mathsls wrapper; factory copy$" "$_st: dio_manager from the mod's factory copy" ;;
+            *) expect_out "^dio_manager: factory$" "$_st: dio_manager factory" ;;
+        esac
+        case $_st in
+            F1|F4|F6) expect_out "^  eso/hmi/lsd/lsd.sh.bu$" "$_st: lsd.sh from lsd.sh.bu" ;;
+            F3) expect_out "^  carplaymaps/rollback/lsd.sh$" "$_st: lsd.sh from carplaymaps/rollback" ;;
+            F4r) expect_out "^lsd.sh: factory after taking out 1 known mod$" "$_st: lsd.sh rebuilt without the merged line" ;;
+            F13) expect_out "^lsd.sh: factory after taking out 2 known mod$" "$_st: lsd.sh rebuilt (NavActiveIgnore line, HMI_JXE line)" ;;
+            F12) expect_out "^  eso/hmi/lsd/lsd.sh.before_NavActiveIgnore$" "$_st: MacsInSpace lsd.sh.before_ copy" ;;
+            F12s) expect_out "^  eso/hmi/lsd/lsd.sh.before_Nav Active Ignore$" "$_st: MacsInSpace copy with a space in its name" ;;
+        esac
+        case $_st in F1|F4) expect_out "^Found: NavActiveIgnore.jar (MQB Toolbox)$" "$_st: Toolbox NavActiveIgnore named" ;; esac
+        run verify; rc_is 0; expect_out "known mod: 1. Install all can take it over" "$_st: Check card and unit names the takeover"
+        expect_out "not a pmcp install: \|not the factory file: lsd.sh" "$_st: UNKNOWN names its condition"
+        run install-all; rc_is 0; expect_out "^PMCP_INSTALL_ALL_OK" "$_st: 1. Install all took it over and installed everything"
+        expect_out "^- taking over another mod" "$_st: Install all says it takes the mod over"
+        expect_out "^- the other mod's files are kept in /mnt/app/pmcp-foreign/" "$_st: Install all says where the mod's files are"
+        expect_out "^- to go back to the mod: install it again with its own tool$" "$_st: and how to go back to the mod"
+        case $_st in F3|F4|F4r|F6|F6m)
+            expect_out "^- restart the unit now; on the iPhone: Forget This Car" "$_st: restart and Forget This Car (mod's pairings moved)"
+            grep -q "^stop_runtime install-all$" "$W/stop_runtime.calls" 2>/dev/null && ok "$_st: the mod's CarPlay helpers stopped before its folder moved" \
+                || bad "$_st: stop_runtime not called" ;;
+        esac
+        run verify; expect_out "PMCP_VERIFY_OK state=JAVA" "$_st: state JAVA after Install all"
+        [ -z "$(ls -a "$U/eso/hmi/lsd" | grep '^lsd\.sh\.\|^lsd\.shr$')" ] && ! ls "$U/eso/hmi/lsd/jars" | grep -q 'CarPlay\|VCAndroid' \
+            && ok "$_st: no file of the mod left next to lsd.sh or in jars/" || bad "$_st: left: $(ls -a "$U/eso/hmi/lsd" "$U/eso/hmi/lsd/jars" | tr '\n' ' ')"
+        tk_kept "$_st"
+        tk_manifest "$_st"
+        run restore; rc_is 0; expect_out "PMCP_RESTORE_OK" "$_st: Remove everything after the takeover"
+        tk_factory && ok "$_st: the exact factory tree plus the quarantine" || bad "$_st: tree differs from factory + quarantine"
+        tk_kept "$_st after Remove everything"
+    done
+    # refused: before any write, by Check another mod, Check card and unit, Install all and Remove everything
+    for _sc in $TK_NO_ST; do
+        _st=${_sc%%:*}; _c=${_sc#*:}
+        fm $_st
+        run takeover-check; rc_is 0; expect_out "^PMCP_TAKEOVER_REFUSED=$_c$" "$_st: Check another mod refuses ($_c)"
+        [ -z "$(awk 'length > 48' "$W/out")" ] && ok "$_st: check lines <= 48 characters" || bad "$_st: long lines"
+        run verify; expect_out "PMCP_TAKEOVER_REFUSED=$_c" "$_st: Check card and unit names the refusal"
+        run install-all; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_$_c$" "$_st: Install all refuses"
+        run restore; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_$_c$" "$_st: Remove everything refuses"
+        [ "$pre" = "$(snapshot "$W/unit")" ] && ok "$_st: unit byte-identical after all four" || bad "$_st: refused, but the unit changed"
+    done
+    case "$SH" in *mksh) ;; *)
+    # a pmcp install with another mod's JAR next to it: refused, nothing written
+    fresh_unit; factory=$(snapshot "$W/unit"); run install-all; rc_is 0
+    echo "mathsls CarPlayNavigationPatch" > "$U/eso/hmi/lsd/jars/CarPlayNavigationPatch.jar"; pre=$(snapshot "$W/unit")
+    run verify; expect_out "foreign CarPlayNavigationPatch.jar next to pmcp" "F11: UNKNOWN names the foreign JAR"
+    run install-all; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_MIXED_WITH_PMCP$" "F11: our install + another mod: Install all refuses"
+    run restore; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_MIXED_WITH_PMCP$" "F11: Remove everything refuses"
+    [ "$pre" = "$(snapshot "$W/unit")" ] && ok "F11: unit byte-identical" || bad "F11: the unit changed"
+    ;; esac
+    # an interruption after each takeover step, finished by pressing 1. Install all or Remove everything again (on this
+    # card: run on the release and the experimental tree). STATE:FINISHER:all|N
+    for _ti in $TK_INT; do
+        _st=${_ti%%:*}; _fin=${_ti#*:}; _only=${_fin#*:}; _fin=${_fin%%:*}
+        if [ "$_only" = all ]; then _n=1; else _n=$_only; fi
+        while [ $_n -le 30 ]; do
+            fm $_st
+            export PMCP_TEST_TK_STOP=$_n; run install-all; unset PMCP_TEST_TK_STOP
+            grep -q "PMCP_TEST_STOP after takeover step $_n\$" "$W/out" || break
+            tk_boots "$_st stop $_n"
+            if [ -f "$U/carplaymaps/TAKEOVER" ]; then
+                run java-on nai; rc_is 1; expect_out "TAKEOVER_UNFINISHED_NOTHING_CHANGED" "$_st stop $_n: a single part's button refuses"
+                run log-clear; rc_is 1; expect_out "TAKEOVER_UNFINISHED_NOTHING_CHANGED" "$_st stop $_n: any button not on the allow-list refuses"
+                run status; rc_is 0
+                run takeover-check; expect_out "^PMCP_TAKEOVER_NOT_NEEDED state=PARTIAL$" "$_st stop $_n: Check another mod: unfinished takeover"
+            fi
+            run $_fin; rc_is 0
+            if [ $_fin = install-all ]; then expect_out "^PMCP_INSTALL_ALL_OK" "$_st stop $_n, then 1. Install all: finished"; run restore; rc_is 0
+            else expect_out "PMCP_RESTORE_OK" "$_st stop $_n, then Remove everything: finished"; fi
+            tk_factory && ok "$_st stop $_n, $_fin: the factory tree plus the quarantine" || bad "$_st stop $_n, $_fin: tree differs"
+            tk_kept "$_st stop $_n, $_fin"
+            tk_manifest "$_st stop $_n, $_fin"
+            _n=$((_n + 1))
+            [ "$_only" = all ] || break
+        done
+        [ "$_only" != all ] || { [ $_n -gt 4 ] && ok "$_st, $_fin: finished every interruption ($((_n - 1)) takeover steps)" || bad "$_st, $_fin: only $((_n - 1)) steps"; }
+    done
+    fresh_unit
+    fi   # [90]
 
     # a card with WL's installer: the release card's bundled copy (WL_SH) or the joint card's WL tree (WL_CARD_SH)
     { [ -n "$(msha WL_SH)" ] || grep -q "^WL_CARD_SH='[0-9a-f]" "$SDB/pmcp/pmcp.sh"; } && wl_join_tests

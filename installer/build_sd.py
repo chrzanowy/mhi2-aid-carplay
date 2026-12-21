@@ -957,6 +957,8 @@ def menu_entries():
             # the speed-limit mode is set on the unit: App-Connect > Settings > AID navigation configuration (package ui); pmcp.sh
             # speedlimit-mode stays for the tests and the command line
             ("speedlimit-status", "speedlimit-status", "Speed limit status: mode and native VW limit data (read-only)"),
+            # another mod on the unit (issue #16, user 2026-12-21): what 1. Install all would take over, or why it refuses
+            ("takeover-check", "takeover-check", "Check another mod (read-only): what %s would take over" % BUTTON_NAMES["@@B_MAP@@"]),
             ] + [("verify", "verify", "Check card and unit (read-only)")]
     feat = [e for e in feat if not (e[0] == "speedlimit-status" and "sl" not in FW["packages"])]
     # the MOST bridge (pmcp-most, the only one since 2026-12-17: no Bridge switch; main menu 1 repairs or updates it)

@@ -108,7 +108,21 @@ Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „2. Co
      `restore`, `rg-system-off` oraz naprawę pomieszanej części z menu głównego: 2 / `map-install` (pliki mapy: `restore`,
      potem instalacja), 3 / `aa-install` (pliki Android Auto: `aa_off`, potem instalacja), 4 / `features-reset` (pliki
      prowadzenia lub Javy: powrót do sprawdzonych plików fabrycznych, potem 4 instaluje).
-   - `UNKNOWN`: cokolwiek innego, np. inny mod albo zmieniony `lsd.sh`. **Wszystko jest odrzucane.**
+   - `UNKNOWN`: cokolwiek innego, np. inny mod albo zmieniony `lsd.sh`; „Check card and unit” podaje warunek.
+     Znany mod (mathsls 1.2.2 / omonob z jawnym `carplaymaps`, NavActiveIgnore z MQB Toolbox, M.I.B. albo MacsInSpace,
+     linia `HMI_JXE` z MQB Toolbox) „1. Install all” przejmuje jednym naciśnięciem: każdy plik fabryczny z samego radia
+     (plik, kopia zostawiona przez mod albo `lsd.sh` bez dokładnie znanych linii moda), każdy sprawdzony hashem; pliki
+     moda są przenoszone, nigdy kasowane, do `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; potem zwykła instalacja.
+     „Remove everything” robi to samo i kończy na plikach fabrycznych (decyzja użytkownika 2026-12-21);
+     po przejęciu wypisuje, co przeniósł, dokąd i jak wrócić do moda (zainstalować go ponownie jego narzędziem). Przerwane przejęcie to `PARTIAL`, kończy je
+     ponowne 1 (albo Remove everything); pozostałe przyciski poza tymi tylko do odczytu odmawiają. Czego nie da się sprawdzić (nieznany
+     mod, nieznana zmiana, brak kopii fabrycznej, nasza instalacja zmieszana z innym modem): **wszystko jest
+     odrzucane**, nic nie jest zapisywane, a „Check another mod (read-only)” (diagnostics) pokazuje powód
+     (`PMCP_TAKEOVER_REFUSED=<kod>`). Folder kwarantanny ma `MANIFEST.txt` (ścieżka, SHA-1 i rozmiar każdego pliku)
+     i `MOVED.txt`; pomocnicze procesy CarPlay moda są zatrzymywane przed przeniesieniem jego folderu (potem restart
+     i „Forget This Car” na iPhonie: parowania moda są w kwarantannie). Znane ograniczenie: `mm-ipod`, `gal.json`,
+     `smartphone_integrator.json` i pliki `pf*.conf` nie są przypięte, więc ukryty tam hak innego moda przetrwa
+     przejęcie.
    - Android Auto (`AASYS`, od v1.5.0, pokazuje go „Status”): `off`, `on` (zestaw tej karty), `old` (cały zestaw
      wcześniejszej karty w dowolnej wersji: nasz wrapper, sprawdzona kopia fabrycznego `gal`, `libdmdt_flush.so` i poprawny
      `AA_BOOT`, od A188 bez listy hashy; „1. Install all” / `aa-install` aktualizuje go na miejscu) albo `unknown`
@@ -178,7 +192,7 @@ z głównymi przyciskami i `pmcp_advanced`; na karcie nie ma ekranów ani plikó
      kasowania: logi AA i CarPlay, nagrane wideo z telefonu, niedokończony plik przełącznika AA, `boot.log` i `boot.log.1`,
      starsza połowa `gem.log`; przełączniki AA i wszystkie znaczniki instalacji zostają;
    - podekran `pmcp_advanced` („Advanced” na ekranie, pod 6) z trzema podekranami:
-     `diagnostics` (tylko odczyt i logi): „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
+     `diagnostics` (tylko odczyt i logi): „Check another mod (read-only): what 1. Install all would take over” (`takeover-check`, każda karta), „Check card and unit (read-only)” (`verify`), „Diagnostics (read-only, photograph the screen)” (działa nawet wtedy, gdy `pmcp.sh`
      zatrzyma się na self teście), „Start timeline: …”, „RG last maneuver: …” (co wysłał iPhone i jaką strzałkę VW daje
      ścisłe mapowanie; gdzie pokazuje main 0, paczka `rg` może jeszcze pokazać strzałkę zastępczą), „Navigation
      diagnostics: …”, „CP save log: copy this start's CarPlay log to the unit (for the log card)” (`cp-log-save`),

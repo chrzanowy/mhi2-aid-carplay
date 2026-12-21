@@ -109,7 +109,21 @@ Safe area = x / y / width / height on the 800×480 stream:
      `restore`, `rg-system-off`, and the main-screen repairs of the part that is mixed: 2 / `map-install` (map files:
      `restore`, then install), 3 / `aa-install` (Android Auto files: `aa_off`, then install), 4 / `features-reset` (route
      guidance or Java files: back to the verified factory files, then 4 installs).
-   - `UNKNOWN`: anything else, e.g. another mod or a modified `lsd.sh`. **Everything is refused.**
+   - `UNKNOWN`: anything else, e.g. another mod or a modified `lsd.sh`; "Check card and unit" names the condition.
+     A known mod (mathsls 1.2.2 / omonob plaintext `carplaymaps`, NavActiveIgnore from MQB Toolbox, M.I.B. or
+     MacsInSpace, MQB Toolbox's `HMI_JXE` line) is taken over by "1. Install all" in one press: every factory file from
+     the unit itself (the file, a copy the mod left, or `lsd.sh` without exactly the known mod lines), each checked by
+     hash; the mod's files are moved, never deleted, to `/mnt/app/pmcp-foreign/<YYYYMMDDHHMM>/`; then the normal
+     install. "Remove everything" does the same, then stops at the factory files (user decision 2026-12-21);
+     after a takeover it lists what was moved, where, and how to get the mod back (install it again with its own tool). An interrupted takeover is `PARTIAL`
+     and finished by pressing 1 (or Remove everything) again (in the same quarantine folder); every other button except
+     the read-only ones refuses it. Anything not verifiable
+     (unknown mod, unknown edit, no factory copy, our install mixed with another mod): **everything is refused**, nothing
+     is written, and "Check another mod (read-only)" (diagnostics) shows the reason (`PMCP_TAKEOVER_REFUSED=<code>`).
+     The quarantine folder holds `MANIFEST.txt` (path, SHA-1 and size of every file) and `MOVED.txt`; the mod's CarPlay
+     helpers are stopped before its folder moves (restart afterwards, and "Forget This Car" on the iPhone: the mod's
+     pairings are in the quarantine). Known limit: `mm-ipod`, `gal.json`, `smartphone_integrator.json` and the `pf*.conf`
+     files are not pinned, so a hook another mod hid there survives the takeover.
    - Android Auto (`AASYS`, since v1.5.0, shown by "Status"): `off`, `on` (this card's set), `old` (a whole set of an
      earlier card, whatever its version: our wrapper, the verified factory `gal` copy, `libdmdt_flush.so` and a well-formed
      `AA_BOOT`, since A188 without a list of hashes; "1. Install all" / `aa-install` updates it in place) or `unknown`
@@ -180,7 +194,7 @@ main buttons and `pmcp_advanced`; none of M.I.B.'s screens or files are on the c
      button: the AA and CarPlay logs, the recorded phone video, a half-written AA switch file, `boot.log` and
      `boot.log.1`, the older half of `gem.log`; the AA switches and every install marker stay;
    - sub-screen `pmcp_advanced` ("Advanced" on the screen, below 6) with three sub-screens:
-     `diagnostics` (read-only and log buttons only): "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
+     `diagnostics` (read-only and log buttons only): "Check another mod (read-only): what 1. Install all would take over" (`takeover-check`, every card), "Check card and unit (read-only)" (`verify`), "Diagnostics (read-only, photograph the screen)" (works even when `pmcp.sh` stops at its
      self test), "Start timeline: …", "RG last maneuver: …" (what the iPhone sent and which VW arrow the strict mapping
      gives; where it shows main 0 the `rg` package may still show a fallback arrow), "Navigation diagnostics: …", "CP save
      log: copy this start's CarPlay log to the unit (for the log card)" (`cp-log-save`) and "Speed limit status: …";
