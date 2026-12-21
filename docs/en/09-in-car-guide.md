@@ -1,6 +1,6 @@
 # In-car guide: step-by-step installation (Passat B8, MHI2 MU1161, AID 791)
 
-Installer version: **`pmcp-2.2.3-rc.1-mu1161-791-…`** (the suffix is the build time, YYYYMMDDHHMM, e.g. `pmcp-2.2.3-rc.1-mu1161-791-202611291244`; it is the first line of
+Installer version: **`pmcp-2.2.3-rc.2-mu1161-791-…`** (the suffix is the build time, YYYYMMDDHHMM, e.g. `pmcp-2.2.3-rc.2-mu1161-791-202611291244`; it is the first line of
 `BUILD-MANIFEST.txt` and is shown in `PMCP_INSTRUKCJA.txt` on card 1 and at the top of the green menu screen).
 All green menu labels are in English (since v1.4), quoted below exactly as on the screen.
 
@@ -47,7 +47,7 @@ always slot **SD1**.
 - The SD card is read-only in the green menu, so the installer keeps each button's result on the unit
   (`/mnt/persist/pmcp/gem.log`, about 64 KB; the log card copies it; read-only buttons only add their output to it). **Photograph the result of every action.**
 - Entering the green menu: hold **MENU for ~10 s** → `=>M.I.B.<=` (our main buttons are shown directly, no extra clicks). The header must show the version
-  of your build (`pmcp-2.2.3-rc.1-mu1161-791-…`); a different version = stop.
+  of your build (`pmcp-2.2.3-rc.2-mu1161-791-…`); a different version = stop.
 - "Restart" = **hold the volume knob for ~10 s** (the unit switches off and boots again). Switching the car off and on
   again right away is not a restart (the unit has not gone to sleep yet).
 

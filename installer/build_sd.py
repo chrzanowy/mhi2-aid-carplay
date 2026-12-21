@@ -44,12 +44,12 @@ fwprofile = _load_profile_module()
 PROFILE_ID = os.environ.get("PMCP_PROFILE", "MU1161")
 FW = fwprofile.load(PROFILE_ID)               # facts about this unit firmware (exits on a malformed profile)
 # release v1.9.0: Android Auto feeder v17 (AA map keep-alive), rg component 1, earlier lsd.sh replaced in place
-PMCP_BASE_VERSION = "pmcp-2.2.3-rc.1-" + FW["version_tag"]
+PMCP_BASE_VERSION = "pmcp-2.2.3-rc.2-" + FW["version_tag"]
 # Experimental card from the same tree (PMCP_BUILD_EXPERIMENTAL=1): "-exp-" in the version, plus the diagnostics buttons
 # (AA record; the teardown shim switches are on every card since 2026-12-17). Same payload otherwise, so it never forces
 # another set.
 if os.environ.get("PMCP_BUILD_EXPERIMENTAL") == "1":
-    PMCP_BASE_VERSION = "pmcp-2.2.3-rc.1-exp-" + FW["version_tag"]
+    PMCP_BASE_VERSION = "pmcp-2.2.3-rc.2-exp-" + FW["version_tag"]
 IS_EXP = "-exp-" in PMCP_BASE_VERSION
 # the medium's path in the generated launcher (menu/*.sh, the esd file); pmcp.sh itself finds its files from its own path
 MEDIA_ROOT = "/net/mmx/fs/sda0"
@@ -147,7 +147,7 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2.2.2 stable (user 2026-12-20): WL bundle 202612201429 (WL dd47dda, tag wl-202612201429 after the user's "tak") =
 # 202612182203 (ducking confirmed in the car 2026-12-20) + every WL install creates DNSMASQ_AUTH_OFF (dnsmasq-auth off by
 # default; car logs showed two dnsmasq processes); JAR b99ee5f5, airplayd and wlcpd byte-identical to 202612182203.
-# 2.2.3-rc.1 (user 2026-12-21, for the tester of #11): WL bundle 202612211350 (WL 0f29d62, branch duck-only from dd47dda)
+# 2.2.3-rc.1 (user 2026-12-21, for the tester of #11; rc.2 adds the takeover of another mod, #16): WL bundle 202612211350 (WL 0f29d62, branch duck-only from dd47dda)
 # = 202612201429 + soft ducking only (CarPlay music lowered by airplayd, duck volume in dB; car sources keep the factory
 # relay; duck_mode soft/factory/off in airplayd-tune.conf); airplayd df4ca1d3, JAR b99ee5f5 and wlcpd unchanged.
 WL_BUNDLE_PIN = ("build/wl-bundle-202612211350.tar", "b40858e6a906ffe3568f45a3f1c863ca4c085008f4d9b27f9b939a8f11af411e", 1658880)
