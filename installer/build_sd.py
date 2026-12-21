@@ -1024,7 +1024,7 @@ def menu_entries():
             # speedlimit-mode stays for the tests and the command line
             ("speedlimit-status", "speedlimit-status", "Speed limit status: mode and native VW limit data (read-only)"),
             # another mod on the unit (issue #16, user 2026-12-21): what 1. Install all would take over, or why it refuses
-            ("takeover-check", "takeover-check", "Check another mod (read-only): what 1. Install all would take over"),
+            ("takeover-check", "takeover-check", "Check another mod (read-only): what %s would take over" % BUTTON_NAMES["@@B_MAP@@"]),
             ] + [("verify", "verify", "Check card and unit (read-only)")]
     # experimental cards (user 2026-12-20): every feature flag and config value on the unit, next to Status details
     if IS_EXP:

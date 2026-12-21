@@ -225,6 +225,9 @@ def build(u, state):
         "F6m": [u.mib_nai, u.mathsls_install],
         "F12": [lambda: u.macs_add("NavActiveIgnore.jar"), lambda: u.macs_add("VCAndroidAuto.jar")],
         "F13": [u.toolbox_lsdjxe, u.toolbox_nai, lambda: drop(u, "lsd.sh.bu", "lsd.shr")],
+        # MacsInSpace backup copy whose name holds a space (every path is read line by line)
+        "F12s": [lambda: u.macs_add("NavActiveIgnore.jar"),
+                 lambda: os.replace(u.lsd.parent / "lsd.sh.before_NavActiveIgnore", u.lsd.parent / "lsd.sh.before_Nav Active Ignore")],
         # refused before any write
         "F7": [u.mathsls_install, lambda: (u.root / "stock_first/dio_manager.real").unlink()],
         "F8": [u.toolbox_nai, lambda: append(u.lsd, b"# local edit\n")],
@@ -234,6 +237,13 @@ def build(u, state):
         "F10c": [u.toolbox_nai, lambda: (u.app / "carplay-route-guidance").mkdir(parents=True)],
         "F14": [u.toolbox_nai, lambda: u.dummy(u.jars / "SomethingElse.jar", "unknown")],
         "F15": [u.mathsls_install, lambda: (u.root / "VERSION").write_bytes(b"V3.2-OMONOB-ENCRYPTED\n")],
+        # lsd.sh close to a known one, but not it: LSD_UNKNOWN_LINES (lsd.sh.bu, a factory copy, is there each time)
+        "F16": [u.toolbox_nai, lambda: edit(u.lsd, lambda b: b.replace(b"\n", b"\r\n"))],                 # CRLF
+        "F17": [u.toolbox_nai, lambda: edit(u.lsd, lambda b: b.replace(NAI_LINE + b"\n", NAI_LINE + b" \n"))],   # trailing space
+        "F18": [u.toolbox_nai, lambda: append(u.lsd, b"echo unknown")],                                      # last line, no newline
+        "F18m": [u.toolbox_nai, lambda: append(u.lsd, NAI_LINE)],                         # a mod line as last line, no newline
+        "F19": [u.toolbox_nai, lambda: edit(u.lsd, lambda b: b.replace(NAI_LINE, b"  " + NAI_LINE))],     # indented
+        "F20": [u.toolbox_nai, lambda: edit(u.lsd, lambda b: b.replace(NAI_LINE, NAI_LINE[:-1] + b' -Dx=1"'))],   # extra word
     }
     if state not in steps:
         sys.exit(2)
@@ -244,6 +254,10 @@ def build(u, state):
 def drop(u, *names):
     for n in names:
         (u.lsd.parent / n).unlink()
+
+
+def edit(p, f):
+    p.write_bytes(f(p.read_bytes()))
 
 
 def append(p, data):

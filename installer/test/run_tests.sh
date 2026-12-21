@@ -3189,15 +3189,31 @@ STEPS
     STOCK_DIO=$(pf stock.DIO | sed -n 2p)
     [ -f "$MSW" ] || bad "mathsls wrapper missing: $MSW (the foreign states need it)"
     # fm STATE: a fresh factory unit (factory = its tree), then the foreign state (pre = its tree)
-    fm() { fresh_unit; factory=$(snapshot "$W/unit"); python3 -I "$FS" "$W/unit" "$1" "$MSW" || bad "foreign_states.py $1"; pre=$(snapshot "$W/unit"); }
-    # the mod's files: every file of the foreign state that is not a factory file, as "path-below-/mnt/app sha"
-    foreign_set() { comm -23 <(echo "$pre" | grep -v ' \./ramdisk/' | sort) <(echo "$factory" | sort) | awk '{print $2" "$1}' | sed 's#^\./mnt/app/##' | sort -u; }
-    # the quarantine (every /mnt/app/pmcp-foreign/<date>/ folder): the same form, without the date folder
-    quar_set() { [ -d "$U/pmcp-foreign" ] && (cd "$U/pmcp-foreign" && find . -type f -exec shasum -a 256 {} +) | awk '{p=$2; sub(/^\.\/[^\/]*\//, "", p); print p" "$1}' | sort -u; }
+    fm() { fresh_unit; rm -f "$W/stop_runtime.calls"; factory=$(snapshot "$W/unit"); python3 -I "$FS" "$W/unit" "$1" "$MSW" || bad "foreign_states.py $1"; pre=$(snapshot "$W/unit"); }
+    # the mod's files: every file of the foreign state that is not a factory file, as "path-below-/mnt/app sha" (a path may
+    # hold a space)
+    foreign_set() { comm -23 <(echo "$pre" | grep -v '  \./ramdisk/' | sort) <(echo "$factory" | sort) | sed -E 's#^([0-9a-f]{64})  \./mnt/app/(.*)$#\2 \1#' | sort -u; }
+    # the quarantine (every /mnt/app/pmcp-foreign/<date>/ folder): the same form, without the date folder, MANIFEST.txt
+    # and MOVED.txt
+    quar_set() { [ -d "$U/pmcp-foreign" ] && (cd "$U/pmcp-foreign" && find . -mindepth 2 -type f -exec shasum -a 256 {} +) \
+        | sed -E 's#^([0-9a-f]{64})  \./[^/]*/(.*)$#\2 \1#' | grep -v '^MANIFEST\.txt \|^MOVED\.txt ' | sort -u; }
     # the factory tree plus the quarantine, nothing else
-    tk_factory() { [ "$factory" = "$(snapshot "$W/unit" | grep -v ' \./ramdisk/' | grep -v ' \./mnt/app/pmcp-foreign/')" ]; }
+    tk_factory() { [ "$factory" = "$(snapshot "$W/unit" | grep -v '  \./ramdisk/' | grep -v '  \./mnt/app/pmcp-foreign/')" ]; }
     tk_kept() { [ "$(quar_set)" = "$(foreign_set)" ] && ok "$1: every file of the mod in /mnt/app/pmcp-foreign" \
         || { bad "$1: quarantine differs from the mod's files"; diff <(foreign_set) <(quar_set) | head -6 | sed 's/^/       | /'; }; }
+    # one quarantine folder, its MANIFEST.txt names every file in it with its SHA-1 and size
+    tk_manifest() {
+        _qd=$(ls "$U/pmcp-foreign" 2>/dev/null)
+        [ "$(echo "$_qd" | grep -c .)" = 1 ] && ok "$1: one quarantine folder ($_qd)" || { bad "$1: quarantine folders: $(echo $_qd)"; return; }
+        _qm=yes
+        while IFS= read -r _qf; do
+            _qr=${_qf#./}
+            case "$_qr" in MANIFEST.txt|MOVED.txt) continue ;; esac
+            _qs="$_qr $(shasum -a 1 < "$U/pmcp-foreign/$_qd/$_qr" | cut -d' ' -f1) $(wc -c < "$U/pmcp-foreign/$_qd/$_qr" | tr -d ' ')"
+            grep -qxF "$_qs" "$U/pmcp-foreign/$_qd/MANIFEST.txt" 2>/dev/null || _qm="$_qr"
+        done < <(cd "$U/pmcp-foreign/$_qd" && find . -type f)
+        [ "$_qm" = yes ] && ok "$1: MANIFEST.txt: path, SHA-1, size of every file" || bad "$1: not in MANIFEST.txt: $_qm"
+    }
     # the unit still starts: dio_manager factory or the mathsls wrapper with its folder; every JAR the live lsd.sh loads is
     # there (or was missing in the foreign state already)
     tk_boots() {
@@ -3209,11 +3225,17 @@ STEPS
             _j=${_j#\$BASE_DIR/lsd/jars/}
             [ -e "$U/eso/hmi/lsd/jars/$_j" ] || echo "$pre" | grep -q " \./mnt/app/eso/hmi/lsd/jars/$_j\$" || _b="$_b jar:$_j"
         done
+        # no card (an older one too) may ever see our carplaymaps next to the mod's JARs
+        [ -s "$U/carplaymaps/PMCP_VERSION" ] && ls "$U/eso/hmi/lsd/jars" | grep -q 'CarPlay\|VCAndroid' && _b="$_b pmcp+foreign-jar"
         [ "$_b" = yes ] && ok "$1: the unit still starts (dio_manager and lsd.sh JARs)" || bad "$1: would not start: $_b"
     }
-    case "$SH" in *mksh) TK_OK_ST="F4"; TK_NO_ST="F8:LSD_UNKNOWN_LINES" ;;   # one state on mksh (scope: ksh runs them all)
-        *) TK_OK_ST="F1 F2 F3 F4 F4r F5 F6 F6m F12 F13"
-           TK_NO_ST="F7:DIO_NO_FACTORY_COPY F8:LSD_UNKNOWN_LINES F9:DIO_NO_FACTORY_COPY F10a:MACSINSPACE_CLUSTER_MAP F10b:OMONOB_MM_IPOD F10c:ROUTE_GUIDANCE_MOD F14:UNKNOWN_JAR F15:UNKNOWN_CARPLAYMAPS" ;;
+    _lsdno="F16:LSD_UNKNOWN_LINES F17:LSD_UNKNOWN_LINES F18:LSD_UNKNOWN_LINES F18m:LSD_UNKNOWN_LINES F19:LSD_UNKNOWN_LINES F20:LSD_UNKNOWN_LINES"
+    case "$SH" in
+        # mksh (scope): the rebuilt lsd.sh, the last line without a newline, one interruption
+        *mksh) TK_OK_ST="F4r"; TK_NO_ST="F8:LSD_UNKNOWN_LINES F18:LSD_UNKNOWN_LINES"; TK_INT="F4r:install-all:3" ;;
+        *) TK_OK_ST="F1 F2 F3 F4 F4r F5 F6 F6m F12 F12s F13"
+           TK_NO_ST="F7:DIO_NO_FACTORY_COPY F8:LSD_UNKNOWN_LINES F9:DIO_NO_FACTORY_COPY F10a:MACSINSPACE_CLUSTER_MAP F10b:OMONOB_MM_IPOD F10c:ROUTE_GUIDANCE_MOD F14:UNKNOWN_JAR F15:UNKNOWN_CARPLAYMAPS $_lsdno"
+           TK_INT="F1:install-all:all F1:restore:all F4:install-all:all F4:restore:all F4r:install-all:all F4r:restore:all" ;;
     esac
     for _st in $TK_OK_ST; do
         fm $_st
@@ -3231,17 +3253,25 @@ STEPS
             F4r) expect_out "^lsd.sh: factory after taking out 1 known mod$" "$_st: lsd.sh rebuilt without the merged line" ;;
             F13) expect_out "^lsd.sh: factory after taking out 2 known mod$" "$_st: lsd.sh rebuilt (NavActiveIgnore line, HMI_JXE line)" ;;
             F12) expect_out "^  eso/hmi/lsd/lsd.sh.before_NavActiveIgnore$" "$_st: MacsInSpace lsd.sh.before_ copy" ;;
-            F1) ;;
+            F12s) expect_out "^  eso/hmi/lsd/lsd.sh.before_Nav Active Ignore$" "$_st: MacsInSpace copy with a space in its name" ;;
         esac
         case $_st in F1|F4) expect_out "^Found: NavActiveIgnore.jar (MQB Toolbox)$" "$_st: Toolbox NavActiveIgnore named" ;; esac
         run verify; rc_is 0; expect_out "known mod: 1. Install all can take it over" "$_st: Check card and unit names the takeover"
         expect_out "not a pmcp install: \|not the factory file: lsd.sh" "$_st: UNKNOWN names its condition"
         run install-all; rc_is 0; expect_out "^PMCP_INSTALL_ALL_OK" "$_st: 1. Install all took it over and installed everything"
         expect_out "^- taking over another mod" "$_st: Install all says it takes the mod over"
+        expect_out "^- the other mod's files are kept in /mnt/app/pmcp-foreign/" "$_st: Install all says where the mod's files are"
+        expect_out "^- to go back to the mod: install it again with its own tool$" "$_st: and how to go back to the mod"
+        case $_st in F3|F4|F4r|F6|F6m)
+            expect_out "^- restart the unit now; on the iPhone: Forget This Car" "$_st: restart and Forget This Car (mod's pairings moved)"
+            grep -q "^stop_runtime install-all$" "$W/stop_runtime.calls" 2>/dev/null && ok "$_st: the mod's CarPlay helpers stopped before its folder moved" \
+                || bad "$_st: stop_runtime not called" ;;
+        esac
         run verify; expect_out "PMCP_VERIFY_OK state=JAVA" "$_st: state JAVA after Install all"
         [ -z "$(ls -a "$U/eso/hmi/lsd" | grep '^lsd\.sh\.\|^lsd\.shr$')" ] && ! ls "$U/eso/hmi/lsd/jars" | grep -q 'CarPlay\|VCAndroid' \
             && ok "$_st: no file of the mod left next to lsd.sh or in jars/" || bad "$_st: left: $(ls -a "$U/eso/hmi/lsd" "$U/eso/hmi/lsd/jars" | tr '\n' ' ')"
         tk_kept "$_st"
+        tk_manifest "$_st"
         run restore; rc_is 0; expect_out "PMCP_RESTORE_OK" "$_st: Remove everything after the takeover"
         tk_factory && ok "$_st: the exact factory tree plus the quarantine" || bad "$_st: tree differs from factory + quarantine"
         tk_kept "$_st after Remove everything"
@@ -3265,28 +3295,34 @@ STEPS
     run install-all; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_MIXED_WITH_PMCP$" "F11: our install + another mod: Install all refuses"
     run restore; rc_is 1; expect_out "PMCP_FAIL=TAKEOVER_REFUSED_MIXED_WITH_PMCP$" "F11: Remove everything refuses"
     [ "$pre" = "$(snapshot "$W/unit")" ] && ok "F11: unit byte-identical" || bad "F11: the unit changed"
-    # an interruption after each takeover step (adopt and restore's moves), finished by 1. Install all or by Remove everything
-    for _fin in install-all restore; do
-        _n=1
+    ;; esac
+    # an interruption after each takeover step, finished by pressing 1. Install all or Remove everything again (on this
+    # card: run on the release and the experimental tree). STATE:FINISHER:all|N
+    for _ti in $TK_INT; do
+        _st=${_ti%%:*}; _fin=${_ti#*:}; _only=${_fin#*:}; _fin=${_fin%%:*}
+        if [ "$_only" = all ]; then _n=1; else _n=$_only; fi
         while [ $_n -le 30 ]; do
-            fm F4
+            fm $_st
             export PMCP_TEST_TK_STOP=$_n; run install-all; unset PMCP_TEST_TK_STOP
             grep -q "PMCP_TEST_STOP after takeover step $_n\$" "$W/out" || break
-            tk_boots "stop $_n"
+            tk_boots "$_st stop $_n"
             if [ -f "$U/carplaymaps/TAKEOVER" ]; then
-                run java-on nai; rc_is 1; expect_out "TAKEOVER_UNFINISHED_NOTHING_CHANGED" "stop $_n: a single part's button refuses"
-                run takeover-check; expect_out "^PMCP_TAKEOVER_NOT_NEEDED state=PARTIAL$" "stop $_n: Check another mod: unfinished takeover"
+                run java-on nai; rc_is 1; expect_out "TAKEOVER_UNFINISHED_NOTHING_CHANGED" "$_st stop $_n: a single part's button refuses"
+                run log-clear; rc_is 1; expect_out "TAKEOVER_UNFINISHED_NOTHING_CHANGED" "$_st stop $_n: any button not on the allow-list refuses"
+                run status; rc_is 0
+                run takeover-check; expect_out "^PMCP_TAKEOVER_NOT_NEEDED state=PARTIAL$" "$_st stop $_n: Check another mod: unfinished takeover"
             fi
             run $_fin; rc_is 0
-            if [ $_fin = install-all ]; then expect_out "^PMCP_INSTALL_ALL_OK" "stop $_n, then 1. Install all: finished"; run restore; rc_is 0
-            else expect_out "PMCP_RESTORE_OK" "stop $_n, then Remove everything: finished"; fi
-            tk_factory && ok "stop $_n, $_fin: the factory tree plus the quarantine" || bad "stop $_n, $_fin: tree differs"
-            tk_kept "stop $_n, $_fin"
+            if [ $_fin = install-all ]; then expect_out "^PMCP_INSTALL_ALL_OK" "$_st stop $_n, then 1. Install all: finished"; run restore; rc_is 0
+            else expect_out "PMCP_RESTORE_OK" "$_st stop $_n, then Remove everything: finished"; fi
+            tk_factory && ok "$_st stop $_n, $_fin: the factory tree plus the quarantine" || bad "$_st stop $_n, $_fin: tree differs"
+            tk_kept "$_st stop $_n, $_fin"
+            tk_manifest "$_st stop $_n, $_fin"
             _n=$((_n + 1))
+            [ "$_only" = all ] || break
         done
-        [ $_n -gt 6 ] && ok "$_fin finished every interruption ($((_n - 1)) takeover steps)" || bad "$_fin: only $((_n - 1)) steps"
+        [ "$_only" != all ] || { [ $_n -gt 4 ] && ok "$_st, $_fin: finished every interruption ($((_n - 1)) takeover steps)" || bad "$_st, $_fin: only $((_n - 1)) steps"; }
     done
-    ;; esac
     fresh_unit
     fi   # [90]
 

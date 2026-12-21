@@ -957,6 +957,13 @@ detect_state() {
     # STOCK looks for this card's JAR names only: a stray pmcp-*.jar of unknown origin without carplaymaps (the factory
     # lsd.sh never loads it) must not make the unit UNKNOWN, where restore and install would both refuse (review A189)
     _d_cat=`java_catalog | while read _d_n _d_f; do [ -e "$JARS/$_d_f" ] && echo "$_d_f"; done`
+    # a takeover of another mod cut before our carplaymaps was in place (our staging with TAKEOVER is there): the mod's
+    # files may be partly in the quarantine already, so it can look factory; only 1 or 5 go on with it (tk_adopt)
+    if [ ! -e "$ROOT" ] && [ ! -h "$ROOT" ] && tk_staged; then
+        STATE_WHY="taking over another mod was interrupted: $B_MAP finishes it (or $B_REMOVE)"
+        STATE_SHORT="another mod: takeover interrupted ($B_MAP)"
+        return
+    fi
     if [ ! -e "$ROOT" ] && [ -z "$_d_cat" ] && [ ! -e "$JARS/CarPlayNavigationPatch.jar" ] && [ ! -e "$JARS/CarPlayClusterControls.jar" ]; then
         if matches "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" && matches "$DIO" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" \
             && matches "$DRV" "$STOCK_DRV_SHA" "$STOCK_DRV_SIZE" && matches "$CFG" "$STOCK_CFG_SHA" "$STOCK_CFG_SIZE" \
@@ -986,7 +993,7 @@ detect_state() {
             V70-PLAINTEXT-*) _d_w="carplaymaps of mathsls/omonob ($_d_v), no PMCP_VERSION" ;;
             *) _d_w="carplaymaps without PMCP_VERSION (mathsls?)" ;;
         esac
-    elif [ -e "$JARS/CarPlayNavigationPatch.jar" ] && [ ! -f "$ROOT/TAKEOVER" ]; then
+    elif [ -e "$JARS/CarPlayNavigationPatch.jar" ]; then
         _d_w="foreign CarPlayNavigationPatch.jar next to pmcp"
     elif ! matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE"; then
         _d_w="carplaymaps/stock_first/dio_manager.real is not the factory file"
@@ -1002,7 +1009,7 @@ detect_state() {
     rg_state
     aa_state
     # our carplaymaps made by taking over another mod (tk_adopt): an unfinished takeover, which restore (1 or 5) finishes
-    # (the mod's JARs are still in jars/ until then; dio_manager and lsd.sh are factory already)
+    # (dio_manager and lsd.sh are factory, the mod's files in the quarantine already: only our part is left)
     if [ -f "$ROOT/TAKEOVER" ]; then
         STATE=PARTIAL; CORE_STATE=PARTIAL; MAPOK=no; JAVAPART=mixed
         STATE_WHY="taking over another mod is not finished: main menu, $B_MAP finishes it (or $B_REMOVE)"
@@ -1045,9 +1052,8 @@ detect_state() {
 }
 
 # carplaymaps is our install: version file, verified factory dio_manager and lsd.sh copies, no other navigation mod
-# (with TAKEOVER: the taken-over mod's CarPlayNavigationPatch.jar is still there until restore moves it away)
 pmcp_root() {
-    [ -s "$ROOT/PMCP_VERSION" ] && { [ ! -e "$JARS/CarPlayNavigationPatch.jar" ] || [ -f "$ROOT/TAKEOVER" ]; } \
+    [ -s "$ROOT/PMCP_VERSION" ] && [ ! -e "$JARS/CarPlayNavigationPatch.jar" ] \
         && matches "$ROOT/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" \
         && matches "$ROOT/rollback/lsd.sh" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE"
 }
@@ -2960,7 +2966,7 @@ dm_path_state() {
 }
 
 # ---------------------------------------------------------------- another mod: take it over (issue #16, user 2026-12-21)
-# A unit with a KNOWN other mod is taken over by 1. Install all (and by 5. Remove everything) in one press: no other
+# A unit with a KNOWN other mod is taken over by $B_MAP (and by $B_REMOVE) in one press: no other
 # tool first, nothing by hand. Known (research foreign-mod-takeover, 2026-12-21): mathsls 1.2.2 / omonob plaintext
 # CarPlay Maps VC (carplaymaps with VERSION V70-PLAINTEXT-*, its dio_manager wrapper, CarPlayClusterControls.jar,
 # CarPlayNavigationPatch.jar, one merged class path line), NavActiveIgnore of MQB Toolbox (one line, lsd.sh.bu,
@@ -2976,11 +2982,14 @@ dm_path_state() {
 #   tk_adopt: our carplaymaps with the verified factory copies, PMCP_VERSION and TAKEOVER (the quarantine folder), staged
 #     and checked; copies of the live mod files to the quarantine; factory dio_manager (the mathsls wrapper starts
 #     carplaymaps/stock_first, so it goes before its folder), then factory lsd.sh (from then on nothing loads the mod's
-#     JARs); the mod's carplaymaps and staging leftovers moved to the quarantine; ours renamed into place. From then on
-#     it is a pmcp install (PARTIAL) and restore finishes it: tk_finish moves the mod's JARs and copies to the
-#     quarantine, then carplaymaps goes.
+#     JARs); the mod's CarPlay helpers stopped; its carplaymaps, staging leftovers, JARs and copies moved to the
+#     quarantine (MANIFEST.txt: path, SHA-1, size of every file; MOVED.txt: what was moved or copied); ours renamed into
+#     place last. Older cards therefore never see our carplaymaps next to the mod's JARs. From then on it is a pmcp
+#     install (PARTIAL) and restore finishes it (tk_finish: a safety net for the mod's files, then what was moved and
+#     where), then carplaymaps goes.
 #   An interruption before our carplaymaps is in place: 1 or 5 plans again from what is there (the quarantine is one
-#     of the places a factory copy is looked for); after it: the usual restore.
+#     of the places a factory copy is looked for) and goes on in the same quarantine folder (named in our staging's
+#     TAKEOVER); after it: the usual restore.
 QROOT="$APP/pmcp-foreign"
 TK_JARS="NavActiveIgnore.jar CarPlayNavigationPatch.jar CarPlayClusterControls.jar VCAndroidAuto.jar"
 TK_BCP='BOOTCLASSPATH="$BOOTCLASSPATH -Xbootclasspath/p:'
@@ -3020,15 +3029,18 @@ tk_mod_line() {
 
 # tk_lsd_rebuild SRC DST: SRC without the known mod lines (class path lines, "#Append jar files"), MQB Toolbox's HMI_JXE
 # line back to the factory one; TK_REB_N = lines changed. Shell only (RCC has no awk or sed). A last line without its
-# newline gets one: the hash then differs and the takeover refuses.
+# newline (read gives it, but stops): TK_REB_TAIL holds it and the caller refuses (it is not in DST, so it would vanish
+# unchecked otherwise).
 tk_lsd_rebuild() {
-    TK_REB_N=0
+    TK_REB_N=0; TK_REB_TAIL=""; _tb_l=""
     rm -f "$2" 2>/dev/null
     { while IFS= read -r _tb_l; do
-        if tk_mod_line "$_tb_l" || [ "$_tb_l" = '#Append jar files' ]; then TK_REB_N=$((TK_REB_N + 1)); continue; fi
+        if tk_mod_line "$_tb_l" || [ "$_tb_l" = '#Append jar files' ]; then TK_REB_N=$((TK_REB_N + 1)); _tb_l=""; continue; fi
         if [ "$_tb_l" = "$TK_JXE_MOD" ]; then _tb_l=$TK_JXE_FAC; TK_REB_N=$((TK_REB_N + 1)); fi
         print -r -- "$_tb_l"
+        _tb_l=""
     done < "$1" > "$2"; } 2>/dev/null
+    TK_REB_TAIL=$_tb_l
     [ -f "$2" ]
 }
 
@@ -3058,8 +3070,15 @@ tk_rest() {
 
 tk_refuse() { TK_OK=no; TK_CODE=$1; TK_WHY=$2; return 1; }
 
+# tk_staged: our staging of an interrupted takeover is there (.carplaymaps-new-* with TAKEOVER, its first file)
+tk_staged() {
+    for _tg_p in "$APP"/.carplaymaps-new-*; do [ -f "$_tg_p/TAKEOVER" ] && return 0; done
+    return 1
+}
+
 # tk_plan: read-only. TK_OK yes|no; refused: TK_CODE, TK_WHY. Planned: TK_MODS (one line per mod found), TK_DIO / TK_LSD
-# (live | a path | rebuild), TK_DIO_T / TK_LSD_T (text), TK_MOVE (folders tk_adopt moves), TK_REST (tk_rest).
+# (live | a path | rebuild), TK_DIO_T / TK_LSD_T (text), TK_MOVE (folders tk_adopt moves first), TK_REST (tk_rest);
+# TK_MOVE and TK_REST one path per line (a name may hold a space: always read line by line).
 tk_plan() {
     TK_OK=no; TK_CODE=""; TK_WHY=""; TK_MODS=""; TK_DIO=""; TK_LSD=""; TK_DIO_T=""; TK_LSD_T=""; TK_MOVE=""; TK_REST=""
     # the mod's carplaymaps (mathsls / omonob plaintext layout) and staging leftovers next to it
@@ -3081,7 +3100,8 @@ tk_plan() {
     for _tp_p in "$APP"/.carplaymaps-new-* "$APP"/.carplaymaps-old-*; do
         [ -e "$_tp_p" ] || [ -h "$_tp_p" ] || continue
         [ ! -f "$_tp_p/TAKEOVER" ] || continue   # our own staging of an interrupted takeover: tk_adopt removes it
-        TK_MOVE="$TK_MOVE${TK_MOVE:+ }${_tp_p#$APP/}"
+        TK_MOVE="$TK_MOVE${TK_MOVE:+
+}${_tp_p#$APP/}"
     done
     # mods this takeover does not know: refuse
     [ ! -e "$APP/carplaymaps-open" ] || { tk_refuse OMONOB_OPEN "carplaymaps-open (older omonob): not a known mod"; return 1; }
@@ -3145,6 +3165,8 @@ tk_plan() {
         fi
         _tp_ok=no; matches "$_tp_t" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" && _tp_ok=yes
         rm -f "$_tp_t" 2>/dev/null
+        [ -z "$TK_REB_TAIL" ] || { tk_refuse LSD_UNKNOWN_LINES "lsd.sh: a last line without its newline"; return 1; }
+        [ "$TK_REB_N" -gt 0 ] || { tk_refuse LSD_UNKNOWN_LINES "lsd.sh: not factory, but no known mod line in it"; return 1; }
         [ $_tp_ok = yes ] || { tk_refuse LSD_UNKNOWN_LINES "lsd.sh: unknown lines (not factory without the known mod lines)"; return 1; }
         TK_LSD=`tk_first "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" "$ROOT/rollback/lsd.sh" "$ROOT/map_control_rollback/lsd.sh" \
             "$LSD.bu" "${LSD}r" "$LSD".before_* "$APP"/.carplaymaps-old-*/rollback/lsd.sh \
@@ -3159,8 +3181,10 @@ tk_plan() {
 }lsd.sh: $TK_REB_N known mod lines"
     fi
     TK_REST=`tk_rest`
-    [ "$TK_DIO" != live ] || [ "$TK_LSD" != live ] || [ -n "$TK_MOVE" ] || [ -n "$TK_REST" ] \
+    [ "$TK_DIO" != live ] || [ "$TK_LSD" != live ] || [ -n "$TK_MOVE" ] || [ -n "$TK_REST" ] || tk_staged \
         || { tk_refuse NOTHING_KNOWN "no known mod found"; return 1; }
+    tk_staged && TK_MODS="$TK_MODS${TK_MODS:+
+}takeover interrupted: to be finished"
     TK_OK=yes
     return 0
 }
@@ -3183,19 +3207,37 @@ TKEOF
     say "gal, iAP2 driver, iap2.cfg, displaymanager.json: factory"
     if [ -n "$TK_MOVE$TK_REST" ]; then
         say "To move to /mnt/app/pmcp-foreign/<date>/:"
-        for _ts_r in $TK_MOVE $TK_REST; do say "  $_ts_r"; done
+        while IFS= read -r _ts_r; do [ -z "$_ts_r" ] || say "  $_ts_r"; done <<TKEOF
+$TK_MOVE
+$TK_REST
+TKEOF
     fi
     SAY_W=$_ts_w
 }
 
-# tk_mv REL QDIR: /mnt/app/REL to QDIR/REL (one rename; never over a file there)
+# tk_man PATH: MANIFEST.txt lines for PATH (a file, or every file below a folder): "path-below-/mnt/app SHA-1 size"
+# ("link" for a symbolic link). Shell globs only (no find on the unit).
+tk_man() {
+    if [ -h "$1" ]; then echo "${1#$APP/} link"
+    elif [ -d "$1" ]; then
+        for _tm_p in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+            [ -e "$_tm_p" ] || [ -h "$_tm_p" ] || continue
+            tk_man "$_tm_p"
+        done
+    elif [ -f "$1" ]; then echo "${1#$APP/} `hash_of "$1"`"
+    fi
+}
+
+# tk_mv REL QDIR: /mnt/app/REL to QDIR/REL (one rename; never over a file there); its files in QDIR/MANIFEST.txt first
 tk_mv() {
     _tv_s="$APP/$1"; _tv_d="$2/$1"
     [ -e "$_tv_s" ] || [ -h "$_tv_s" ] || return 0
     mkdir -p "${_tv_d%/*}" || fail "TAKEOVER_QUARANTINE_FOLDER_FAILED_PRESS_1_AGAIN"
     if [ -e "$_tv_d" ] || [ -h "$_tv_d" ]; then _tv_d="$_tv_d.$$"; fi
     [ ! -e "$_tv_d" ] && [ ! -h "$_tv_d" ] || fail "TAKEOVER_QUARANTINE_NAME_TAKEN"
+    tk_man "$_tv_s" >> "$2/MANIFEST.txt" || fail "TAKEOVER_MANIFEST_FAILED_PRESS_1_AGAIN"
     mv "$_tv_s" "$_tv_d" || fail "TAKEOVER_MOVE_FAILED_PRESS_1_AGAIN"
+    echo "moved $1" >> "$2/MOVED.txt" 2>/dev/null
     say "  moved $1"
     tk_step
 }
@@ -3204,16 +3246,35 @@ tk_mv() {
 tk_keep() {
     _tk_d="$2/$1"
     mkdir -p "${_tk_d%/*}" && cp "$APP/$1" "$_tk_d" || fail "TAKEOVER_KEEP_COPY_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+    tk_man "$APP/$1" >> "$2/MANIFEST.txt" && echo "copied $1" >> "$2/MOVED.txt" \
+        || fail "TAKEOVER_MANIFEST_FAILED_NOTHING_OF_THE_MOD_CHANGED"
+}
+
+# tk_marker_q FILE: the quarantine folder a TAKEOVER marker names ("quarantine pmcp-foreign/<date>"), checked
+tk_marker_q() {
+    _tq_k=""; _tq_q=""
+    { read -r _tq_k _tq_q < "$1" || :; } 2>/dev/null
+    case "$_tq_k:$_tq_q" in quarantine:pmcp-foreign/[0-9]*) ;; *) return 1 ;; esac
+    case "$_tq_q" in */*/*|*..*|*[!A-Za-z0-9/_.-]*) return 1 ;; esac
+    echo "$_tq_q"
 }
 
 # tk_adopt: after tk_plan said yes (see above). Nothing of the mod changes before our staged copies are verified.
 tk_adopt() {
     remount_rw
-    _ta_d=`date +%Y%m%d%H%M 2>/dev/null`
-    case "$_ta_d" in 20[2-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]) ;; *) _ta_d=${PMCP_VERSION##*-} ;; esac
-    case "$_ta_d" in ""|*[!0-9]*) _ta_d=0 ;; esac
-    _ta_q="pmcp-foreign/$_ta_d"
-    [ ! -e "$APP/$_ta_q" ] || _ta_q="$_ta_q-$$"
+    # pressed again after an interruption: the same quarantine folder (our staging's TAKEOVER names it)
+    _ta_q=""
+    for _ta_p in "$APP"/.carplaymaps-new-*; do
+        [ -f "$_ta_p/TAKEOVER" ] || continue
+        _ta_x=`tk_marker_q "$_ta_p/TAKEOVER"` && [ -d "$APP/$_ta_x" ] && _ta_q=$_ta_x
+    done
+    if [ -z "$_ta_q" ]; then
+        _ta_d=`date +%Y%m%d%H%M 2>/dev/null`
+        case "$_ta_d" in 20[2-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]) ;; *) _ta_d=${PMCP_VERSION##*-} ;; esac
+        case "$_ta_d" in ""|*[!0-9]*) _ta_d=0 ;; esac
+        _ta_q="pmcp-foreign/$_ta_d"
+        [ ! -e "$APP/$_ta_q" ] || _ta_q="$_ta_q-$$"
+    fi
     TK_Q="$APP/$_ta_q"
     mkdir -p "$TK_Q" || fail "TAKEOVER_QUARANTINE_FOLDER_FAILED_NOTHING_CHANGED"
     say "Taking over: the mod's files go to /mnt/app/$_ta_q"
@@ -3229,7 +3290,8 @@ tk_adopt() {
     check "$_ta_n/stock_first/dio_manager.real" "$STOCK_DIO_SHA" "$STOCK_DIO_SIZE" STAGED_STOCK_DIO
     case "$TK_LSD" in
         live) cp "$LSD" "$_ta_n/rollback/lsd.sh" ;;
-        rebuild) tk_lsd_rebuild "$LSD" "$_ta_n/rollback/lsd.sh" ;;
+        rebuild) tk_lsd_rebuild "$LSD" "$_ta_n/rollback/lsd.sh" && [ -z "$TK_REB_TAIL" ] && [ "$TK_REB_N" -gt 0 ] \
+            || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED" ;;
         *) cp "$TK_LSD" "$_ta_n/rollback/lsd.sh" ;;
     esac
     chmod 644 "$_ta_n/rollback/lsd.sh" || fail "TAKEOVER_STAGE_FAILED_NOTHING_OF_THE_MOD_CHANGED"
@@ -3262,7 +3324,21 @@ tk_adopt() {
         check "$LSD" "$STOCK_LSD_SHA" "$STOCK_LSD_SIZE" FACTORY_LSD
         say "  lsd.sh: factory"
     fi
-    for _ta_r in $TK_MOVE; do tk_mv "$_ta_r" "$TK_Q"; done
+    # the mod's CarPlay helpers run from its carplaymaps (the pairing helper writes to security_bridge): stopped before
+    # the folder moves (same names as ours; CarPlay drops until the restart)
+    if [ -e "$ROOT" ] || [ -h "$ROOT" ]; then
+        stop_runtime
+        say "  the other mod's CarPlay helpers stopped"
+    fi
+    while IFS= read -r _ta_r; do [ -z "$_ta_r" ] || tk_mv "$_ta_r" "$TK_Q"; done <<TKEOF
+$TK_MOVE
+TKEOF
+    # the mod's JARs and copies (nothing loads them any more): before our carplaymaps is in place, so no card (an older
+    # one too) ever sees a pmcp install next to them
+    _ta_l=`tk_rest`
+    while IFS= read -r _ta_r; do [ -z "$_ta_r" ] || tk_mv "$_ta_r" "$TK_Q"; done <<TKEOF
+$_ta_l
+TKEOF
     mv "$_ta_n" "$ROOT" || fail "TAKEOVER_ROOT_FAILED_PRESS_1_AGAIN"
     tk_step
     flush
@@ -3273,13 +3349,24 @@ tk_adopt() {
 # (tk_rest) to the quarantine named in TAKEOVER
 tk_finish() {
     [ -f "$ROOT/TAKEOVER" ] || return 0
-    _tz_k=""; _tz_q=""
-    { read -r _tz_k _tz_q < "$ROOT/TAKEOVER" || :; } 2>/dev/null
-    case "$_tz_k:$_tz_q" in quarantine:pmcp-foreign/[0-9]*) ;; *) fail "TAKEOVER_MARKER_UNREADABLE" ;; esac
-    case "$_tz_q" in */*/*|*..*|*[!A-Za-z0-9/_.-]*) fail "TAKEOVER_MARKER_UNREADABLE" ;; esac
+    _tz_q=`tk_marker_q "$ROOT/TAKEOVER"` || fail "TAKEOVER_MARKER_UNREADABLE"
+    # tk_adopt moved them already: a safety net only
     _tz_l=`tk_rest`
-    for _tz_r in $_tz_l; do tk_mv "$_tz_r" "$APP/$_tz_q"; done
-    say "Another mod: its files are in /mnt/app/$_tz_q"
+    while IFS= read -r _tz_r; do [ -z "$_tz_r" ] || tk_mv "$_tz_r" "$APP/$_tz_q"; done <<TKEOF
+$_tz_l
+TKEOF
+    say "- the other mod's files are kept in /mnt/app/$_tz_q:"
+    _tz_c=no
+    if [ -f "$APP/$_tz_q/MOVED.txt" ]; then
+        while IFS= read -r _tz_r; do
+            [ -n "$_tz_r" ] || continue
+            say "  $_tz_r"
+            [ "$_tz_r" != "moved carplaymaps" ] || _tz_c=yes
+        done < "$APP/$_tz_q/MOVED.txt"
+    fi
+    say "  (every file: MANIFEST.txt there)"
+    say "- to go back to the mod: install it again with its own tool"
+    [ $_tz_c = no ] || say "- restart the unit now; on the iPhone: Forget This Car (the mod's pairings are in the folder above)"
 }
 
 # tk_takeover: state UNKNOWN in Install all or Remove everything: plan, then refuse (nothing written) or adopt
@@ -4341,15 +4428,17 @@ case "$ACTION" in
 esac
 #@@UNSUP_END
 # Sharing this lock prevents an enable check from racing with a Java-set change or a full restore.
-# a takeover of another mod that is not finished (carplaymaps/TAKEOVER): only 1. Install all or Remove everything finish
-# it; a single part's button would build on the mod's lsd.sh and JARs
-case "$ACTION" in
-    install|map-install|switch|aa-install|aa-on|aa-on-exp|aa-remove|features-reset|java-on|java-off|java-update|rg-system-on|rg-system-off|rg-update|dm-path|pkg-install)
-        if [ -f "$ROOT/TAKEOVER" ]; then
+# a takeover of another mod that is not finished (carplaymaps/TAKEOVER): only $B_MAP or $B_REMOVE finish it; besides
+# them only read-only actions run (an allow-list: any other button refuses)
+if [ -f "$ROOT/TAKEOVER" ]; then
+    case "$ACTION" in
+        install-all|restore|reinstall-plan|verify|status|status-details|takeover-check|flags) ;;
+        aa-status|speedlimit-status|bridge-status|cp-log-save|aa-log-save) ;;
+        *)
             say "Taking over another mod is not finished: press $B_MAP (or $B_REMOVE) first."
-            fail "TAKEOVER_UNFINISHED_NOTHING_CHANGED"
-        fi ;;
-esac
+            fail "TAKEOVER_UNFINISHED_NOTHING_CHANGED" ;;
+    esac
+fi
 case "$ACTION" in
     speedlimit-mode|java-on|java-off|java-update|features-reset|install-all|pkg-install) speedlimit_lock ;;
 esac
