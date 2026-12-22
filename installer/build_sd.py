@@ -153,7 +153,9 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2026-12-21: 202612210013 withdrawn before any card (soft ducking read the phone's duck volume in dB as linear: music
 # almost silent). Replaced by 202612210951 (WL 7607ab5): dB fix (airplayd c6cc2d29) + WL screen buttons "WL ducking:
 # soft / factory / off" (airplayd-tune.conf duck_mode, from the next airplayd start); JAR b99ee5f5 and wlcpd unchanged.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612210951.tar", "8871d024abdb4973a2a8285455290d004ddfaddb51fc09e03b2e2428f5f86a7d", 1669120)
+# 2026-12-22: WL 202612221522 (WL 2be456e, common-clock) for the EXP card car test only: 202612210951 + duck safety
+# timer fix (rc.3) + WL refactor (one clock, ramdisk write fixes) + btstack.wrapper.sh ramdisk-marker fix. NOT for a release.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612221522.tar", "e9971e16b5aef61f788c79bf1f0d3bb31428be6cf0ac0fad135a770c178ded04", 1679360)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
