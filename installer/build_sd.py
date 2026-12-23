@@ -160,7 +160,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2026-12-23: WL 202612231841 (WL 466e64f, generic-core), EXP card car test only, NOT for a release: dnsmasq-auth on after an
 # install (one server counted right, restart seen in the car), sessions start with the music paused, no CarPlay map scale
 # reader, any RFCOMM channel (after a chip reset it was 5, not 4). The last three not car-tested.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612231841.tar", "0624a883f86187916392c55300882a7699cc1ff516aa25c84e420ba3af4b03fb", 1689600)
+# 2026-12-23: WL 202612231936 (WL 72a4c0e, generic-core), EXP card car test only, NOT for a release: airplayd ends a session
+# whose phone answers no command for 15 s (never during a call); new switch bt-page (BT_PAGE_ON, off by default): the car calls
+# the phone once after a lost session. Not car-tested.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612231936.tar", "4d55020ef86d6dd93bda9bf56c7b56e0e07bb4a1b96a340c9018c6f810f61a92", 1699840)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
