@@ -157,7 +157,10 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # (202612210951 + duck safety timer fix + WL refactor + btstack.wrapper.sh ramdisk-marker fix) with prio_main = 13.
 # 2026-12-23: WL 202612231353 (WL a18ab44, generic-core), EXP card car test only, NOT for a release: the generic WL knows no
 # other project; pmcp.sh writes second-screen.conf (AID map) and ext-disabled.path (rescue switch) before every wl-install.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612231353.tar", "1d6104a74deca543deda2b087a9dafde4523b9ee7fed5b04889d2e73a69b7d76", 1679360)
+# 2026-12-23: WL 202612231841 (WL 466e64f, generic-core), EXP card car test only, NOT for a release: dnsmasq-auth on after an
+# install (one server counted right, restart seen in the car), sessions start with the music paused, no CarPlay map scale
+# reader, any RFCOMM channel (after a chip reset it was 5, not 4). The last three not car-tested.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612231841.tar", "0624a883f86187916392c55300882a7699cc1ff516aa25c84e420ba3af4b03fb", 1689600)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle

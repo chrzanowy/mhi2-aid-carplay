@@ -58,7 +58,7 @@ echo "=== $PART $(basename "$SH")"; unit; card new "$NEW"; card old "$OLD"
 case $PART in
 new)
     iall new; installed new "new install"; ck "both files there" two
-    ck "new install: WL's default switches" "[ -e '$P/ENABLED' ] && [ -e '$P/BT_CLIENT_ON' ]"
+    ck "new install: WL's default switches" "[ -e '$P/ENABLED' ] && [ -e '$P/BT_CLIENT_ON' ] && [ ! -e '$P/DNSMASQ_AUTH_OFF' ]"
     ck "a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     run new status-details; ck "Status details: both files ok" "has '^WL AID map file: ok' && has '^WL rescue switch file: ok'"
     run new flags; ck "flag view (rc 0) or not on this card" "[ \$(cat '$W/rc') = 0 ] || has 'UNKNOWN_ACTION_flags'"
@@ -68,11 +68,15 @@ new)
     ck "the exact factory tree but WL's own settings and logs" "[ ! -s '$W/out' ]"
     iall new; installed new "install again after the removal"; ck "both files there again" two ;;
 update)
-    iall old; installed old "earlier card"; ck "earlier card: none of the two files" "[ ! -e '$P/second-screen.conf' ] && [ ! -e '$P/ext-disabled.path' ]"
+    # an earlier card with the generic WL writes the two files itself (its own text)
+    old_two() { [ -s "$P/second-screen.conf" ] && [ -s "$P/ext-disabled.path" ]; }; grep -q '^WL_F_SECOND=' "$OLD/pmcp/pmcp.sh" && OT=yes || OT=no
+    iall old; installed old "earlier card"
+    if [ $OT = yes ]; then ck "earlier card: its own two files" old_two; : > "$P/DNSMASQ_AUTH_OFF"
+    else ck "earlier card: none of the two files" "[ ! -e '$P/second-screen.conf' ] && [ ! -e '$P/ext-disabled.path' ]"; fi
     echo keep > "$P/HFP_DROP_ON"; mkdir -p "$P/pairing"; echo keep > "$P/pairing/pi"
-    iall new; installed new "update"; ck "update: both files there" two; ck "update: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
+    iall new; installed new "update"; ck "update: both files there" two; ck "update: dnsmasq-auth on (no switch file)" "[ ! -e '$P/DNSMASQ_AUTH_OFF' ]"; ck "update: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
     ck "a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
-    iall old; installed old "back to the earlier card"; ck "back: both files left in place" two; ck "back: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
+    iall old; installed old "back to the earlier card"; if [ $OT = yes ]; then ck "back: its own two files" old_two; else ck "back: both files left in place" two; fi; ck "back: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
     ck "back: a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     iall new; installed new "forward again"; ck "forward: both files there" two ;;
 nowrite)
