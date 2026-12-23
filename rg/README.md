@@ -201,6 +201,20 @@ most once a minute (coalesced), at most 6 state lines a minute (a key that keeps
 error is swallowed. `cp-log-save` adds it to the CarPlay log; the log card copies the directory; "Delete saved logs"
 empties it; restore removes it.
 
+## Partial maneuver refreshes (issue #12, 2026-12-23)
+
+`rg/lanes/sticky.py` (mode `-wl`, after `eta.py`) with `TestSticky.java`:
+- A 0x5202 without the type (key 3) is a partial refresh: for the same maneuver index it keeps type, driving side,
+  junction type and exit angle (keys 3, 8, 9, 11), as the road (key 4) already did. Before, the road stayed and the
+  arrow became the straight placeholder. A key the refresh carries wins; a message with a type is complete.
+- Indexes can be reused: once the head has moved on, the passed record hands on nothing, also no road (idea:
+  tomasz-twardzicki, MU1367 v1.6.6-e `LiveModel`).
+- `pmcp-rg.log` gets one `arrow=<main>/<direction>` line per change of the shown arrow, at most one a second and 12 a
+  minute (`skipped=N` = changes not written): maneuver type, index, `placeholder`, `kept`, whether distance and next road
+  are there, metres and the number of partial refreshes. Numbers only. A straight arrow with `placeholder=0` came from the
+  phone; with `placeholder=1` the type was never sent.
+- The JAR manifest now holds only the build id: Java refuses a whole JAR whose manifest has a line above 512 bytes.
+
 ## iAP2 driver log gate (v1.4, `rg/driver/`)
 
 Tomasz's B2 hook logs every received route guidance message byte by byte to `/dev/shmem/iap2.log`, on the iAP2 receive

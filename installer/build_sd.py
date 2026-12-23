@@ -71,7 +71,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # JAR_DATES (A251, user 2026-11-28: dates, not hashes): the date of each JAR's content, YYYYMMDDHHMM (Europe/Warsaw; for
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
-JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612172334", "zoom": "202612162358",
+JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612230940", "zoom": "202612162358",
              "dn": "202610241919", "sl": "202611041257", "ui": "202612210012", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
@@ -259,8 +259,11 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # car clock + the phone's remaining seconds, /mnt/persist/pmcp/AID_TIME_ARRIVAL, read at most once per second; CarPlay
     # only; no car clock (stock isTimeDateValid, two equal reads) = remaining time; tick re-sends the time when the shown
     # arrival changes); driver and iap2.cfg unchanged; was 050aa9af.
-    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334/pmcp-rg.jar",
-               "d9e62b82b4bdc1507a674b28316c52cc1c1099dc8272cd21429e613c83816f98", 72416, "jars/pmcp-rg-202612172334.jar"),
+    # 202612230940 (issue #12, 2026-12-23): rg/lanes/sticky.py, a maneuver refresh without the type keeps the arrow of the same
+    # maneuver (before: straight placeholder next to the right road); "arrow=" lines in pmcp-rg.log; short manifest (the
+    # old one-line description was 13 bytes below Java's 512 limit); driver and iap2.cfg unchanged; was d9e62b82.
+    "JAR_rg": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612230940/pmcp-rg.jar",
+               "cad308f367a38827ae5b4883a039de1ac0d8c6c2a6b1fe3a49398aafeffd655f", 73468, "jars/pmcp-rg-202612230940.jar"),
     # 202612162358 (#13): also "zoom in"/"zoom out" to the wireless CarPlay daemon, 127.0.0.1:57344; folder dated; was 046f4821.
     "JAR_zoom": (PROJ / "build/extras-mu1161-v2-202612162358/pmcp-zoom.jar",
                  "acb6f777c2ad7484f2dfbba6823897d352380d4746ea360bba38fe030deff3bb", 4992, "jars/pmcp-zoom-202612162358.jar"),
@@ -293,9 +296,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     "JAR_ui": (PROJ / "build/ui-mu1161-202612210012/pmcp-ui.jar",
                "1f17157bc0fc92a60eef4a9e3a5f839d2f4ff80004bc212a57a6a855de365896", 50939, "jars/pmcp-ui-202612210012.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
-    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334/ipod-drvr-iap2-gated.so",
+    "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612230940/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
-    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612172334/iap2.cfg",
+    "RG_CFG": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612230940/iap2.cfg",
                "c61407d9c6cd0d2529afedad0c9a120d5da5a504739e273bbb3dbea1e0b9b491", 6079, "rg/iap2.cfg"),
     # rgi-observer pmcp-r1 (rg/reader/, prebuilt in the repository): a stuck driver read costs one invalid record, not the reader
     "RG_READER": (PROJ / "rg/reader/prebuilt/rgi-observer",

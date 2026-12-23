@@ -42,6 +42,8 @@
 # Since 2.2 -wl also runs rg/lanes/rglog.py (persistent change log /mnt/ota/pmcp/logs/pmcp-rg.log, RgLog.java, TestRgLog).
 # Since the RC after 2.2.1 -wl also runs rg/lanes/eta.py (Time on AID: remaining or arrival time in car time, AidTimeMode.java,
 # TestAidTime).
+# Since 2026-12-23 -wl also runs rg/lanes/sticky.py (issue #12: a maneuver refresh without the type keeps its arrow; arrow
+# lines in pmcp-rg.log, TestSticky).
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # do not write __pycache__ into upstream/tomasz (review 2)
 # defined before the first check that can fail (the profile and backup checks below use fail)
@@ -192,9 +194,15 @@ if [ "$MODE" != base ]; then
             python3 -I "$H/lanes/eta.py" "$LB" "$H/lanes" || fail "eta.py"
             EXTRA="$EXTRA $LB/AidTimeMode.java"
             ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-log-eta-1; WHAT="$WHAT + arrival time option"
+            # issue #12 (2026-12-23): a 0x5202 refresh without the type keeps the arrow of the same maneuver; arrow lines in
+            # pmcp-rg.log (type, symbol, placeholder, kept)
+            python3 -I "$H/lanes/sticky.py" "$LB" "$H/lanes" || fail "sticky.py"
+            ID=pmcp-$PL-rg-lanes-asfm-aa-r-aa11-c1-wl-rn-log-eta-st-1; WHAT="$WHAT + arrow kept over partial refreshes"
         fi
     fi
 fi
+
+echo "build $ID: $WHAT"
 
 # ---- HMI JAR -------------------------------------------------------------------------------------------
 CLASSES="ManeuverDescriptor DistanceToNextManeuver RGStatus LaneGuidance DistanceToDestination TimeToDestination"
@@ -224,21 +232,24 @@ fi
 java -cp "$W/patcher:$CP" Verify "$W/patched" "$STOCK_JAR" $(find "$W/patched" -name '*.class' | sort)
 for f in $(find "$W/patched" -name '*.class'); do [ "$(xxd -s 6 -l 2 -p "$f")" = 002e ] || fail "class version not 46: $f"; done
 for f in $(cd "$W/helpers" && find . -name '*.class'); do [ -f "$W/patched/$f" ] || fail "helper class not packaged: $f"; done
-python3 -I - "$W/patched" "$W/pmcp-rg.jar" "$WHAT" "$PROFILE" <<'EOF'
+python3 -I - "$W/patched" "$W/pmcp-rg.jar" "$ID" <<'EOF'
 import os, sys, zipfile
-src, dst, what, profile = sys.argv[1:]
+src, dst, build_id = sys.argv[1:]
+# Java refuses the whole JAR when a manifest line is longer than 512 bytes (the full description was at 499; it is now
+# only in the build output): the build id alone, one line of at most 72 bytes as the JAR specification says
+assert len('Created-By: ' + build_id) <= 72, 'manifest line too long: ' + build_id
 files = sorted(os.path.relpath(os.path.join(d, f), src) for d, _, fs in os.walk(src) for f in fs if f.endswith('.class'))
 def add(z, name, data):
     i = zipfile.ZipInfo(name, date_time=(2026, 10, 21, 0, 0, 0)); i.compress_type = zipfile.ZIP_DEFLATED
     i.external_attr = 0o100644 << 16; z.writestr(i, data)
 with zipfile.ZipFile(dst, 'w') as z:
-    add(z, 'META-INF/MANIFEST.MF', ('Manifest-Version: 1.0\nCreated-By: pmcp package E (route guidance, %s), %s\n' % (what, profile)).encode())
+    add(z, 'META-INF/MANIFEST.MF', ('Manifest-Version: 1.0\nCreated-By: %s\n' % build_id).encode())
     for f in files: add(z, f, open(os.path.join(src, f), 'rb').read())
 EOF
 java -cp "$W/patcher:$CP" RefCheck "$STOCK_JAR" "$W/pmcp-rg.jar"
 javac -nowarn -cp "$W/patched:$STOCK_JAR" -d "$W/tests" "$LB/TestLive.java" ${EXTRA:+"$TL"} \
     $([ $AA = yes ] && echo "$LB/TestAa.java") \
-    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java $LB/TestRgLog.java $LB/TestAidTime.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
+    $([ $R146 = yes ] && echo "$LB/TestAa11.java $LB/TestReroute.java $LB/TestSourceName.java $LB/TestUturnSide.java $LB/TestPlaceholder.java $LB/TestQuietQnx.java $LB/TestPmcp146.java $LB/TestComponent.java") $([ $WL = yes ] && echo "$LB/TestWl.java $LB/TestRoadNext.java $LB/TestRgLog.java $LB/TestAidTime.java $LB/TestSticky.java") $([ $ASF = yes ] && echo "$LB/TestArrow.java $LB/TestRoad.java $LB/TestRecovery.java $LB/TestQuietHold.java $LB/TestHoldPmcp.java $LB/TestSpeedLimitText.java") \
     $([ $MAN = yes ] && echo "$LB/TestManeuvers.java")
 java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestLive > "$W/tests/result.json" || { cat "$W/tests/result.json"; fail "TestLive"; }
 cat "$W/tests/result.json"; echo
@@ -293,6 +304,10 @@ if [ $R146 = yes ]; then
         java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestRgLog "$W/tests/rglog" > "$W/tests/TestRgLog.txt" 2>&1 \
             || { cat "$W/tests/TestRgLog.txt"; fail "TestRgLog"; }
         grep -q "^RG_LOG_PASS " "$W/tests/TestRgLog.txt" || fail "TestRgLog: no RG_LOG_PASS"; cat "$W/tests/TestRgLog.txt"
+        rm -rf "$W/tests/sticky"; mkdir -p "$W/tests/sticky"
+        java -Xverify:all -cp "$W/tests:$W/pmcp-rg.jar:$STOCK_JAR" com.cpmap.rgi.TestSticky "$W/tests/sticky" > "$W/tests/TestSticky.txt" 2>&1 \
+            || { cat "$W/tests/TestSticky.txt"; fail "TestSticky"; }
+        grep -q "^STICKY_PASS " "$W/tests/TestSticky.txt" || fail "TestSticky: no STICKY_PASS"; cat "$W/tests/TestSticky.txt"
     fi
 fi
 for c in $CLASSES; do

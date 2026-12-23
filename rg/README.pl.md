@@ -197,6 +197,20 @@ najwyżej raz na minutę (scalane), najwyżej 6 linii stanu na minutę (ciągle 
 połykany. `cp-log-save` dołącza go do logu CarPlay, karta logów kopiuje katalog, „Delete saved logs” go czyści, restore
 usuwa.
 
+## Niepełne odświeżenia manewru (zgłoszenie #12, 2026-12-23)
+
+`rg/lanes/sticky.py` (tryb `-wl`, po `eta.py`) z `TestSticky.java`:
+- 0x5202 bez typu (klucz 3) to niepełne odświeżenie: przy tym samym numerze manewru zostają typ, strona ruchu, typ
+  skrzyżowania i kąt wyjazdu (klucze 3, 8, 9, 11), tak jak wcześniej sama nazwa drogi (klucz 4). Dotąd nazwa zostawała, a
+  strzałka zmieniała się w zastępczą „prosto”. Klucz obecny w odświeżeniu wygrywa; komunikat z typem jest pełny.
+- Numery mogą się powtarzać: miniony manewr niczego już nie przekazuje, także nazwy drogi (pomysł:
+  tomasz-twardzicki, MU1367 v1.6.6-e, `LiveModel`).
+- `pmcp-rg.log` dostaje jedną linię `arrow=<main>/<kierunek>` na zmianę pokazanej strzałki, najwyżej jedną na sekundę i 12
+  na minutę (`skipped=N` = zmiany niezapisane): typ i numer manewru, `placeholder`, `kept`, czy są odległość i następna
+  droga, metry, liczba niepełnych odświeżeń. Same liczby. Strzałka prosto z `placeholder=0` przyszła z telefonu,
+  z `placeholder=1` typ nigdy nie dotarł.
+- Manifest JAR-a zawiera tylko id budowania: Java odrzuca cały JAR, gdy linia manifestu przekracza 512 bajtów.
+
 ## Bramka logu w sterowniku iAP2 (v1.4, `rg/driver/`)
 
 Hook B2 Tomasza zapisuje każdy odebrany komunikat prowadzenia bajt po bajcie do `/dev/shmem/iap2.log`, w wątku odbioru

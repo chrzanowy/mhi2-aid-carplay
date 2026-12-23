@@ -5,6 +5,13 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Maneuver arrow no longer falls back to "straight" next to the right road name** (issue #12). When the phone refreshes
+  a maneuver without repeating its type, type, driving side, junction and exit angle of that same maneuver are kept,
+  as the road name already was. Nothing is taken over from a maneuver that is already passed, even if the phone uses its
+  number again (idea: tomasz-twardzicki, MU1367 v1.6.6-e). CarPlay, wired and wireless. Whether this was the cause of the report
+  is not proven yet, so the shown arrow is now logged: `arrow=` lines in `pmcp-rg.log` (symbol, maneuver type, placeholder,
+  kept; numbers only, never a road name). `pmcp-rg` 202612230940.
+
 - **Another CarPlay map mod on the unit is taken over by "1. Install all" in one press** (issue #16). Known mods:
   mathsls 1.2.2 / omonob CarPlay Maps VC (plaintext `carplaymaps`), NavActiveIgnore from MQB Toolbox, M.I.B. or
   MacsInSpace, and MQB Toolbox's `HMI_JXE` line. No need to uninstall the other mod first or to clean anything by hand.
