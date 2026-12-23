@@ -102,6 +102,7 @@ for l in open(sys.argv[1]):
     m = re.match(r"^    if want ([0-9a-z ]+); then", l) or re.match(r"^    want ([0-9a-z]+) \|\| return 0", l)
     if m:
         a = m.group(1).split()
+        if a[0] == "70": continue   # only with PMCP_TEST_SCOPE=wl: step 5 runs it
         if a[0] not in deps: order.append(a[0])
         deps[a[0]] = deps.get(a[0], []) + a[1:]
 t = {}

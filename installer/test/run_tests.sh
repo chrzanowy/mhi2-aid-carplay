@@ -1631,7 +1631,7 @@ PEOF
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [32]
 
-    if want 33 17; then   # section [33], needs 17
+    if want 33 17 27; then   # section [33], needs 17 and 27 (HOOKED)
     echo "[33] main menu 5 and 6: one Confirm and one Try again for the CarPlay features and Android Auto"
     fresh_unit; factory=$(snapshot "$W/unit")
     run confirm; rc_is 1; expect_out "CONFIRM_NOTHING_INSTALLED_THAT_HAS_A_TRIAL" "factory unit: nothing to confirm"
@@ -1944,7 +1944,7 @@ PEOF
     # set files, AA_BOOT and the AA markers (what a trial protects): the output switch must not change any of them
     aaf() { (cd "$U/carplaymaps/aa" && for f in *; do echo "$f $(h "$f")"; done); ls "$P" 2>/dev/null | grep '^aa-ok\.\|^aa-trial\.'; ls "$RDK" 2>/dev/null | grep '^pmcp-aa-trial\.'; }
     fi   # [40]
-    if want 45 17 40; then   # section [45], needs 17 40
+    if want 45 17 27 40; then   # section [45], needs 17 40 and 27 (HOOKED)
     echo "[45] AA 1.0: main menu 3 installs the direct set; the AA switches change no set file, no AA_BOOT, no marker (no trial)"
     fresh_unit; factory=$(snapshot "$W/unit")
     ! grep -q '^AAX_' <(sed -n "/^MANIFEST='/,/^'/p" "$SDB/pmcp/pmcp.sh") && ok "no experimental AA set: AA 1.0 is the stable one" || bad "AAX_ key on the card"
@@ -2016,7 +2016,7 @@ PMCP_AA_CAPTURE_S=60
     run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/')" ] && ok "restore: exact factory tree" || bad "tree after restore"
     fi   # [45]
 
-    if want 47 45 17; then   # section [47], needs 45 17
+    if want 47 45 17 27; then   # section [47], needs 45 17 and 27 (HOOKED)
     echo "[47] AA 1.0: main menu 3 leaves a Java part this card does not support when it is plainly ours; otherwise it refuses"
     jbase() { fresh_unit; run map-install map-square-fps40; run java-on nai; rc_is 0; unit_boot > /dev/null; run java-confirm; rc_is 0
               echo X > "$U/eso/hmi/lsd/jars/pmcp-zz.jar"; read s jars < "$U/carplaymaps/HMI_BOOT"
