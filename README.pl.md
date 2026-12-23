@@ -106,9 +106,9 @@ Strumień ma 800×480 i leży 1:1 na panelu AID. Safe area: x / y / szerokość 
 | `map-square-kf10` (domyślny) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` przy 30 kl./s z IDR co 10 klatek, z własnym mostem MOST pmcp-most; wybrany w testach w aucie 2026-11-29 |
 
 Wszystkie warianty deklarują rozmiar fizyczny 240×144 mm. Zmiana wariantu podmienia jeden plik (`core.so`) i wymaga restartu.
-Zainstalowany wariant ma też dwie kopie z rozmiarem 267×160 mm i 300×180 mm (`core-aid90.so`, `core-aid80.so`): wiersz
-„AID map scale (CarPlay)” strony ustawień (90 % / 80 %) sprawia, że wrapper `dio_manager` od następnego podłączenia telefonu
-ładuje jedną z nich (instalator sprawdza je hashem); gdy czegoś brakuje albo się nie zgadza, ładuje `core.so` jak dotąd.
+Zainstalowany wariant ma też dwie kopie z rozmiarem 267×160 mm i 300×180 mm (`core-aid90.so`, `core-aid80.so`): plik
+`/mnt/persist/pmcp/AID_SCALE_CP` (90 / 80) sprawia, że wrapper `dio_manager` od następnego podłączenia telefonu ładuje jedną
+z nich. Strona ustawień nie ma na to wiersza, bo iPhone ignoruje podany rozmiar (test w aucie 2026-12-23) (instalator sprawdza je hashem); gdy czegoś brakuje albo się nie zgadza, ładuje `core.so` jak dotąd.
 
 ## Pobieranie i instalacja
 

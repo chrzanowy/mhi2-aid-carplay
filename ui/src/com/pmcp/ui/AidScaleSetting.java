@@ -5,6 +5,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 /**
+ * The CarPlay row is not on the page since 2026-12-23: in the car the iPhone ignored the physical size, wired and wireless
+ * (it keeps the cluster at @2x). Only the Android Auto row is shown (MenuHook.settings); the rest here is unchanged.
+ *
  * "AID map scale (CarPlay)" and "AID map scale (Android Auto)": how much map the phone draws for the AID. A lower
  * percent = more map, smaller labels. Two rows, one flag file each:
  *  - CarPlay: /mnt/persist/pmcp/AID_SCALE_CP, one file for wired AND wireless CarPlay (both use the same value).

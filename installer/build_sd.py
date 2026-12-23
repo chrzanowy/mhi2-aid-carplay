@@ -72,7 +72,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612230940", "zoom": "202612162358",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612210012", "wl": "202612121212"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612231825", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -295,8 +295,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # knows wireless by "feature|aid-scale" in wlcp/bt/FLAGS ("FLAGS 1"); wired list still empty; was e998985c.
     # 202612210012: the CarPlay row knows wired CarPlay by "features ... aid-scale" in carplaymaps/FEATURES (written by
     # pmcp.sh with the verified core.so copies); was da3de09c.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612210012/pmcp-ui.jar",
-               "1f17157bc0fc92a60eef4a9e3a5f839d2f4ff80004bc212a57a6a855de365896", 50939, "jars/pmcp-ui-202612210012.jar"),
+    # 202612231825: no row "AID map scale (CarPlay)" (car 2026-12-23: the iPhone ignores the physical size); six rows; was 1f17157b.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612231825/pmcp-ui.jar",
+               "a3b81e12ffe5d59201acf8a356814788a9a8e4740f964aa59765d20d7467da54", 50929, "jars/pmcp-ui-202612231825.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612230940/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),

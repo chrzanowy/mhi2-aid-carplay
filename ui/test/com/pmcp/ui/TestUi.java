@@ -96,7 +96,7 @@ public final class TestUi {
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
             WidgetModel[] lc = t.list.getChildren();
             check(com.wlcp.hmi.SettingsEntry.attaches == 1, "ext: attached once");
-            check(page.rowSlots() == 7 && page.choiceSlots() == 6 && readLog().indexOf("ext wlcp api 1") >= 0,
+            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext wlcp api 1") >= 0,
                 "ext: API 1 consumer (compiled against the API 1 interfaces) gets API 1 slots");
             check(lc.length == 4 && lc[2] == page.entry() && lc[3] == page.extEntry(), "ext: entry after ours");
             check(com.wlcp.hmi.SettingsEntry.calls.toString().indexOf("second-entry=true") >= 0, "ext: API 1 = one entry");
@@ -175,9 +175,9 @@ public final class TestUi {
             check(com.pmcp.ui.ext.Pages.open("wlcp") && page.isPageVisible(), "ext: Pages.open opens the page");
             page.action(SettingsPage.ACTION_BACK);
             check(!com.pmcp.ui.ext.Pages.open("other") && !page.isPageVisible(), "ext: Pages.open of another id: false");
-            // our own page still has its seven rows
+            // our own page still has its six rows
             page.action(SettingsPage.ACTION_OPEN);
-            check(page.isPageVisible() && page.rowVisible(6) && "Off".equals(page.rowValue(1))
+            check(page.isPageVisible() && page.rowVisible(5) && "Off".equals(page.rowValue(1))
                 && SettingsPage.ENTRY_TEXT.equals(page.titleText()), "ext: our page unchanged");
             page.action(SettingsPage.ACTION_BACK);
             // deinit: the extension's detach first, then the factory state
@@ -347,8 +347,8 @@ public final class TestUi {
             showView(t);
             page.action(SettingsPage.ACTION_OPEN);
             WidgetList list = page.rowList();
-            check(page.rowVisible(6) && !page.rowVisible(7) && list.get_height() == SettingsPage.SCROLL_HEIGHT
-                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own seven rows unchanged, scrolling, note shown");
+            check(page.rowVisible(5) && !page.rowVisible(6) && list.get_height() == SettingsPage.SCROLL_HEIGHT
+                && list.getMaximum() > 0 && page.noteVisible(), "api 2: our own six rows unchanged, scrolling, note shown");
             page.action(SettingsPage.ACTION_BACK);
 
             page.action(SettingsPage.ACTION_EXT_OPEN);
@@ -410,7 +410,7 @@ public final class TestUi {
             Object handler = HostRuntime.createdHandler(t.view);
             start(handler);
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
-            check(page.rowSlots() == 7 && page.choiceSlots() == 6 && readLog().indexOf("ext consent api 1") >= 0,
+            check(page.rowSlots() == 6 && page.choiceSlots() == 6 && readLog().indexOf("ext consent api 1") >= 0,
                 "api 1: no extra slots");
             boolean refused;
             try {
@@ -419,7 +419,7 @@ public final class TestUi {
             } catch (IllegalStateException expected) {
                 refused = true;
             }
-            check(refused && page.rowSlots() == 7, "slots cannot grow after attach (the list registered its items)");
+            check(refused && page.rowSlots() == 6, "slots cannot grow after attach (the list registered its items)");
             HostRuntime.call(handler, "activate");
             page.action(SettingsPage.ACTION_EXT_OPEN);
             WidgetList list = page.rowList();
@@ -453,7 +453,7 @@ public final class TestUi {
             Object handler = HostRuntime.createdHandler(t.view);
             start(handler);
             SettingsPage page = MenuHook.pageOf((de.vw.mib.view.internal.AbstractViewHandler) handler);
-            check(page != null && page.extEntry() != null && page.rowSlots() == 7 && page.choiceSlots() == 6
+            check(page != null && page.extEntry() != null && page.rowSlots() == 6 && page.choiceSlots() == 6
                 && readLog().indexOf("ext consent no room for api 2, api 1 limits: java.lang.LinkageError") >= 0,
                 "api 2 without room: extension kept on api 1 limits (logged), six slots");
             HostRuntime.call(handler, "activate");
@@ -787,13 +787,15 @@ public final class TestUi {
 
         page.action(SettingsPage.ACTION_OPEN);
         check(page.isPageVisible() && page.noteText().startsWith("Applies"), "page open, hint: " + page.noteText());
-        check(page.rowSlots() == 7 && page.rowVisible(6) && page.rowList().get_itemCount() == 7
+        check(page.rowSlots() == 6 && page.rowVisible(5) && page.rowList().get_itemCount() == 6
             && page.rowList().get_height() == SettingsPage.SCROLL_HEIGHT && page.rowList().getMaximum() > 0 && page.noteVisible(),
-            "seven rows (AID map scale CP + AA added): seven slots, the rows scroll so the note stays under them");
-        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "seven rows: scroll bar shown");
-        check("AID map scale (CarPlay)".equals(page.rowName(5)) && "100% (default)".equals(page.rowValue(5))
-            && "AID map scale (Android Auto)".equals(page.rowName(6)) && "100% (default)".equals(page.rowValue(6)),
-            "rows 6 and 7: AID map scale CarPlay / Android Auto, default 100%");
+            "six rows: six slots, the rows scroll so the note stays under them");
+        check(page.scrollbar() != null && page.scrollbar().getParent().is_visible(), "six rows: scroll bar shown");
+        check("AID map scale (Android Auto)".equals(page.rowName(5)) && "100% (default)".equals(page.rowValue(5)),
+            "row 6: AID map scale Android Auto, default 100%");
+        for (int i = 0; i < 6; i++) {
+            check(!"AID map scale (CarPlay)".equals(page.rowName(i)), "no CarPlay scale row (the iPhone ignores it): row " + (i + 1));
+        }
         check("Current road".equals(page.rowValue(3)), "row 4: road name, default Current road");
         check("Remaining time".equals(page.rowValue(4)), "row 5: time on AID, default Remaining time");
         page.action(SettingsPage.ACTION_ROW + 1);
