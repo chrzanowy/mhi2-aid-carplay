@@ -115,7 +115,7 @@ ok('SL_MODE="$PERSIST/native-speedlimit-mode"' in PMCP and "off|street|turnto) ;
    and 'MODES = {"off", "turnto", "street"}' in UI, "native-speedlimit-mode values = pmcp.sh and the ui page")
 ok(ext["native-speedlimit-mode"][2].split() == ["off", "turnto", "street"], "speed limit modes in the list")
 ok("100|90|80) AS_V=$_as_l" in PMCP and 'PERCENT = {"100", "90", "80"}' in UI, "AID scale values = pmcp.sh aid_scale and the ui")
-for k in ("AID_SCALE_CP", "AID_SCALE_AA"):
+for k in ("AID_SCALE_AA",):
     ok(ext[k][2] == F.SCALE_VALUES and ext[k][3] == "100", "%s: 100 90 80, default 100" % k)
     ok("/mnt/persist/pmcp/" + k in UI, "%s written by the ui" % k)
 for r in F.OLD:
@@ -138,12 +138,12 @@ aa = (PROJ / "aa/unit/FLAGS").read_bytes()
 ar = syntax("AA aa/unit/FLAGS", aa)
 ok(re.search(r'"AA_FLAGS": \(PROJ / "aa/unit/FLAGS", "%s", %d, "aa/FLAGS"\)' % (hashlib.sha256(aa).hexdigest(), len(aa)), BUILD)
    is not None, "build_sd.py pins aa/unit/FLAGS (sha256, size) as aa/FLAGS")
-ok(not any(r[0] == "ext" for r in ar), "AA: no ext (AID_SCALE_* are CP's)")
+ok(not any(r[0] == "ext" for r in ar), "AA: no ext (AID_SCALE_AA is CP's)")
 wl = (HERE / "fixtures/flags/wl-FLAGS").read_bytes()
 # the design example's "ext|AID scale|..." (a label with a space) and the fixture's denied key device_id: the reader
 # skips both (CP's own list shows the scale file)
 syntax("WL fixture", wl, strict=False, expect_bad=["conf|/mnt/app/wlcp/bt/airplayd.conf|device_id|none",
-                                                   "ext|AID scale|/mnt/persist/pmcp/AID_SCALE_CP|100 90 80|100"])
+                                                   "ext|AID scale|/mnt/persist/pmcp/AID_SCALE_AA|100 90 80|100"])
 
 # --- built cards
 for d in sys.argv[1:]:

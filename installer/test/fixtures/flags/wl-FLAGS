@@ -1,6 +1,5 @@
 FLAGS 1
 pkg|wl|wlcp-202612201429
-feature|aid-scale
 feature|soft-duck
 dir|/mnt/persist/wlcp
 flag|dnsmasq-auth|/mnt/persist/wlcp/DNSMASQ_AUTH_OFF|kill|off|DHCP answers at once after restart
@@ -10,5 +9,5 @@ known|/mnt/persist/wlcp/gem.log*
 conf|/mnt/app/wlcp/bt/airplayd.conf|duck_mode|soft
 conf|/mnt/app/wlcp/bt/airplayd.conf|duck_soft_level|25
 conf|/mnt/app/wlcp/bt/airplayd.conf|device_id|none
-ext|AID scale|/mnt/persist/pmcp/AID_SCALE_CP|100 90 80|100
+ext|AID scale|/mnt/persist/pmcp/AID_SCALE_AA|100 90 80|100
 future|something|a reader of FLAGS 1 ignores

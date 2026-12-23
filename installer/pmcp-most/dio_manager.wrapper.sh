@@ -4,8 +4,7 @@
 # upstream/mathsls/MU1161/791_AID12.3/payload/common, sha256 8c12f697...) unchanged, plus one block before the exec:
 # the MOST contract owner for the wired CarPlay stream (docs/en/07-installer.md, "Experimental: own MOST bridge"),
 # and the launcher log moved from /ramdisk to the log root (block "pmcp: launcher log" below), the dio exit watcher
-# and the teardown shim preload (block "pmcp: teardown shim"), and the AID map scale choice of core.so (block
-# "pmcp: AID map scale").
+# and the teardown shim preload (block "pmcp: teardown shim").
 
 ROOT=/mnt/app/carplaymaps
 REAL="$ROOT/stock_first/dio_manager.real"
@@ -61,57 +60,6 @@ if test -x "$SUPERVISOR" && test -x "$BRIDGE"; then
     ) &
     log_line "cluster-supervisor=start-requested"
 fi
-
-# pmcp: AID map scale (user 2026-12-20, ui row "AID map scale (CarPlay)"): /mnt/persist/pmcp/AID_SCALE_CP "90" or "80"
-# preloads the installed layout's copy with the physical size 240x144 mm * 100 / percent (core-aid90.so 267x160,
-# core-aid80.so 300x180; patches/mu1161/build_core.py SCALES) instead of core.so, from this phone connection on. The
-# copy is used only when all of this holds, else core.so exactly as before: the flag's first line is exactly 90 or 80,
-# the copy is there and not empty, AID_SCALE_SET (written by pmcp.sh after its own hash check of the copies, removed
-# before core.so or a copy changes) names the layout in VARIANT, and the copy's size (ls -l) is the size in
-# AID_SCALE_SET. No hashing here (supervisor 2026-12-21: no qnet, no /net/rcc tool in the dio_manager start); the hash is
-# checked when pmcp.sh writes the copy. No flag or 100: nothing is read but the flag. Result: /ramdisk/pmcp-aid-scale (one line, the snapshot and
-# Status details show it) and launcher.log.
-AIDF=/mnt/persist/pmcp/AID_SCALE_CP
-AIDR=/ramdisk/pmcp-aid-scale
-aid_pick() {
-    P=
-    test -f "$AIDF" && read P < "$AIDF"
-    case "$P" in
-        "") echo "scale=100 why=no-flag"; return 0 ;;
-        100) echo "scale=100 why=flag-100"; return 0 ;;
-        90|80) ;;
-        *) echo "scale=100 why=flag-invalid"; return 0 ;;
-    esac
-    F="$ROOT/core-aid$P.so"
-    test -f "$F" && test -s "$F" && test -r "$F" || { echo "scale=100 why=copy-missing want=$P"; return 0; }
-    V=; TV=; S=; Z=
-    test -f "$ROOT/VARIANT" && read V < "$ROOT/VARIANT"
-    if test -f "$ROOT/AID_SCALE_SET"; then
-        while read K A B; do
-            case "$K" in variant) TV=$A ;; "$P") S=$A; Z=$B ;; esac
-        done < "$ROOT/AID_SCALE_SET"
-    fi
-    test -n "$V" && test "$TV" = "$V" || { echo "scale=100 why=set-not-this-layout want=$P"; return 0; }
-    case "$S" in ""|*[!0-9a-f]*) echo "scale=100 why=set-invalid want=$P"; return 0 ;; esac
-    case "$Z" in ""|*[!0-9]*) echo "scale=100 why=set-invalid want=$P"; return 0 ;; esac
-    set -- $(ls -l "$F" 2>/dev/null)
-    test "$5" = "$Z" || { echo "scale=100 why=size-mismatch want=$P"; return 0; }
-    echo "scale=$P core=core-aid$P.so layout=$V"
-}
-# in a subshell without LD_PRELOAD, its errors dropped
-AIDS=$(unset LD_PRELOAD; aid_pick 2>/dev/null)
-case "$AIDS" in
-    "scale=90 core=core-aid90.so "*) CORE="$ROOT/core-aid90.so" ;;
-    "scale=80 core=core-aid80.so "*) CORE="$ROOT/core-aid80.so" ;;
-    scale=100*) ;;
-    *) AIDS="scale=100 why=check-failed" ;;
-esac
-(
-    unset LD_PRELOAD
-    rm -f "$AIDR.tmp.$$"
-    echo "$AIDS" > "$AIDR.tmp.$$" && mv -f "$AIDR.tmp.$$" "$AIDR"
-) >/dev/null 2>&1
-log_line "aid-$AIDS"
 
 PRELOAD="$CORE"
 if test -r "$SEC"; then
@@ -226,7 +174,7 @@ if test "$LOG" != /dev/null; then
                     pmcp-wl-rg/adapter-status.txt pmcp-wl-rg/guidance-evidence.txt most-src/owner most-src/wired.session \
                     most-src/wireless.session most-src/isotx2 most-src/consumer pmcp-speedlimit.state \
                     carplaymaps-diagnostics/last-bridge.log carplaymaps-diagnostics/last-supervisor.log \
-                    carplay-cluster-supervisor.log pmcp-aid-scale; do
+                    carplay-cluster-supervisor.log; do
                     test -s "/ramdisk/$F" || continue
                     echo "--- /ramdisk/$F (first 200 lines)"
                     sed '200q' "/ramdisk/$F" 2>/dev/null

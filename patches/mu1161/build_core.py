@@ -122,17 +122,6 @@ VARIANTS = {
     "map-square-kf30":      dict(max_fps=30, keyframe=30, url="map",             area=(240, 60, 320, 340), phys=(240, 144)),
 }
 
-# AID map scale (user 2026-12-20, ui AidScaleSetting, /mnt/persist/pmcp/AID_SCALE_CP "100"|"90"|"80"): the physical size
-# told to the iPhone is 240x144 mm * 100 / percent, nothing else changes (pixels, safe area, URL, fps, key frames). Every
-# 240x144 variant gets "<name>-aid90" and "<name>-aid80": the same spec with only phys changed. The dio_manager wrapper
-# preloads one of them instead of core.so at a phone connection (installer/pmcp-most/dio_manager.wrapper.sh).
-# 267 is no rotated imm8: movw (ARMv7), as diasdio's 430.
-SCALES = {90: (267, 160), 80: (300, 180)}
-for _name, _spec in list(VARIANTS.items()):
-    if _spec.get("phys") == (240, 144):
-        for _p, _phys in SCALES.items():
-            VARIANTS["%s-aid%d" % (_name, _p)] = dict(_spec, phys=_phys)
-
 
 def encode(stock, value):
     """Same encodings as the in-car tested builds: unchanged values keep the stock

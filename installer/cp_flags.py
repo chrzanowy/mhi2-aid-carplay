@@ -39,7 +39,7 @@ FLAGS = [
 # conf: file, key, default (none of CP's own: aa-extra.conf is AA's descriptor's)
 CONF = []
 
-SCALE_VALUES = "100 90 80"          # pmcp.sh aid_scale, the ui rows, core.so/airplayd and the AA hook
+SCALE_VALUES = "100 90 80"          # pmcp.sh aid_scale, the ui row and the AA hook
 SL_MODES = "off turnto street"      # pmcp.sh speedlimit-mode, the ui row
 
 
@@ -48,7 +48,6 @@ def ext_records(variants, start_variant):
     return [
         ("MAP_LAYOUT", CM + "/VARIANT", " ".join(variants), start_variant),
         ("native-speedlimit-mode", P + "/native-speedlimit-mode", SL_MODES, "off"),
-        ("AID_SCALE_CP", P + "/AID_SCALE_CP", SCALE_VALUES, "100"),
         ("AID_SCALE_AA", P + "/AID_SCALE_AA", SCALE_VALUES, "100"),
     ]
 

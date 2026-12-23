@@ -28,8 +28,7 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   "Check card and unit" now names what makes a unit `UNKNOWN` (e.g. `carplaymaps without PMCP_VERSION (mathsls?)`).
 
 - **Wireless CarPlay bundle 202612210951.** Navigation prompts lower CarPlay music instead of pausing it (the car's own
-  sources are still muted for the prompt, as before); the AID map scale applies to wireless too (from the next unit
-  start); WL ships its flag list for "Flags and settings". The WL screen can switch ducking between soft,
+  sources are still muted for the prompt, as before); WL ships its flag list for "Flags and settings". The WL screen can switch ducking between soft,
   factory (pause, as in 2.2.2) and off.
 
 - **Short "Status".** The main-screen Status shows one line per part (`CP`, `WL`, `AA`, `Java`, `Bridge`,
@@ -46,25 +45,17 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 - **"1. Install all" keeps the settings page's choices**: Android Auto map scale, time on AID, road name on AID and the
   AID map switched off. Until now an update put them back to the defaults. The speed limit (its package is not part of
   Install all), diagnostic switches and trial/confirm markers still go. "Remove everything" removes all of them.
-- **Settings page: no "AID map scale (CarPlay)" row.** Car test 2026-12-23: the scale was applied, wired and wireless, but
-  the iPhone keeps its own scale on the cluster, so the row had no effect. "AID map scale (Android Auto)" stays. `pmcp-ui` 202612231825. The
-  entries below about the CarPlay scale describe the mechanism, which is still in place but has no row.
-- **Settings page: "AID map scale (CarPlay)" and "AID map scale (Android Auto)": 100% (default) / 90% / 80%.**
-  A lower percent shows more map with smaller labels on the AID. The page writes `/mnt/persist/pmcp/AID_SCALE_CP`
-  (wired and wireless CarPlay alike) and `AID_SCALE_AA`; the parts that read them come later, until then the row
-  saves the choice and says it takes effect once supported. Seven rows, the page scrolls. `pmcp-ui` 202612202323.
-- **AID map scale: readers known to the settings page.** Android Auto reads `AID_SCALE_AA` from gal hook g4 (`7e1c0eba`,
-  also insets per step); wireless CarPlay counts as a reader when `wlcp/bt/FLAGS` (`FLAGS 1`) has the line `feature|aid-scale`; wired
-  CarPlay follows later. `pmcp-ui` 202612202328.
-- **AID map scale in the diagnostics.** "Status details" shows `AID_SCALE_CP` / `AID_SCALE_AA` (value and what it means:
-  CarPlay size in mm, Android Auto DPI; invalid content = "invalid (uses 100)"); the experimental "Flags and settings"
-  lists both under "Settings page".
+- **Settings page: "AID map scale (Android Auto)": 100% (default) / 90% / 80%.** A lower percent shows more map with
+  smaller labels on the AID. The page writes `/mnt/persist/pmcp/AID_SCALE_AA`, read by gal hook g4 (`7e1c0eba`, also insets
+  per step) from the next phone connection. Confirmed in the car on 2026-12-23. "Status details" and the experimental
+  "Flags and settings" show the value and the DPI (invalid content = 100%). There is no such setting for CarPlay: the
+  iPhone keeps its own scale on the cluster whatever display size it is told (car test 2026-12-23, wired and wireless).
 - **"Flags and settings" reads the packages' flag lists.** No hand-kept list in the button any more: CarPlay, Android
   Auto and wireless CarPlay each install a flag list (`FLAGS 1`: CP `carplaymaps/FLAGS` from `installer/cp_flags.py`,
   AA `carplaymaps/aa/FLAGS` from the AA package 202612202332, WL `wlcp/bt/FLAGS`), and the experimental button shows
   every item of every installed list (an older install without one: "no flag list"). Every card installs CP's and AA's
   lists (Install all, main menu 2 and 3; the AA list also when the AA set stays, without a trial); only experimental
-  cards read them. `AID_SCALE_CP` / `AID_SCALE_AA`: only "100"/"90"/"80" with LF or CRLF count (a trailing tab or
+  cards read them. `AID_SCALE_AA`: only "100"/"90"/"80" with LF or CRLF count (a trailing tab or
   other character = invalid, as in the AA hook).
 
 ## v2.2.2 (2026-12-20)

@@ -1181,50 +1181,43 @@ public final class TestUi {
         check(readLog().contains("AID_TIME_ARRIVAL") && readLog().contains("AID_TIME_REMAINING"), "time: switch logged");
     }
 
-    // ---------------------------------------------------------------- AID map scale (AID_SCALE_CP / AID_SCALE_AA)
+    // ---------------------------------------------------------------- AID map scale (AID_SCALE_AA)
 
     static void aidScale() throws Exception {
         Path root = unit("aidscale");
-        Path cp = root.resolve("mnt/persist/pmcp/AID_SCALE_CP");
         Path aa = root.resolve("mnt/persist/pmcp/AID_SCALE_AA");
-        Path staged = root.resolve("mnt/persist/pmcp/AID_SCALE_CP.pmcp-new");
-        AidScaleSetting c = new AidScaleSetting(root.toString(), true);
-        AidScaleSetting a = new AidScaleSetting(root.toString(), false);
-        check("AID map scale (CarPlay)".equals(c.label()) && "AID map scale (Android Auto)".equals(a.label())
-                && c.count() == 3 && a.count() == 3 && "100% (default)".equals(c.choice(0)) && "90%".equals(c.choice(1))
-                && "80%".equals(c.choice(2)), "scale: row texts (no 70%)");
-        check(c.current() == 0 && a.current() == 0 && "100% (default)".equals(c.valueText()), "scale: no file = 100% (default)");
-        check("aid-scale".equals(AidScaleSetting.CP_FEATURE), "scale: wired CarPlay feature name aid-scale");
+        Path staged = root.resolve("mnt/persist/pmcp/AID_SCALE_AA.pmcp-new");
+        AidScaleSetting a = new AidScaleSetting(root.toString());
+        check("AID map scale (Android Auto)".equals(a.label())
+                && a.count() == 3 && "100% (default)".equals(a.choice(0)) && "90%".equals(a.choice(1))
+                && "80%".equals(a.choice(2)), "scale: row texts (no 70%)");
+        check(a.current() == 0 && "100% (default)".equals(a.valueText()), "scale: no file = 100% (default)");
         check(AidScaleSetting.listed("7e1c0eba", AidScaleSetting.AA_SCALE_HOOKS)
                 && !AidScaleSetting.listed("8e44075c", AidScaleSetting.AA_SCALE_HOOKS), "scale: AA hook g4 7e1c0eba reads the scale");
         for (int i = 0; i < 3; i++) {
-            check(c.blocked(i) == null && a.blocked(i) == null, "scale: choice " + i + " free while pmcp is installed");
+            check(a.blocked(i) == null, "scale: choice " + i + " free while pmcp is installed");
         }
         Files.write(staged, "junk".getBytes(StandardCharsets.US_ASCII));
-        String note = c.select(1);
+        String note = a.select(1);
         check(note.startsWith("Saved") && note.indexOf("once supported") >= 0, "scale: no reader: saved, takes effect once supported");
-        check("90\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII)) && !Files.exists(staged)
-                && !Files.exists(aa) && c.current() == 1 && "90%".equals(c.valueText()), "scale: CP 90 written, AA untouched");
-        check(c.select(2).startsWith("Saved") && "80\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII))
-                && c.current() == 2, "scale: CP 80 replaces 90");
+        check("90\n".equals(new String(Files.readAllBytes(aa), StandardCharsets.US_ASCII)) && !Files.exists(staged)
+                && a.current() == 1 && "90%".equals(a.valueText()), "scale: 90 written");
         check(a.select(2).startsWith("Saved") && "80\n".equals(new String(Files.readAllBytes(aa), StandardCharsets.US_ASCII))
-                && a.current() == 2 && c.current() == 2, "scale: AA 80 in its own file");
-        check(c.select(0).startsWith("Saved") && "100\n".equals(new String(Files.readAllBytes(cp), StandardCharsets.US_ASCII))
-                && c.current() == 0 && "100% (default)".equals(c.valueText()), "scale: 100% writes 100");
-        check(c.select(0).startsWith("Saved") && c.current() == 0, "scale: 100% twice: fine");
-        Files.write(cp, "100".getBytes(StandardCharsets.US_ASCII));
-        check(c.current() == -1 && "Unknown (100%)".equals(c.valueText()), "scale: no newline: unknown (readers: 100)");
-        Files.write(cp, "85\n".getBytes(StandardCharsets.US_ASCII));
-        check(c.current() == -1, "scale: 85: unknown");
-        Files.write(cp, "70\n".getBytes(StandardCharsets.US_ASCII));
-        check(c.current() == -1, "scale: 70 (dropped): unknown");
-        Files.delete(cp);
-        Files.createDirectories(cp);
-        check(c.current() == -1 && error1(c) != null, "scale: directory flag: unknown, not saved");
-        Files.delete(cp);
+                && a.current() == 2, "scale: 80 replaces 90");
+        check(a.select(0).startsWith("Saved") && "100\n".equals(new String(Files.readAllBytes(aa), StandardCharsets.US_ASCII))
+                && a.current() == 0 && "100% (default)".equals(a.valueText()), "scale: 100% writes 100");
+        check(a.select(0).startsWith("Saved") && a.current() == 0, "scale: 100% twice: fine");
+        Files.write(aa, "100".getBytes(StandardCharsets.US_ASCII));
+        check(a.current() == -1 && "Unknown (100%)".equals(a.valueText()), "scale: no newline: unknown (readers: 100)");
+        Files.write(aa, "85\n".getBytes(StandardCharsets.US_ASCII));
+        check(a.current() == -1, "scale: 85: unknown");
+        Files.write(aa, "70\n".getBytes(StandardCharsets.US_ASCII));
+        check(a.current() == -1, "scale: 70 (dropped): unknown");
+        Files.delete(aa);
+        Files.createDirectories(aa);
+        check(a.current() == -1 && error1(a) != null, "scale: directory flag: unknown, not saved");
+        Files.delete(aa);
         // a reader that is known: the note says when it applies
-        Files.write(root.resolve("mnt/app/carplaymaps/PMCP_VERSION"), "x\n".getBytes(StandardCharsets.US_ASCII));
-        check(!c.readerPresent(), "scale: unknown CP version: no reader");
         Files.createDirectories(root.resolve("mnt/app/carplaymaps/aa"));
         Files.write(root.resolve("mnt/app/carplaymaps/aa/AA_BOOT"), "gamma-h1-2b28911f-c1\n".getBytes(StandardCharsets.US_ASCII));
         Path boot = root.resolve("mnt/app/carplaymaps/aa/AA_BOOT");
@@ -1236,69 +1229,30 @@ public final class TestUi {
         Files.write(boot, "gamma-8e44075c-7481fd43-716516eb\n".getBytes(StandardCharsets.US_ASCII));
         check(!a.readerPresent(), "scale: hook 8e44075c (never shipped): no reader");
         Files.write(boot, "gamma-7e1c0eba-7481fd43-716516eb\n".getBytes(StandardCharsets.US_ASCII));
-        check("7e1c0eba".equals(AidMapSetting.hook(aaBoot)) && a.readerPresent() && !c.readerPresent(),
-                "scale: AA set with hook g4: AA reader present, CarPlay still none");
+        check("7e1c0eba".equals(AidMapSetting.hook(aaBoot)) && a.readerPresent(),
+                "scale: AA set with hook g4: reader present");
         check("Saved. Applies from the next phone connection.".equals(a.select(1)) && a.current() == 1,
                 "scale: AA with reader: applies from the next connection");
         Files.write(boot, "gamma-7e1c0eba-7481fd43\n".getBytes(StandardCharsets.US_ASCII));
         check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: set id without conf part: no reader");
         Files.write(boot, "beta-7e1c0eba-7481fd43-c1\n".getBytes(StandardCharsets.US_ASCII));
         check(AidMapSetting.hook(aaBoot) == null && !a.readerPresent(), "scale: not a gamma set: no reader");
-        // wired: capability "features ... aid-scale ..." in carplaymaps/FEATURES (written by the CP installer)
-        Path cf = root.resolve("mnt/app/carplaymaps/FEATURES");
-        check(!c.readerPresent(), "scale: no CP FEATURES file: no wired reader");
-        String[] noCp = {"feature aid-scale\n", "features aid-scaleX\n", "features\n", "xfeatures aid-scale\n",
-            "features|aid-scale\n", "FEATURES aid-scale\n", "# features aid-scale\n", ""};
-        for (int k = 0; k < noCp.length; k++) {
-            Files.write(cf, noCp[k].getBytes(StandardCharsets.US_ASCII));
-            check(!c.readerPresent(), "scale: CP FEATURES '" + noCp[k].trim() + "': no wired reader");
-        }
-        String[] yesCp = {"features aid-scale\n", "features aid-scale", "features other aid-scale\n",
-            "features\taid-scale\r\n", "other line\nfeatures aid-scale\n", "features  aid-scale  next\n"};
-        for (int k = 0; k < yesCp.length; k++) {
-            Files.write(cf, yesCp[k].getBytes(StandardCharsets.US_ASCII));
-            check(c.readerPresent() && AidScaleSetting.cpFeature(cf.toString(), "aid-scale") && !a.readerPresent(),
-                    "scale: CP FEATURES '" + yesCp[k].trim() + "': wired reader (AA row unaffected)");
-        }
-        check(c.select(1).startsWith("Saved. Applies from the next phone connection"), "scale: CP note with the wired reader");
-        Files.delete(cf);
-        Files.createDirectories(cf);
-        check(!c.readerPresent(), "scale: CP FEATURES is a directory: no wired reader");
-        Files.delete(cf);
-        // wireless: capability "feature|aid-scale" in wlcp/bt/FLAGS (header "FLAGS 1")
-        Path wl = root.resolve("mnt/app/wlcp/bt/FLAGS");
-        check(!c.readerPresent(), "scale: no WL FLAGS file: no wireless reader");
-        Files.createDirectories(wl.getParent());
-        Files.write(wl, "FLAGS 2\nfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
-        check(!c.readerPresent(), "scale: WL FLAGS with another header: no reader");
-        Files.write(wl, "feature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
-        check(!c.readerPresent(), "scale: WL FLAGS without the header: no reader");
-        Files.write(wl, "FLAGS 1\nfeature|day-night\nfeature|aid-scaleX\nfeature|aid-scale|x\nxfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
-        check(!c.readerPresent(), "scale: WL FLAGS without the line: no reader");
-        Files.write(wl, "FLAGS 1\n".getBytes(StandardCharsets.US_ASCII));
-        check(!c.readerPresent(), "scale: WL FLAGS header only: no reader");
-        Files.write(wl, "FLAGS 1\nfeature|day-night\nfeature|aid-scale\n".getBytes(StandardCharsets.US_ASCII));
-        check(c.readerPresent() && AidScaleSetting.wlFeature(wl.toString(), "aid-scale"), "scale: WL feature|aid-scale: wireless reader");
-        Files.write(wl, "FLAGS 1\nfeature|aid-scale".getBytes(StandardCharsets.US_ASCII));
-        check(c.readerPresent(), "scale: last line without newline: reader");
-        check(c.select(1).startsWith("Saved. Applies from the next phone connection (wireless"), "scale: CP note with a reader");
-        Files.delete(wl);
         check(AidScaleSetting.listed("v", new String[] {"u", "v"}) && !AidScaleSetting.listed(null, new String[] {"v"}),
                 "scale: list match");
         boolean threw = false;
         try {
-            c.select(3);
+            a.select(3);
         } catch (IllegalArgumentException expected) {
             threw = true;
         }
         check(threw, "scale: unknown choice rejected");
         Path bare = tmp.resolve("aidscale-bare");
         Files.createDirectories(bare);
-        AidScaleSetting b = new AidScaleSetting(bare.toString(), false);
+        AidScaleSetting b = new AidScaleSetting(bare.toString());
         check(b.blocked(1) != null && error1(b) != null && !Files.exists(bare.resolve("mnt/persist/pmcp")),
                 "scale: no pmcp persist dir: blocked, nothing made");
-        check(readLog().contains("AID_SCALE_CP 90") && readLog().contains("AID_SCALE_AA 80")
-                && readLog().contains("AID_SCALE_CP 100"), "scale: switch logged");
+        check(readLog().contains("AID_SCALE_AA 90") && readLog().contains("AID_SCALE_AA 80")
+                && readLog().contains("AID_SCALE_AA 100"), "scale: switch logged");
     }
 
     static String error(Setting s) {

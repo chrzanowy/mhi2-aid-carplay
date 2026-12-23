@@ -107,9 +107,6 @@ The stream is 800×480 and lies 1:1 on the AID panel. Safe area values are x / y
 | `map-square-kf10` (default) | `maps:/car/instrumentcluster/map` | 240 / 60 / 320 / 340 | `map-square` at 30 fps with an IDR every 10 frames, with our own MOST bridge pmcp-most; chosen in the car tests of 2026-11-29 |
 
 All variants declare a physical size of 240×144 mm. Switching a variant swaps one file (`core.so`) and needs a restart.
-The installed variant also has two copies that declare 267×160 mm and 300×180 mm (`core-aid90.so`, `core-aid80.so`):
-`/mnt/persist/pmcp/AID_SCALE_CP` (90 / 80) makes the `dio_manager` wrapper load one of them from the next phone connection on.
-The settings page has no row for it, because the iPhone ignores the declared size (car test 2026-12-23) (the installer verifies them by hash); anything missing or not matching loads `core.so` as before.
 
 ## Download and install
 

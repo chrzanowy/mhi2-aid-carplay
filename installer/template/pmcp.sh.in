@@ -408,12 +408,11 @@ alt_safe_x = 240
 alt_safe_y = 60
 alt_safe_w = 320
 alt_safe_h = 340
-alt_scale_path = /mnt/persist/pmcp/AID_SCALE_CP
 cluster_src_dir = /ramdisk/most-src
 cluster_ring_path = /ramdisk/carplay-alt-ring.bin
 cluster_idr_path = /ramdisk/carplay-alt-force-idr.request'
 WL_F_EXT_SIZE=27
-WL_F_SECOND_SIZE=374
+WL_F_SECOND_SIZE=326
 # wl_file_is FILE TEXT SIZE: a regular file with exactly TEXT and one line end (SIZE bytes in all)
 wl_file_is() { [ -f "$1" ] && [ "`cat "$1" 2>/dev/null`" = "$2" ] && [ "`size_of "$1"`" = "$3" ]; }
 wl_file_put() {
@@ -1941,110 +1940,6 @@ rollback_install() {
     fi
 }
 
-# AID map scale for wired CarPlay (user 2026-12-20): the installed layout's copies with the physical size for 90 % and
-# 80 % (core-aid90.so, core-aid80.so; manifest AID90_<layout>, AID80_<layout>), AID_SCALE_SET ("variant <layout>",
-# then "<percent> <sha1> <size>" per copy) and FEATURES ("features aid-scale", the ui's marker that wired CarPlay reads
-# AID_SCALE_CP). The dio_manager wrapper preloads a copy instead of core.so only when AID_SCALE_SET names the layout
-# in VARIANT and the copy's size is the one in it (no hashing at start; pmcp.sh checks the hash when it writes a copy),
-# else core.so. Order: AID_SCALE_SET and FEATURES go before core.so
-# or a copy changes, and come back last, so an interruption leaves only core.so in use (scale 100). Restore removes
-# them with carplaymaps.
-AID_SCALES="90 80"
-scale_keys() {    # LAYOUT -> yes when the card has both copies of it
-    for _sk_p in $AID_SCALES; do [ -n "`manifest_get "AID${_sk_p}_$1"`" ] || return 0; done
-    echo yes
-}
-
-# scale_write DIR LAYOUT: AID_SCALE_SET, then FEATURES (each written as .pmcp-new and renamed)
-scale_write() {
-    _sx_d=$1; _sx_v=$2; _sx_t="variant $_sx_v"
-    for _sx_p in $AID_SCALES; do
-        set -- `manifest_get "AID${_sx_p}_$_sx_v"`
-        _sx_h=`sha1_for $1`
-        [ -n "$_sx_h" ] || fail "NO_SHA1_FOR_AID$_sx_p"
-        _sx_t="$_sx_t
-$_sx_p $_sx_h $2"
-    done
-    rm -f "$_sx_d/AID_SCALE_SET.pmcp-new" "$_sx_d/FEATURES.pmcp-new" 2>/dev/null
-    echo "$_sx_t" > "$_sx_d/AID_SCALE_SET.pmcp-new" && mv -f "$_sx_d/AID_SCALE_SET.pmcp-new" "$_sx_d/AID_SCALE_SET" \
-        || fail "AID_SCALE_SET_WRITE_FAILED"
-    echo "features aid-scale" > "$_sx_d/FEATURES.pmcp-new" && mv -f "$_sx_d/FEATURES.pmcp-new" "$_sx_d/FEATURES" \
-        || fail "FEATURES_WRITE_FAILED"
-}
-
-# scale_ok: the layout's copies, AID_SCALE_SET and FEATURES are this card's and match VARIANT
-scale_ok() {
-    _sz_v=`cat "$ROOT/VARIANT" 2>/dev/null`
-    [ -n "`variant_key "$_sz_v"`" ] && [ "`scale_keys "$_sz_v"`" = yes ] || return 1
-    [ "`cat "$ROOT/FEATURES" 2>/dev/null`" = "features aid-scale" ] || return 1
-    _sz_w="variant $_sz_v"
-    for _sz_p in $AID_SCALES; do
-        set -- `manifest_get "AID${_sz_p}_$_sz_v"`
-        matches "$ROOT/core-aid$_sz_p.so" "$1" "$2" || return 1
-        _sz_w="$_sz_w
-$_sz_p `sha1_for $1` $2"
-    done
-    [ "`cat "$ROOT/AID_SCALE_SET" 2>/dev/null`" = "$_sz_w" ]
-}
-
-# scale_off: the wrapper stops using the copies (core.so only) before core.so or a copy changes
-scale_off() {
-    rm -f "$ROOT/FEATURES" "$ROOT/AID_SCALE_SET" 2>/dev/null
-    [ ! -e "$ROOT/FEATURES" ] && [ ! -e "$ROOT/AID_SCALE_SET" ] || fail "AID_SCALE_SET_REMOVE_FAILED"
-}
-
-# scale_check_payload LAYOUT: both copies of LAYOUT on the card verify (a card without them: nothing to check). Before
-# anything on the unit changes.
-scale_check_payload() {
-    _sc_v=$1
-    [ "`scale_keys "$_sc_v"`" = yes ] || return 0
-    for _sc_p in $AID_SCALES; do
-        set -- `manifest_get "AID${_sc_p}_$_sc_v"`
-        check "$PAYLOAD/$3" "$1" "$2" "AID${_sc_p}_$_sc_v"
-    done
-}
-
-# scale_stage LAYOUT: both copies of LAYOUT as core-aidNN.so.pmcp-new, verified (nothing live changes). Needs remount_rw.
-scale_stage() {
-    _sg_v=$1
-    rm -f "$ROOT"/core-aid*.so.pmcp-new 2>/dev/null
-    [ "`scale_keys "$_sg_v"`" = yes ] || return 0
-    for _sg_p in $AID_SCALES; do
-        set -- `manifest_get "AID${_sg_p}_$_sg_v"`
-        cp "$PAYLOAD/$3" "$ROOT/core-aid$_sg_p.so.pmcp-new" && chmod 644 "$ROOT/core-aid$_sg_p.so.pmcp-new" \
-            || { rm -f "$ROOT"/core-aid*.so.pmcp-new; fail "AID${_sg_p}_STAGE_FAILED"; }
-        check "$ROOT/core-aid$_sg_p.so.pmcp-new" "$1" "$2" "STAGED_AID$_sg_p"
-    done
-}
-
-# scale_commit: after scale_off and core.so/VARIANT, the staged copies of the layout in VARIANT renamed into place, then
-# AID_SCALE_SET and FEATURES. A card without copies for this layout: the old copies go, core.so stays in use.
-scale_commit() {
-    _sm_v=`cat "$ROOT/VARIANT" 2>/dev/null`
-    if [ -z "`variant_key "$_sm_v"`" ] || [ "`scale_keys "$_sm_v"`" != yes ]; then
-        rm -f "$ROOT"/core-aid*.so "$ROOT"/core-aid*.so.pmcp-new 2>/dev/null
-        say "  AID map scale: no copies for layout $_sm_v on this card (CarPlay uses 100 %)"
-        return 0
-    fi
-    for _sm_p in $AID_SCALES; do
-        mv -f "$ROOT/core-aid$_sm_p.so.pmcp-new" "$ROOT/core-aid$_sm_p.so" \
-            || { rm -f "$ROOT"/core-aid*.so.pmcp-new; fail "AID${_sm_p}_ACTIVATION_FAILED_CORE_SO_IN_USE"; }
-    done
-    scale_write "$ROOT" "$_sm_v"
-    scale_ok || fail "POST_AID_SCALE_SET"
-}
-
-# scale_put: the copies of the layout in VARIANT when they are not this card's (main menu 2 on the same layout). Needs
-# remount_rw.
-scale_put() {
-    scale_ok && return 0
-    _sq_v=`cat "$ROOT/VARIANT" 2>/dev/null`
-    scale_check_payload "$_sq_v"
-    scale_stage "$_sq_v"
-    scale_off
-    scale_commit
-}
-
 do_verify() {
     selftest
     verify_payload
@@ -2127,15 +2022,6 @@ EOF
     fi
     echo "$PMCP_VERSION" > "$NEW/PMCP_VERSION"
     echo "$ARG" > "$NEW/VARIANT"
-    # the AID map scale copies of this layout, verified, with AID_SCALE_SET and FEATURES (scale_put)
-    if [ "`scale_keys "$ARG"`" = yes ]; then
-        for _i_p in $AID_SCALES; do
-            set -- `manifest_get "AID${_i_p}_$ARG"`
-            cp "$PAYLOAD/$3" "$NEW/core-aid$_i_p.so" && chmod 644 "$NEW/core-aid$_i_p.so" || fail "COPY_AID$_i_p"
-            check "$NEW/core-aid$_i_p.so" "$1" "$2" "STAGED_AID$_i_p"
-        done
-        scale_write "$NEW" "$ARG"
-    fi
     echo "@@PROFILE_ID@@/@@PROFILE_CLUSTER@@" > "$NEW/PROFILE"
     echo "$PMCP_VERSION" > "$NEW/VERSION"
     touch "$NEW/CLUSTER_AUTO_ENABLE" || fail "MARKER_FAILED"
@@ -2185,7 +2071,6 @@ EOF
     [ "$STATE" = VIDEO ] || { rollback_install; fail "POST_INSTALL_STATE_$STATE"; }
     [ -x "$DIO" ] || { rollback_install; fail "POST_INSTALL_DIO_NOT_EXECUTABLE"; }
     matches "$ROOT/core.so" "$C_SHA" "$C_SIZE" || { rollback_install; fail "POST_INSTALL_CORE"; }
-    [ "`scale_keys "$ARG"`" != yes ] || scale_ok || { rollback_install; fail "POST_INSTALL_AID_SCALE"; }
     flush
     bridge_set_ok || { rollback_install; fail "POST_INSTALL_BRIDGE"; }
     ota_dir_make
@@ -2204,28 +2089,20 @@ do_switch() {
     [ "$MAPOK" = yes ] || fail "SWITCH_NEEDS_PMCP_INSTALL_STATE_$STATE"
     set -- `manifest_get "$key"`; C_SHA=$1; C_SIZE=$2; C_PATH=$3
     check "$PAYLOAD/$C_PATH" "$C_SHA" "$C_SIZE" "$key"
-    # same map already active: nothing to do (main menu 2 answers "already installed" itself, and adds missing AID map
-    # scale copies)
+    # same map already active: nothing to do (main menu 2 answers "already installed" itself)
     if [ "`cat "$ROOT/VARIANT" 2>/dev/null`" = "$ARG" ] && matches "$ROOT/core.so" "$C_SHA" "$C_SIZE"; then
-        say "Layout $ARG is already in place; missing AID map scale copies are added by $B_MAP"
         fail "SWITCH_ALREADY_$ARG"
     fi
-    # the layout's AID map scale copies on the card, before anything on the unit changes
-    scale_check_payload "$ARG"
     remount_rw
     # A251: nothing is stopped. The running dio_manager keeps the core.so it loaded (a rename leaves that file alone);
     # the new layout takes effect at the next unit start, which this switch asks for anyway.
     cp "$PAYLOAD/$C_PATH" "$ROOT/core.so.pmcp-new" || fail "CORE_STAGE_FAILED"
     chmod 644 "$ROOT/core.so.pmcp-new" || fail "CHMOD_FAILED"
     check "$ROOT/core.so.pmcp-new" "$C_SHA" "$C_SIZE" STAGED_CORE
-    scale_stage "$ARG"
-    # the AID map scale copies of the old layout are out of use before core.so changes; scale_commit brings the new ones
-    scale_off
     mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so" 2>/dev/null || { stop_runtime; mv -f "$ROOT/core.so.pmcp-new" "$ROOT/core.so"; } \
         || fail "CORE_ACTIVATION_FAILED"
     echo "$ARG" > "$ROOT/VARIANT"
     matches "$ROOT/core.so" "$C_SHA" "$C_SIZE" || fail "POST_SWITCH_CORE"
-    scale_commit
     flush
     say "PMCP_SWITCH_OK variant=$ARG"
     say "A full unit reboot is required."
@@ -2271,19 +2148,8 @@ do_map_install() {
         pmcp_root && ! bridge_set_ok && _mi_b=update
         set -- `manifest_get "$key"`
         if [ "`cat "$ROOT/VARIANT" 2>/dev/null`" = "$ARG" ] && matches "$ROOT/core.so" "$1" "$2"; then
-            _mi_s=ok
-            scale_ok || [ "`scale_keys "$ARG"`" != yes ] || _mi_s=update
-            if [ $_mi_b = ok ] && [ $_mi_s = ok ]; then
-                say "PMCP_MAP_INSTALL_OK (already installed: variant $ARG, nothing changed)"
-                return 0
-            fi
-            if [ $_mi_s = update ]; then
-                remount_rw
-                scale_put
-                flush
-            fi
             if [ $_mi_b = ok ]; then
-                say "PMCP_MAP_INSTALL_OK (variant $ARG already installed; AID map scale copies added)"
+                say "PMCP_MAP_INSTALL_OK (already installed: variant $ARG, nothing changed)"
                 return 0
             fi
             map_bridge_update
@@ -2352,13 +2218,8 @@ map_overwrite() {
     done <<EOF
 $MANIFEST
 EOF
-    # the AID map scale copies staged and verified before core.so changes, out of use while it does
-    scale_check_payload "$ARG"
-    scale_stage "$ARG"
-    scale_off
     map_put "$_mo_c_path" core.so "$_mo_c_sha" "$_mo_c_size" 644 CORE
     echo "$ARG" > "$ROOT/VARIANT" || fail "VARIANT_WRITE_FAILED"
-    scale_commit
     bridge_check_payload
     bridge_mathsls_note
     bridge_apply
@@ -2805,7 +2666,7 @@ do_speedlimit_status() {
 # inner restore removes $PERSIST, written back right after the first package (the map step empties $PERSIST once more).
 # A stop before the end of that first package loses them (they are only in memory): the defaults, nothing else.
 # Only valid values other than the default, and only these files. Not kept: ok/trial markers, DISABLED, the diagnostic
-# and AA switches, the speed-limit mode (package sl is not part of Install all) and AID_SCALE_CP (no row, no effect).
+# and AA switches, the speed-limit mode (package sl is not part of Install all).
 SET_FLAGS="AID_MAP_OFF AID_TIME_ARRIVAL ROAD_NAME_NEXT"
 settings_remember() {
     SET_KEEP=""; SET_AA=100
@@ -3756,11 +3617,10 @@ PROBEOF
     say "PMCP_STATUS_OK"
 }
 
-# aid_scale NAME: the AID map scale flag $PERSIST/NAME (AID_SCALE_CP or AID_SCALE_AA, written by the ui settings page) as
-# its readers see it (core.so/airplayd, the AA gal hook): exactly one line 100, 90 or 80 (optionally ended by LF or
+# aid_scale NAME: the AID map scale flag $PERSIST/NAME (AID_SCALE_AA, written by the ui settings page) as
+# its reader sees it (the AA gal hook): exactly one line 100, 90 or 80 (optionally ended by LF or
 # CRLF) = that percent; absent = 100; anything else (other values, more lines, a directory, unreadable) = 100.
-# Sets AS_V (100|90|80|invalid, shown), AS_P (the effective percent), AS_MM (CarPlay physical size, 240x144 mm *
-# 100/percent) and AS_DPI (Android Auto cluster DPI, 138 * percent/100).
+# Sets AS_V (100|90|80|invalid, shown), AS_P (the effective percent) and AS_DPI (Android Auto cluster DPI, 138 * percent/100).
 aid_scale() {
     AS_V=100
     if [ -e "$PERSIST/$1" ]; then
@@ -3783,16 +3643,16 @@ aid_scale() {
     fi
     AS_P=$AS_V; [ "$AS_P" != invalid ] || AS_P=100
     case "$AS_P" in
-        90) AS_MM=267x160; AS_DPI=124 ;;
-        80) AS_MM=300x180; AS_DPI=110 ;;
-        *) AS_MM=240x144; AS_DPI=138 ;;
+        90) AS_DPI=124 ;;
+        80) AS_DPI=110 ;;
+        *) AS_DPI=138 ;;
     esac
 }
-# aid_scale_line NAME: "NAME: 90 (CarPlay AID 267x160 mm)" / "NAME: invalid (uses 100)" (Status details)
+# aid_scale_line NAME: "NAME: 90 (AA AID DPI 124)" / "NAME: invalid (uses 100)" (Status details)
 aid_scale_line() {
     aid_scale "$1"
     if [ "$AS_V" = invalid ]; then say "$1: invalid (uses 100)"; return 0; fi
-    if [ "$1" = AID_SCALE_CP ]; then say "$1: $AS_V (CarPlay AID $AS_MM mm)"; else say "$1: $AS_V (AA AID DPI $AS_DPI)"; fi
+    say "$1: $AS_V (AA AID DPI $AS_DPI)"
 }
 
 # Status details (diagnostics screen, every card): everything the Status showed up to 2.2.2 (user 2026-12-19), one fact per
@@ -3824,7 +3684,6 @@ do_status_details() {
         say "  not this card's ($B_FEAT replaces them)"
     fi
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
-    aid_scale_line AID_SCALE_CP
     aid_scale_line AID_SCALE_AA
     wl_files_status
     _st_dm=`dm_path_state`
@@ -4088,14 +3947,6 @@ bridge_status() {
     _bs_dw=other; bridge_wrapper_ok && _bs_dw="pmcp-most"
     matches "$DIO" "$OLD_MATHSLS_WRAPPER_SHA" "$OLD_MATHSLS_WRAPPER_SIZE" && _bs_dw="mathsls (earlier card)"
     say "  dio_manager wrapper: $_bs_dw"
-    # AID map scale (wired CarPlay): the copies of this layout, and what the wrapper chose at the last phone connection
-    _bs_a=`cat "$ROOT/VARIANT" 2>/dev/null`; _bs_a=`scale_keys "$_bs_a"`
-    if [ "$_bs_a" = yes ]; then _bs_a="not this card's ($B_MAP)"; scale_ok && _bs_a="in place"; else _bs_a="not on this card"; fi
-    say "  AID map scale copies: $_bs_a"
-    if [ -s "$RAMDISK/pmcp-aid-scale" ]; then
-        _bs_l=; read _bs_l < "$RAMDISK/pmcp-aid-scale"
-        say "  AID map scale this start: $_bs_l"
-    fi
     if [ -n "`manifest_get PMCP_TEARDOWN`" ]; then
         _bs_t="not this card's file"; teardown_ok && _bs_t="in place"
         say "  teardown shim: $_bs_t"
@@ -4402,9 +4253,8 @@ fl_record() {
                 invalid) fl_say "  $2: invalid (uses $5)" ;;
                 *) if fl_word "$FE_V"; then fl_item "$2" "$FE_V" "$5"; else fl_say "  $2: invalid (uses $5)"; fi ;;
             esac
-            # what the scale means (89384c0): the CarPlay map size and the AA cluster DPI
+            # what the scale means (89384c0): the AA cluster DPI
             case "$3" in
-                /mnt/persist/pmcp/AID_SCALE_CP) aid_scale AID_SCALE_CP; fl_say "  CarPlay AID size $AS_MM mm" ;;
                 /mnt/persist/pmcp/AID_SCALE_AA) aid_scale AID_SCALE_AA; fl_say "  AA AID DPI $AS_DPI" ;;
             esac ;;
         conf)    # file key default

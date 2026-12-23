@@ -66,14 +66,8 @@ Celowo pominięte: `libcardshim.so` mathsls (`zoomFactor` 1.5, `properties`/`uid
 więc tylko układ safe area mathsls, nie całą ich konfigurację.
 
 Warianty `core.so` (`switch` zmienia tylko ten plik, potem restart, bez „2. Confirm”), wszystkie z `build_core.py`, wszystkie
-240×144 mm. Skala mapy AID (bez wiersza na stronie ustawień: iPhone to ignoruje; `/mnt/persist/pmcp/AID_SCALE_CP` 90 / 80):
-zainstalowany wariant ma też `core-aid90.so` (267×160 mm) i `core-aid80.so` (300×180 mm), sprawdzone hashem przy zapisie,
-z `AID_SCALE_SET` (wariant, SHA-1 i rozmiar każdej kopii) i `FEATURES` (`features aid-scale`, znacznik dla strony ustawień).
-Wrapper `dio_manager` od następnego podłączenia telefonu ładuje kopię, gdy jest, `AID_SCALE_SET` nazywa wariant z `VARIANT`
-i rozmiar się zgadza; w każdym innym przypadku `core.so`. `switch` sprawdza i przygotowuje kopie nowego wariantu, zanim
-cokolwiek zmieni; na czas zmiany `core.so` `AID_SCALE_SET`/`FEATURES` są usunięte. `switch` na już zainstalowany wariant
-odpowiada `SWITCH_ALREADY_<wariant>` i nic nie zmienia: brakujące kopie (instalacja ze starszej karty) dokłada
-„1. Install all” (menu główne 2, `map-install`). Safe area = x / y / szerokość / wysokość na strumieniu 800×480:
+240×144 mm. `switch` na już zainstalowany wariant odpowiada
+`SWITCH_ALREADY_<wariant>` i nic nie zmienia. Safe area = x / y / szerokość / wysokość na strumieniu 800×480:
 
 | Wariant | URL | Safe area | Opis |
 |---|---|---|---|
@@ -370,7 +364,6 @@ z nazwy. Tabele poniżej to inwentarz (lista CP z nich wynika; konfiguracji AA p
 | `AID_MAP_OFF` | plik-flaga | off | „Navigation map on AID: Off”: supervisor nie bierze kanału AID (oddaje go od razu); feeder AA v23 tak samo | `pmcp-most-sup` (co 0,5 s), `aa-most-feeder` | wszystkie |
 | `AID_TIME_ARRIVAL` | plik-flaga | off | „Time on AID”: godzina przyjazdu zamiast pozostałego czasu (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
 | `ROAD_NAME_NEXT` | plik-flaga | off | „Road name on AID”: ulica następnego manewru zamiast bieżącej (CarPlay) | `rg` (najwyżej raz na sekundę) | wszystkie |
-| `AID_SCALE_CP` | treść pliku `100`/`90`/`80` (jedna linia) | 100 (brak pliku; cokolwiek innego = 100) | bez wiersza na stronie ustawień od 2026-12-23 (iPhone to ignoruje): fizyczny rozmiar ekranu wysyłany do telefonu, 240x144 mm * 100/procent (90 = 267x160 mm, 80 = 300x180 mm): więcej mapy, mniejsze napisy; od następnego połączenia telefonu | bezprzewodowo: `airplayd` z kompilacji WL, której `wlcp/bt/FLAGS` ma linię `feature|aid-scale`; przewodowo: `core.so` (później) | wszystkie |
 | `AID_SCALE_AA` | treść pliku `100`/`90`/`80` (jedna linia) | 100 (brak pliku; cokolwiek innego = 100) | „AID map scale (Android Auto)”: DPI strumienia dla zegarów 138 * procent/100 (90 = 124, 80 = 110); od następnego połączenia telefonu | hook gal g4 (`7e1c0eba`, przy każdym starcie gal) | wszystkie z AA |
 | `native-speedlimit-mode` | treść pliku `off`/`turnto`/`street` | `off` (brak pliku) | natywny limit prędkości VW (paczka `sl`); także `pmcp.sh speedlimit-mode`; karta ratunkowa go usuwa | `sl` | wszystkie z `sl` |
 | `pmcp-ui-off (RAM)` | `/ramdisk/pmcp-ui-off`, plik-flaga | off | strona ustawień zostaje fabryczna do następnego startu | `ui` | wszystkie (tylko ręcznie) |

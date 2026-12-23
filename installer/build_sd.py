@@ -72,7 +72,7 @@ MIB_SCREEN = "=>M.I.B.<="
 # the pins before A251 the commit that introduced the pin). It is the JAR's file name (pmcp-<package>-<date>.jar) and its
 # part of the Java set id (<package>-<date>), so new content always gets a new date: change the date with the pin.
 JAR_DATES = {"nai": "202610241919", "np": "202611291603", "rg": "202612230940", "zoom": "202612162358",
-             "dn": "202610241919", "sl": "202611041257", "ui": "202612231825", "wl": "202612121212"}
+             "dn": "202610241919", "sl": "202611041257", "ui": "202612231828", "wl": "202612121212"}
 JAVA_PACKAGES_ALL = [("nai", "nai: AID map stays while the iPhone navigates (NavActiveIgnore)"),
                       ("np", "np: CarPlay song title and artist on the AID"),
                       ("rg", "rg: route guidance: arrows, lanes, distance bar, street, ETA (needs Route guidance system)"),
@@ -148,8 +148,8 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 202612182203 (ducking confirmed in the car 2026-12-20) + every WL install creates DNSMASQ_AUTH_OFF (dnsmasq-auth off by
 # default; car logs showed two dnsmasq processes); JAR b99ee5f5, airplayd and wlcpd byte-identical to 202612182203.
 # next RC (user 2026-12-21, not car-tested): WL bundle 202612210013 (WL 0eb940e, private archive) = 202612201429 +
-# soft ducking (CarPlay music lowered by airplayd, car source = factory relay) + airplayd reads AID_SCALE_CP (/info alt
-# physical size) + generic flag list /mnt/app/wlcp/bt/FLAGS (feature|aid-scale); JAR b99ee5f5 and wlcpd unchanged.
+# soft ducking (CarPlay music lowered by airplayd, car source = factory relay)
+# + generic flag list /mnt/app/wlcp/bt/FLAGS (feature|aid-scale); JAR b99ee5f5 and wlcpd unchanged.
 # 2026-12-21: 202612210013 withdrawn before any card (soft ducking read the phone's duck volume in dB as linear: music
 # almost silent). Replaced by 202612210951 (WL 7607ab5): dB fix (airplayd c6cc2d29) + WL screen buttons "WL ducking:
 # soft / factory / off" (airplayd-tune.conf duck_mode, from the next airplayd start); JAR b99ee5f5 and wlcpd unchanged.
@@ -295,9 +295,9 @@ PAYLOAD_BY_PROFILE["MU1161"] = {
     # knows wireless by "feature|aid-scale" in wlcp/bt/FLAGS ("FLAGS 1"); wired list still empty; was e998985c.
     # 202612210012: the CarPlay row knows wired CarPlay by "features ... aid-scale" in carplaymaps/FEATURES (written by
     # pmcp.sh with the verified core.so copies); was da3de09c.
-    # 202612231825: no row "AID map scale (CarPlay)" (car 2026-12-23: the iPhone ignores the physical size); six rows; was 1f17157b.
-    "JAR_ui": (PROJ / "build/ui-mu1161-202612231825/pmcp-ui.jar",
-               "a3b81e12ffe5d59201acf8a356814788a9a8e4740f964aa59765d20d7467da54", 50929, "jars/pmcp-ui-202612231825.jar"),
+    # 202612231828: no CarPlay scale at all (car 2026-12-23: the iPhone ignores the physical size); six rows; was 1f17157b.
+    "JAR_ui": (PROJ / "build/ui-mu1161-202612231828/pmcp-ui.jar",
+               "83c71bf87fe9d9e7a75ea4b8daea9ea6afc78e3ba3b0daf348c90cfa821455bb", 50194, "jars/pmcp-ui-202612231828.jar"),
     # Tomasz's driver patch + our log gate: his RGI receive log only with /dev/shmem/pmcp-rgi-debug (rg/driver/)
     "RG_DRIVER": (PROJ / "build/rg-mu1161-lanes-uturn-asf-m-aa-r-aa11-wl-202612230940/ipod-drvr-iap2-gated.so",
                   "519ea3c5ba08427ea20d62817747af390ac7256bad447da5fcfda388d10b9ed3", 743272, "rg/ipod-drvr-iap2.so"),
@@ -358,11 +358,8 @@ if PROFILE_ID == "MU1161":
         # 2026-12-15: preloads pmcp-teardown.so first when it is in carplaymaps and not empty (TEARDOWN_SHIM_OFF: not preloaded);
         # dio-exit.log time stamps with plain date (date +%T printed nothing on the unit)
         # 2026-12-16: automatic CarPlay snapshot cp-auto.txt (+ .1, .2) in the log root, written by the dio exit watcher
-        # 2026-12-20: AID map scale: preloads core-aid90.so / core-aid80.so for AID_SCALE_CP when verified, else core.so;
-        # /ramdisk/pmcp-aid-scale (in the snapshot)
-        # 2026-12-21 (supervisor): no hashing at start (no /net/rcc tool), the copy's size against AID_SCALE_SET
         "PMCP_MOST_WRAPPER": (PROJ / "installer/pmcp-most/dio_manager.wrapper.sh",
-                              "3e5b4f1fe9ea1edfdbd761357158d4e552b8ccbc06b95c3ad74d6b9feb66222d", 14579,
+                              "45ed89a8b07c5b1b3f7f98d56eb764ec1aba82ee74f5c3477b12a4f363c5e4bd", 11822,
                               "pmcp-most/dio_manager.wrapper.sh"),
     })
     # the teardown shim (dio-teardown/, README there): lets dio_manager end within the factory stopTimeout after the
@@ -518,51 +515,7 @@ TUNING_SHA = {
     "map-square-kf10": "a14f5a0b0d7ebe9a7e392549120d31634bf717839325faf36a89c8f8d81e24b5",
     # A251: 30 fps with an IDR every 30 frames (only 0x4370/0x452c differ from map-square, 5 -> 30)
     "map-square-kf30": "ffad245f90810892b118a164a844c58cca5ddefc562e17d9feca02cf430d1804",
-    # AID map scale (2026-12-20, build_core.py SCALES): each layout's 90 % (267x160 mm) and 80 % (300x180 mm) copy, only
-    # 0x2ad0/0x2af0 differ from the layout's core.so
-    "card-clean-aid80": "c33905497177191ba06635583058aedc275b27992678cbb09c089298861c1a3b",
-    "card-clean-aid90": "afa6508cb9dc85c1bd24cf4e9d7c2334ec7a6a678833a31e9aa934386241b202",
-    "map-clean-aid80": "4b7ae96b55823de28baf2298cc712e630335feb33affdca186d1432493806ef7",
-    "map-clean-aid90": "8a8e696a3a9411fa10cae9998b440b577e90c1daf8be1b528d925d6e71e6c4ef",
-    "map-clean-l40-aid80": "11bdb03ccec19050a515af93e0c4a4b2ed3fcfb11ddd0785220a2ebbc6a2011e",
-    "map-clean-l40-aid90": "e7af97f25e90b951b5c0c5ec2de4482ea586928ef2c03b9be8b2ce5f9ac00c0d",
-    "map-square-aid80": "2df00137e2ca89de8abe99b6d0a0304c2c523d2bc571221b31bb9f9d1f36d2c0",
-    "map-square-aid90": "d5c8fc9b23f73686b1ec1293ce5569e75842529a4fa359e7dff3452e73b67415",
-    "map-square-fps20-aid80": "03a6d76c2e495f1aac0db55de4b57eccfbdd4808f7bb73ace11d54dce816b837",
-    "map-square-fps20-aid90": "a43a9d5355e65e2790a863a79639c2f28385a1f62f3601fbcd40ace13fda1aee",
-    "map-square-fps40-aid80": "e570918de0830a35eeec55fe1ae15330f6e1fe6dd48ce0daa113c988ed1074da",
-    "map-square-fps40-aid90": "abb7c969ee16ea0b79549ec8ef29115bbcc25d921bfe837224a75c84a872a164",
-    "map-square-fps40-kf10-aid80": "52096ab4b91232c2cbcfa043372b974023e48d02595ff43691d24b9406c86372",
-    "map-square-fps40-kf10-aid90": "9e4d801bd4a4d6e91674fda4335b6bbaad33fd6fcc4808cd13522f3da58951fa",
-    "map-square-fps40-kf30-aid80": "82ac7d4296b787829d88c5cd70813499b2688c578511030f98866c7ea7abb6bc",
-    "map-square-fps40-kf30-aid90": "1f69d77bbbadd2c0ebbf993f8a9563702281d263a016cd1b7e65848c6f8ac55d",
-    "map-square-kf10-aid80": "baaabef094bb116917c72b04f985fc3c6012b3076e7a77a67c50a432d9bdc9c2",
-    "map-square-kf10-aid90": "1b1aad677624bf301c508e792b0da9448d4aad21c2283a48fcbf653cf203f0b1",
-    "map-square-kf30-aid80": "e651996588ab62ef811849a379ebf9df088c5344b2e40ffa65f00d7b479746a9",
-    "map-square-kf30-aid90": "8b1c03e5620c9863a048806d3c6d547bd9b5050b0305e8bc7bbdcff026b1d5f2",
-    "url-card-hybrid-aid80": "6ff38850b249eba94d0f95b5eee6c388a2def97797c03de8a972eeeb2939d25f",
-    "url-card-hybrid-aid90": "29f50b193b16a384c5613dece4bf7473ca76c5d1d9aeccf5fcb321f0ed209aaa",
-    "url-card-hybrid-tall-aid80": "6f9f6553d9550f6a3288f590f9800cd80d5a70613519d0c4c0c779ee7d60c1e3",
-    "url-card-hybrid-tall-aid90": "d185eb585617528dd3d0e8133645c4b12539d40b8f7a90974330e010d1502f6b",
-    "url-map-hybrid-aid80": "e3206390d1242d1b01878a2f9374f87ea7853e1832a14b7618ea04f5a19ca410",
-    "url-map-hybrid-aid90": "64d2164cec681d65b825195497391e5ffdaa37f35ed43b6207507d2fb6db58ef",
-    "url-map-hybrid-hi-aid80": "54209aae3a0a4a95404cac90527fb0ae26c175fa542db122eb7591e920366cf3",
-    "url-map-hybrid-hi-aid90": "dc7eed730d5017ceb4a76cb5ce7f0fb84f88e6e15a9d444cba38fabf0471d7c6",
-    "url-map-hybrid-l160-aid80": "e467151c46172fa1d859f4639f7d1fe6928b4429f62d60e06ebafba58487ec6e",
-    "url-map-hybrid-l160-aid90": "d033a6d33c258edd9dfdf77ef35258669faed83946997cfe72d0a25abc26a28e",
-    "url-map-hybrid-l80-aid80": "d315640b2705ab4f91b48f603bc4ecf5cd840177d75ef7f29be3fe44c79988b0",
-    "url-map-hybrid-l80-aid90": "f11f2cb2e7ec7f205ce8cc055ae6610167f22023d9c9c6b36614219a882a2cb8",
 }
-
-# AID map scale for wired CarPlay (user 2026-12-20): every layout on the card comes with its 90 % and 80 % copy (keys
-# AID90_<layout>, AID80_<layout>). pmcp.sh puts the installed layout's two copies next to core.so (core-aid90.so,
-# core-aid80.so) with AID_SCALE_SET and FEATURES ("features aid-scale"); the dio_manager wrapper preloads the copy of
-# /mnt/persist/pmcp/AID_SCALE_CP instead of core.so when everything checks out, else core.so as before.
-AID_SCALES = ("90", "80")
-for name in VARIANTS:
-    for _p in AID_SCALES:
-        _n = "%s-aid%s" % (name, _p)
-        PAYLOAD["AID%s_%s" % (_p, name)] = (TUNING / _n / "core.so", TUNING_SHA[_n], 75099, "core/%s/core.so" % _n)
 
 # Java stage (B and later): one fixed block in lsd.sh, before J9 starts. Which JARs load is read at boot from
 # /mnt/app/carplaymaps/HMI_BOOT ("set-id jar jar ...", written by pmcp.sh with a single mv, so the id and the list
