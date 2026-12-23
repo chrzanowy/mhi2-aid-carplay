@@ -20,8 +20,8 @@ This repository holds only what is specific to this head unit. It builds on the 
 Native wireless CarPlay on the same head unit, without a dongle: our own receiver runs on the unit (Bluetooth start, the
 unit's Wi-Fi hotspot, an AirPlay receiver for the screen, audio and the AID map). Separate project, GPL-3.0:
 **[chrzanowy/mhi2-wireless-carplay](https://github.com/chrzanowy/mhi2-wireless-carplay)**. Since v2.1.0 the release
-card installs it with everything else (one "1. Install all" for the AID map, Android Auto and wireless CarPlay; WL
-bundle `202612121212`, tag `wl-202612121212`). Tested in one car (MU1161, AID 791); known issues in the
+card installs it with everything else (one "1. Install all" for the AID map, Android Auto and wireless CarPlay; the
+bundle version of each release is in the [CHANGELOG](CHANGELOG.md)). Tested in one car (MU1161, AID 791); known issues in the
 [CHANGELOG](CHANGELOG.md).
 
 ## What works (tested in the car, October and November 2026)
