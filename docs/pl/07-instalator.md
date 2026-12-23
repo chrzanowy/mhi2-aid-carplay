@@ -326,6 +326,9 @@ Wszystko, co kod CarPlay (CP) i Android Auto (AA) czyta na jednostce jako przeł
 katalogu leżą w `/mnt/persist/pmcp`. Plik-flaga działa przez to, że istnieje; jego treść nie ma znaczenia. „Remove
 everything” i „1. Install all” usuwają cały `/mnt/persist/pmcp`, czyli przywracają domyślne wartości wszystkiego z tej
 listy.
+Tylko „1. Install all” zapisuje potem z powrotem cztery wybory ze strony ustawień: `AID_MAP_OFF`, `AID_TIME_ARRIVAL`,
+`ROAD_NAME_NEXT` i poprawne `AID_SCALE_AA` (po jednej linii `PMCP_SETTING_KEPT`; nieudany zapis to
+`PMCP_SETTING_NOT_KEPT`, a nie nieudana instalacja; instalacja przerwana przed wgraniem mapy je traci).
 
 Karta eksperymentalna pokazuje je przyciskiem GEM `pmcp_advanced` → `diagnostics` → „Flags and settings (read-only):
 every feature flag and config value on the unit” (`pmcp.sh flags`). Przycisk nie ma własnej listy. Każdy pakiet

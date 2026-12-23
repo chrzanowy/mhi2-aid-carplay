@@ -3170,6 +3170,25 @@ STEPS
     grep -q " card=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")$" "$REGF" && ok "register names this card" || bad "register card field: $(head -1 "$REGF")"
     iall; rc_is 0
     [ "$(tree80)" = "$_all" ] && [ "$(awk '{print $1" "$2}' "$REGF" | sort)" = "$(echo "$_want" | sort)" ] && ok "Install all over an install: the same tree and register" || bad "second Install all differs"
+    # the settings page's choices stay through Install all (user 2026-12-23), nothing else of /mnt/persist/pmcp does
+    _ps="$W/unit/mnt/persist/pmcp"; _cr=$(printf '\r')
+    mkdir -p "$_ps"
+    : > "$_ps/AID_MAP_OFF"; echo arrival > "$_ps/AID_TIME_ARRIVAL"; echo next > "$_ps/ROAD_NAME_NEXT"; echo 80 > "$_ps/AID_SCALE_AA"
+    echo 80 > "$_ps/AID_SCALE_CP"; echo street > "$_ps/native-speedlimit-mode"; : > "$_ps/TEARDOWN_SHIM_OFF"; : > "$_ps/ok.old-set"
+    echo PMCP_AA_KEEPALIVE_MS=0 > "$_ps/aa-extra.conf"; : > "$_ps/DISABLED"
+    iall; rc_is 0; expect_out "PMCP_INSTALL_ALL_OK" "settings: Install all OK"
+    [ "$(wc -c < "$_ps/AID_MAP_OFF" | tr -d ' ')" = 0 ] && [ "$(cat "$_ps/AID_TIME_ARRIVAL")" = arrival ] && [ "$(cat "$_ps/ROAD_NAME_NEXT")" = next ] \
+        && [ "$(od -An -c "$_ps/AID_SCALE_AA" | tr -d ' ')" = '80\n' ] && ok "settings: map off, arrival time, next road, AA scale 80 kept" || bad "settings lost: $(ls "$_ps" | tr '\n' ' ')"
+    [ "$(grep -c 'PMCP_SETTING_KEPT ' "$W/out")" = 4 ] && ok "settings: one line each" || bad "setting lines: $(grep 'SETTING' "$W/out")"
+    _x=""; for f in AID_SCALE_CP native-speedlimit-mode TEARDOWN_SHIM_OFF ok.old-set aa-extra.conf DISABLED; do [ ! -e "$_ps/$f" ] || _x="$_x $f"; done
+    [ -z "$_x" ] && ! ls "$_ps" | grep -q 'pmcp-new$' && ok "settings: CarPlay scale, speed limit, switches, old markers, DISABLED gone; no staged file" || bad "still there:$_x $(ls "$_ps" | tr '\n' ' ')"
+    for f in AID_MAP_OFF AID_TIME_ARRIVAL ROAD_NAME_NEXT AID_SCALE_AA; do rm -f "$_ps/$f"; done
+    [ "$(tree80)" = "$_all" ] && ok "settings: apart from them the tree of a fresh Install all" || { bad "settings: another tree"; diff <(echo "$_all") <(tree80) | head -6 | sed 's/^/       | /'; }
+    for v in "70" "100" "90 " ""; do mkdir -p "$_ps"; echo "$v" > "$_ps/AID_SCALE_AA"; iall; [ ! -e "$_ps/AID_SCALE_AA" ] && [ "$(cat "$W/rc")" = 0 ] \
+        && ok "settings: AA scale '$v' = 100 %, no file" || bad "AA scale '$v' carried over: $(cat "$_ps/AID_SCALE_AA" 2>&1)"; done
+    mkdir -p "$_ps"; echo "90$_cr" > "$_ps/AID_SCALE_AA"; mkdir "$_ps/ROAD_NAME_NEXT"; iall; rc_is 0
+    [ "$(cat "$_ps/AID_SCALE_AA")" = 90 ] && [ ! -e "$_ps/ROAD_NAME_NEXT" ] && ok "settings: CRLF 90 kept as 90, a directory is no setting" || bad "CRLF/directory: $(ls "$_ps" | tr '\n' ' ')"
+    restore_exact "settings: Remove everything still removes them all"
     # Install all stopping halfway (a factory unit, java-on zoom cannot stage its JAR): the register holds exactly the
     # packages before zoom
     start_unit; mkdir -p "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new/x"
@@ -3178,6 +3197,21 @@ STEPS
     [ "$(awk '{print $1}' "$REGF" | tr '\n' ' ')" = "$_before" ] && ok "stopped Install all: register = the packages before zoom" \
         || bad "register after the stop: $(awk '{print $1}' "$REGF" | tr '\n' ' ') (wanted $_before)"
     chmod -R u+rwx "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"; rm -rf "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"   # java-on chmod 644'd it
+    # the same stop with a setting on the unit: it is back right after the map step, so the next try finds it
+    start_unit; mkdir -p "$_ps" "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new/x"; echo 90 > "$_ps/AID_SCALE_AA"
+    iall; expect_out "PMCP_FAIL=INSTALL_ALL_STOPPED_AT_java-on_zoom" "settings: Install all stops at java-on zoom"
+    [ "$(cat "$_ps/AID_SCALE_AA" 2>/dev/null)" = 90 ] && ok "settings: kept by an Install all that stopped halfway" || bad "setting lost by the stopped Install all"
+    chmod -R u+rwx "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"; rm -rf "$U/eso/hmi/lsd/jars/$ZOOMF.pmcp-new"
+    # a setting that cannot be written back: a warning, the install completes
+    start_unit; mkdir -p "$_ps"; echo 90 > "$_ps/AID_SCALE_AA"; cp "$W/sd/pmcp.sh" "$W/pmcp.keep"
+    sed 's#^    _sp_f="$PERSIST/$1"$#    _sp_f="$PERSIST/no-such-dir/$1"#' "$W/pmcp.keep" > "$W/sd/pmcp.sh"
+    iall; cp "$W/pmcp.keep" "$W/sd/pmcp.sh"; rc_is 0; expect_out "PMCP_SETTING_NOT_KEPT AID_SCALE_AA" "settings: a failed write is shown"
+    expect_out "PMCP_INSTALL_ALL_OK" "settings: a failed write does not stop Install all"
+    start_unit; mkdir -p "$_ps"; echo next > "$_ps/ROAD_NAME_NEXT"
+    sed 's#then echo "$2" > "$_sp_f.pmcp-new"; else#then : > "$_sp_f.pmcp-new"; else#' "$W/pmcp.keep" > "$W/sd/pmcp.sh"
+    cmp -s "$W/pmcp.keep" "$W/sd/pmcp.sh" && bad "settings: the short write was not simulated"
+    iall; cp "$W/pmcp.keep" "$W/sd/pmcp.sh"; rc_is 0; expect_out "PMCP_SETTING_NOT_KEPT ROAD_NAME_NEXT" "settings: a short write is shown"
+    [ ! -e "$_ps/ROAD_NAME_NEXT" ] && ok "settings: a short write leaves no flag" || bad "a short flag file is left"
     # a register that cannot be written: Install all still completes, the unit as without the register
     start_unit; export PMCP_TEST_REG_FAIL=1; iall; unset PMCP_TEST_REG_FAIL; rc_is 0
     expect_out "PMCP_INSTALL_ALL_OK" "register write failing: Install all OK"

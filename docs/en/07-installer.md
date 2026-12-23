@@ -326,7 +326,10 @@ unplug test without the WL receiver.
 
 Everything CarPlay (CP) and Android Auto (AA) code reads as a switch or setting on the unit. Paths without a directory
 are in `/mnt/persist/pmcp`. A flag file works by being there: its content does not matter. "Remove everything" and
-"1. Install all" remove the whole of `/mnt/persist/pmcp`, which puts every item here back to its default.
+"1. Install all" remove the whole of `/mnt/persist/pmcp`, which puts every item here back to its default. Only
+"1. Install all" then writes four settings page choices back: `AID_MAP_OFF`, `AID_TIME_ARRIVAL`, `ROAD_NAME_NEXT` and a
+valid `AID_SCALE_AA` (a line `PMCP_SETTING_KEPT` each; a failed write is `PMCP_SETTING_NOT_KEPT`, not a failed install; an
+install that stops before the map is in place loses them).
 
 An experimental card shows them with GEM `pmcp_advanced` → `diagnostics` → "Flags and settings (read-only): every
 feature flag and config value on the unit" (`pmcp.sh flags`). The button has no list of its own. Each package installs

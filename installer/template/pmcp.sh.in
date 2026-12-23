@@ -2801,6 +2801,51 @@ do_speedlimit_status() {
     say "PMCP_SPEEDLIMIT_STATUS_OK"
 }
 
+# The driver's choices from the settings page stay through Install all (user 2026-12-23): remembered in memory before the
+# inner restore removes $PERSIST, written back right after the first package (the map step empties $PERSIST once more).
+# A stop before the end of that first package loses them (they are only in memory): the defaults, nothing else.
+# Only valid values other than the default, and only these files. Not kept: ok/trial markers, DISABLED, the diagnostic
+# and AA switches, the speed-limit mode (package sl is not part of Install all) and AID_SCALE_CP (no row, no effect).
+SET_FLAGS="AID_MAP_OFF AID_TIME_ARRIVAL ROAD_NAME_NEXT"
+settings_remember() {
+    SET_KEEP=""; SET_AA=100
+    for _sr_f in $SET_FLAGS; do
+        if [ -f "$PERSIST/$_sr_f" ]; then SET_KEEP="$SET_KEEP $_sr_f"; fi
+    done
+    aid_scale AID_SCALE_AA; SET_AA=$AS_P
+    return 0
+}
+
+# setting_put NAME [CONTENT]: staged, renamed, read back, the same bytes as the settings page writes (AID_MAP_OFF: empty).
+# A failure is only reported, never a failed install: the setting is then at its default. Both lines pass the button's
+# output filter (it hides PMCP_WARN).
+setting_put() {
+    _sp_f="$PERSIST/$1"
+    if ( mkdir -p "$PERSIST" && rm -f "$_sp_f.pmcp-new" \
+            && { if [ -n "${2:-}" ]; then echo "$2" > "$_sp_f.pmcp-new"; else : > "$_sp_f.pmcp-new"; fi; } \
+            && mv "$_sp_f.pmcp-new" "$_sp_f" ) 2>/dev/null \
+        && [ -f "$_sp_f" ] && [ "`cat "$_sp_f" 2>/dev/null`" = "${2:-}" ]; then
+        say "PMCP_SETTING_KEPT $1${2:+ $2}"
+    else
+        rm -f "$_sp_f.pmcp-new" "$_sp_f" 2>/dev/null   # a short file would still switch a flag on
+        say "PMCP_SETTING_NOT_KEPT $1 (set it again on the settings page)"
+    fi
+    return 0
+}
+
+settings_put_back() {
+    for _sb_f in ${SET_KEEP:-}; do
+        case "$_sb_f" in
+            AID_TIME_ARRIVAL) setting_put "$_sb_f" arrival ;;
+            ROAD_NAME_NEXT) setting_put "$_sb_f" next ;;
+            *) setting_put "$_sb_f" ;;
+        esac
+    done
+    [ "${SET_AA:-100}" = 100 ] || setting_put AID_SCALE_AA "$SET_AA"
+    SET_KEEP=""; SET_AA=100
+    return 0
+}
+
 # install-all (v2.0.0, user 2026-11-29): the one installer. Checks the card and the unit once, removes any earlier
 # install (back to the verified factory files; nothing on a factory unit), then installs every package of this card
 # fresh (PACKAGES marked yes, in order; up to 2.2.2-rc.1 the same steps came from a list of steps). Each step runs in a
@@ -2816,6 +2861,7 @@ do_install_all() {
     # another known mod (issue #16): taken over here (our carplaymaps with the verified factory copies), then the restore
     # below finishes it like any unfinished pmcp install; an unknown one refuses before any write
     [ "$STATE" != UNKNOWN ] || tk_takeover
+    settings_remember
     case "$STATE" in
         STOCK) say "- remove everything first: factory unit, nothing to remove" ;;
         VIDEO|JAVA|PARTIAL)
@@ -2850,6 +2896,7 @@ do_install_all() {
         reg_put "$_ia_id" "$_ia_v"
         # WL's line from before the inner restore, once carplaymaps is there again (WL itself was not touched)
         if [ -n "$_ia_wlkeep" ]; then set -- $_ia_wlkeep; reg_put wl "$1" "$2"; _ia_wlkeep=""; fi
+        settings_put_back
         _ia_n=$((_ia_n + 1))
     done <<EOF
 $PACKAGES

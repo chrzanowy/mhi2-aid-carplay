@@ -43,6 +43,9 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   switches, teardown shim, VW encoder path, map layout, the AA set's fixed settings), leftovers of removed features,
   and the names of unknown files in `/mnt/persist/pmcp`. Read-only; never shows WL's files or anything that could be an
   address, serial, key or SSID. The full table is in the installer docs, section "Flags and settings".
+- **"1. Install all" keeps the settings page's choices**: Android Auto map scale, time on AID, road name on AID and the
+  AID map switched off. Until now an update put them back to the defaults. The speed limit (its package is not part of
+  Install all), diagnostic switches and trial/confirm markers still go. "Remove everything" removes all of them.
 - **Settings page: no "AID map scale (CarPlay)" row.** Car test 2026-12-23: the scale was applied, wired and wireless, but
   the iPhone keeps its own scale on the cluster, so the row had no effect. "AID map scale (Android Auto)" stays. `pmcp-ui` 202612231825. The
   entries below about the CarPlay scale describe the mechanism, which is still in place but has no row.
