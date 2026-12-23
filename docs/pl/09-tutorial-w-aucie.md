@@ -93,8 +93,9 @@ Paczki Java zmieniają start ekranu radia. Nic nie trzeba potwierdzać: zestaw �
    - szczegóły prowadzenia: strzałka od razu na starcie trasy, pasek odległości odliczający przed manewrem, nazwa bieżącej
      ulicy i symbol ronda z kierunkiem zjazdu przy skrętach na rondzie;
    - prowadzenie w Apple Maps: mapa CarPlay **zostaje** na AID (NavActiveIgnore); czas i dystans do celu na pasku VW i w lewej
-     tarczy; strzałka manewru i dystans do manewru (strzałka pojawia się po ruszeniu). Google Maps i Waze: sprawdź, czy też
-     działa (nie wiadomo, czy wysyłają te dane);
+     tarczy; strzałka manewru i dystans do manewru (strzałka pojawia się po ruszeniu). Google Maps pokazuje
+     to samo; Waze tylko w wersji beta, publiczna nie wysyła tych danych
+     ([tabela aplikacji](../../README.md#carplay-navigation-apps-on-the-aid));
    - muzyka z CarPlay (Spotify/Apple Music): tytuł i wykonawca w widoku mediów AID;
    - widok mapy na AID: **krótkie** naciśnięcie strzałki góra/dół na kierownicy przybliża/oddala (przytrzymanie nic nie robi);
    - dzień/noc: po starcie w dzień ze zgaszonymi światłami (nie AUTO) mapa na AID jest jasna; przy włączonych światłach ciemna;

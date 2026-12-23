@@ -50,6 +50,29 @@ iAP2 route guidance carries no numeric speed limit (research by
 [maxim-smirnov/mhi2-carplay-cluster](https://github.com/maxim-smirnov/mhi2-carplay-cluster) on iOS 26.6/27);
 `showSpeedLimit=yes` only asks the phone to draw a sign into the video, and no sign was seen on this unit.
 
+### CarPlay navigation apps on the AID
+
+What each app shows on the AID with this project. It depends on what the app sends to the car, not only on us.
+
+| | Apple Maps | Google Maps | Waze beta (TestFlight, December 2026) | Waze, public version |
+|---|---|---|---|---|
+| App's map on the AID | yes | yes | yes | yes |
+| Time and distance to the destination (VW bar, left dial) | yes | yes | yes | no |
+| Road name (VW bar, right dial) | yes | yes | yes | no |
+| Turn arrow and distance to the manoeuvre (right dial) | yes | yes | yes | no |
+| VW lane guidance | yes | yes | not checked yet | no |
+| Map zoom with the steering-wheel arrows | yes | yes | **no** | not checked |
+
+- The Waze beta column is from one short test in the car on 2026-12-23. Roundabouts are not checked yet: without an exit
+  angle from the app they get no arrow.
+- The public Waze sends no route guidance over CarPlay (last checked in this car in November 2026), so there is nothing to
+  show. The Waze beta does, and needed no change on our side.
+- The zoom command is the same for every app; the Waze beta does not react to it.
+
+![Waze beta on the AID: time and distance to the destination, road name and a right turn in 800 m](docs/img/aid-carplay-2026-12/IMG_1622.jpg)
+
+*Waze beta over CarPlay (2026-12-23): the map is drawn by Waze, everything in the bar and in the dials is native VW guidance.*
+
 ![Map without active navigation](docs/img/aid-carplay-2026-10/IMG_1102.jpg)
 
 v1.4 in the car (2026-11-04), Apple Maps with native VW guidance: the street name in the top bar and in the right dial,

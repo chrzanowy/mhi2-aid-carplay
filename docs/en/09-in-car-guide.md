@@ -94,7 +94,8 @@ The Java packages change how the head unit screen starts. Nothing needs to be co
      the current street name, and the roundabout symbol with the exit direction at roundabout turns;
    - guidance in Apple Maps: the CarPlay map **stays** on the AID (NavActiveIgnore); time and distance to destination on the
      VW bar and in the left dial; the turn arrow and the distance to the manoeuvre (the arrow appears once the car moves).
-     Google Maps and Waze: check whether they work too (it is not known whether they send this data);
+     Google Maps shows the same; Waze only with its beta version, the public one does not send this data
+     ([table per app](../../README.md#carplay-navigation-apps-on-the-aid));
    - CarPlay music (Spotify/Apple Music): title and artist in the AID media view;
    - map view on the AID: a **short** press of the up/down arrow on the wheel zooms in/out (holding does nothing);
    - day/night: after a start in daylight with the lights off (not AUTO) the AID map is light; with the lights on, dark;

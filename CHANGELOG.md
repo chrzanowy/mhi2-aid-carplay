@@ -5,6 +5,10 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
 
 ## Unreleased
 
+- **Waze beta (iPhone, December 2026) shows native VW guidance on the AID**: time and distance to the destination, road name,
+  turn arrow and distance to the manoeuvre, seen in the car on 2026-12-23 without any change on our side. The public Waze does
+  not send this data yet. The zoom arrows do nothing in Waze. Table per app: README, "CarPlay navigation apps on the AID".
+
 - **Maneuver arrow no longer falls back to "straight" next to the right road name** (issue #12). When the phone refreshes
   a maneuver without repeating its type, type, driving side, junction and exit angle of that same maneuver are kept,
   as the road name already was. Nothing is taken over from a maneuver that is already passed, even if the phone uses its
