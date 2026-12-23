@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The joint installer with WL's REAL package on a fake MU1161 (our backup's factory files, also its btstack and
 # connectivity.json): pmcp.sh and wlcp.sh as they are on the cards; only pmcp.sh gets the stand-ins for printf, tr and cut.
-#   joint_real.sh PART SHELL NEW_CARD OLD_CARD [RESCUE_DIR]     PART: new | update | nowrite | switch   (run them side by side)
+#   joint_real.sh PART SHELL NEW_CARD OLD_CARD [RESCUE_DIR]     PART: new | update | nowrite | switch | stays   (run them side by side)
 #   NEW_CARD: a card with the generic WL; OLD_CARD: an earlier joint card (update, switch); RESCUE_DIR: holds pmcp-rescue.sh
 # The daemons and the guard are never started: the installed wrapper runs with a fake btstack and a fake guard.
 set -u
@@ -59,7 +59,7 @@ case $PART in
 new)
     iall new; installed new "new install"; ck "both files there" two
     ck "new install: WL's default switches" "[ -e '$P/ENABLED' ] && [ -e '$P/BT_CLIENT_ON' ]"
-    ck "a unit start runs WL" "[ \"\$(start)\" = hook ]"
+    ck "a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     run new status-details; ck "Status details: both files ok" "has '^WL AID map file: ok' && has '^WL rescue switch file: ok'"
     run new flags; ck "flag view (rc 0) or not on this card" "[ \$(cat '$W/rc') = 0 ] || has 'UNKNOWN_ACTION_flags'"
     run new restore; ck "Remove everything" "has 'PMCP_RESTORE_OK' && [ \$(cat '$W/rc') = 0 ]"
@@ -71,9 +71,9 @@ update)
     iall old; installed old "earlier card"; ck "earlier card: none of the two files" "[ ! -e '$P/second-screen.conf' ] && [ ! -e '$P/ext-disabled.path' ]"
     echo keep > "$P/HFP_DROP_ON"; mkdir -p "$P/pairing"; echo keep > "$P/pairing/pi"
     iall new; installed new "update"; ck "update: both files there" two; ck "update: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
-    ck "a unit start runs WL" "[ \"\$(start)\" = hook ]"
+    ck "a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     iall old; installed old "back to the earlier card"; ck "back: both files left in place" two; ck "back: switch and pairing kept" "[ -e '$P/HFP_DROP_ON' ] && [ \"\$(cat '$P/pairing/pi')\" = keep ]"
-    ck "back: a unit start runs WL" "[ \"\$(start)\" = hook ]"
+    ck "back: a unit start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     iall new; installed new "forward again"; ck "forward: both files there" two ;;
 nowrite)
     for n in second-screen.conf ext-disabled.path; do
@@ -84,16 +84,22 @@ nowrite)
     cp "$BTS" "$W/bts"; snap | grep ' ./mnt/app/wlcp/bt/' > "$W/b1"; rm -f "${P:?}/second-screen.conf"; mkdir -p "$P/second-screen.conf/x"; iall new
     snap | grep ' ./mnt/app/wlcp/bt/' > "$W/b2"; ck "over an installed WL: that one stays as it was" "has 'PMCP_COULD_NOT_WRITE_second-screen.conf' && cmp -s '$W/b1' '$W/b2' && cmp -s '$BTS' '$W/bts'" ;;
 switch)
-    iall new; installed new "install"; ck "WL runs" "[ \"\$(start)\" = hook ]"
+    iall new; installed new "install"; ck "a start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
     rescue
     ck "rescue card: DISABLED there, the next start is the factory btstack" "[ -e '$W/unit/mnt/persist/pmcp/DISABLED' ] && [ \"\$(start)\" = factory ]"
     ck "rescue card: WL's files stay" "[ \"\$(wlver)\" = \"\$(cardver new)\" ]"
-    iall new; installed new "Install all after the rescue card"; ck "WL runs again" "[ \"\$(start)\" = hook ]"
+    iall new; installed new "Install all after the rescue card"; ck "a start: the wrapper hooks btstack again" "[ \"\$(start)\" = hook ]"
     # back on the earlier WL with the files left: its own fixed switch
-    iall old; installed old "earlier card"; mkdir -p "$W/unit/mnt/persist/pmcp"; touch "$W/unit/mnt/persist/pmcp/DISABLED"; ck "earlier WL: DISABLED still stops it" "[ \"\$(start)\" = factory ]"; rm -f "${W:?}/unit/mnt/persist/pmcp/DISABLED"
+    iall old; installed old "earlier card"; ck "earlier WL: hooks btstack" "[ \"\$(start)\" = hook ]"; mkdir -p "$W/unit/mnt/persist/pmcp"; touch "$W/unit/mnt/persist/pmcp/DISABLED"; ck "earlier WL: DISABLED still stops it" "[ \"\$(start)\" = factory ]"; rm -f "${W:?}/unit/mnt/persist/pmcp/DISABLED"
     # only WL left on the unit (Install all stopped after its removal step): the rescue card still works
-    iall new; mkdir -p "$W/unit/mnt/persist/pmcp"; mv "$U/carplaymaps" "$W/away1"; mv "$W/unit/mnt/persist/pmcp" "$W/away2"; rescue
+    iall new; mkdir -p "$W/unit/mnt/persist/pmcp"; mv "$U/carplaymaps" "$W/away1"; mv "$W/unit/mnt/persist/pmcp" "$W/away2"; ck "only WL on the unit: still hooks btstack" "[ \"\$(start)\" = hook ]"; rescue
     ck "only WL on the unit: the rescue card stops it" "[ \"\$(start)\" = factory ]" ;;
+stays)     # OLD_CARD here: a card without WL's installer. Its removal leaves WL on the unit, and the rescue card still reaches it
+    iall new; installed new "install"; run old restore
+    ck "Remove everything by a card without WL: WL and the switch file stay, the map file goes" "has PMCP_RESTORE_OK && [ \"\$(wlver)\" = \"\$(cardver new)\" ] && [ -s '$P/ext-disabled.path' ] && [ ! -e '$P/second-screen.conf' ]"
+    ck "a start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
+    rescue; ck "the rescue card stops it" "[ \"\$(start)\" = factory ]"
+    iall new; installed new "Install all again"; ck "a start: hooked again, both files there" "[ \"\$(start)\" = hook ] && two" ;;
 *) echo "unknown part $PART"; exit 99 ;;
 esac
 echo "FAILED CHECKS: $F"

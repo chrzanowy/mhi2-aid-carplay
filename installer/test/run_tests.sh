@@ -1023,6 +1023,8 @@ PY
     rescue
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "healthy factory unit: nothing changed" || bad "rescue changed a factory unit"
     mkdir -p "$W/unit/mnt/app/wlcp/bt"; rescue; [ -e "$W/unit/mnt/persist/pmcp/DISABLED" ] && ok "only WL on the unit: DISABLED written (WL stays off)" || bad "only WL: no DISABLED"
+    rm -rf "$W/unit/mnt/persist/pmcp"; : > "$W/unit/mnt/persist/pmcp"; rm -f "$W/med/PMCP_RESCUE_LOG.txt"; rescue
+    grep -q "RESULT=UNSURE" "$W/med/PMCP_RESCUE_LOG.txt" && ok "DISABLED cannot be written: RESULT=UNSURE, not OK" || bad "no DISABLED reported OK"
     rm -rf "$W/unit/mnt/app/wlcp" "$W/unit/mnt/persist/pmcp"; rm -f "$W/med/PMCP_RESCUE_LOG.txt"; rescue
     grep -q "RESULT=OK" "$W/med/PMCP_RESCUE_LOG.txt" && tail -1 "$W/med/PMCP_RESCUE_LOG.txt" | grep -q "PMCP RESCUE end" \
         && ok "log on the card: RESULT=OK ... end" || bad "log missing or incomplete"

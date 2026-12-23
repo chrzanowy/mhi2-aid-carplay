@@ -157,6 +157,8 @@ attempt() {
 # Done when MMX is reachable and the HMI start is factory as far as we are concerned.
 done_ok() {
     [ -d "$JARS" ] || return 1
+    # DISABLED is what keeps CarPlay's helpers and wireless CarPlay off: without it nothing is done yet
+    if [ -d "$ROOT" ] || [ -d "$APP/wlcp/bt" ]; then [ -e "$PERSIST/DISABLED" ] || return 1; fi
     [ ! -e "$JARS/NavActiveIgnore.jar" ] || return 1
     for j in "$JARS"/pmcp-*.jar; do [ -e "$j" ] && return 1; done
     [ -s "$LSD" ] || return 1
