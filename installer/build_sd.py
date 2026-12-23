@@ -160,10 +160,12 @@ WL_JAR_PIN = ("build/wl-2f359f4e/pmcp-wl.jar", "2f359f4e46b32fa564673eb5908b4c96
 # 2026-12-23: WL 202612231841 (WL 466e64f, generic-core), EXP card car test only, NOT for a release: dnsmasq-auth on after an
 # install (one server counted right, restart seen in the car), sessions start with the music paused, no CarPlay map scale
 # reader, any RFCOMM channel (after a chip reset it was 5, not 4). The last three not car-tested.
-# 2026-12-23: WL 202612231936 (WL 72a4c0e, generic-core), EXP card car test only, NOT for a release: airplayd ends a session
-# whose phone answers no command for 15 s (never during a call); new switch bt-page (BT_PAGE_ON, off by default): the car calls
-# the phone once after a lost session. Not car-tested.
-WL_BUNDLE_PIN = ("build/wl-bundle-202612231936.tar", "4d55020ef86d6dd93bda9bf56c7b56e0e07bb4a1b96a340c9018c6f810f61a92", 1699840)
+# 2.2.3 stable (user 2026-12-23): WL bundle 202612231936 built from the public commit 4fa189a (tag wl-202612231936); all
+# programs byte-identical to the bundle of experimental card 202612231941 (in the car 2026-12-23), only MANIFEST and
+# NOTICE/WL-SOURCE.txt differ. Since 202612201429: soft ducking, generic WL (reads second-screen.conf and ext-disabled.path
+# that pmcp.sh writes), dnsmasq-auth on after an install, sessions start with the music paused, any RFCOMM channel, a session
+# whose phone answers nothing for 15 s ends (never during a call); switch bt-page off by default.
+WL_BUNDLE_PIN = ("build/wl-bundle-202612231936-public.tar", "91e4c7c1910b0afe879356970c3483f6e5d9153fd75fc19ecbadf11de89cce27", 1699840)
 if os.environ.get("PMCP_WL_BUNDLE_OFF") == "1":   # install.sh without the WL bundle file: a card without wireless CarPlay
     WL_BUNDLE_PIN = None
 elif os.environ.get("PMCP_WL_BUNDLE_PIN"):   # installer tests: "PATH SHA256 SIZE" of a test bundle
