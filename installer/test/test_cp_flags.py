@@ -91,13 +91,13 @@ def syntax(name, data, strict=True, expect_bad=()):
 
 # --- CP's descriptor from the generator: release and experimental
 VARIANTS = ["map-clean", "card-clean", "url-map-hybrid", "map-clean-l40", "map-square", "map-square-fps40", "map-square-kf10"]
-rel = F.text("pmcp-2.2.2-mu1161-791", VARIANTS, "map-square-kf10", False)
-exp = F.text("pmcp-2.2.2-exp-mu1161-791", VARIANTS + ["map-square-kf30"], "map-square-kf10", True)
+rel = F.text("pmcp-2.2.3-mu1161-791", VARIANTS, "map-square-kf10", False)
+exp = F.text("pmcp-2.2.3-exp-mu1161-791", VARIANTS + ["map-square-kf30"], "map-square-kf10", True)
 rr = syntax("CP release", rel)
 er = syntax("CP experimental", exp)
 ok(not any(r[0] == "probe" for r in rr) and any(r[:2] == ["probe", "DM_PATH"] for r in er),
    "DM_PATH probe only on experimental cards (dm-path is their action)")
-ok(rr[0] == ["pkg", "cp", "pmcp-2.2.2-mu1161-791"], "pkg cp + the card's base version (no build time)")
+ok(rr[0] == ["pkg", "cp", "pmcp-2.2.3-mu1161-791"], "pkg cp + the card's base version (no build time)")
 ok(len(rel) < 4096, "CP list small (%d B)" % len(rel))
 
 # every name it shows is one the installer, the ui page, the rescue card or the wrappers use

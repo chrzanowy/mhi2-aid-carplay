@@ -3,7 +3,17 @@
 All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro MHI2 **MU1161**, train
 `MHI2_ER_VWG13_P4512`, AID part 791. Installer versions are `pmcp-<x.y.z>-mu1161-791-<build id>`.
 
-## Unreleased
+## v2.2.3 (2026-12-23)
+
+Everything since v2.2.2, with the pre-releases v2.2.3-rc.1 to rc.3. The content was tried in the car on 2026-12-23 with an
+experimental card. Update: "1. Install all" over any earlier release.
+
+Known limits:
+- After a lost wireless session CarPlay may stay away until the car is tapped in the iPhone's Bluetooth settings.
+- The AID map can be distorted for a moment when the view changes in Apple Maps, by cable and wireless. Not new, not fixed.
+- Taking over another mod was never tried in a car, only on the computer.
+- Wireless CarPlay is not installed when another mod changed how the unit starts Bluetooth; "1. Install all" says so and
+  installs the rest.
 
 - **Waze beta (iPhone, December 2026) shows native VW guidance on the AID**: time and distance to the destination, road name,
   turn arrow and distance to the manoeuvre, seen in the car on 2026-12-23 without any change on our side. The public Waze does
@@ -31,9 +41,17 @@ All releases are for one combination only: VW Passat B8 (MY2018), Discover Pro M
   would take over (the mod found, the source of each factory file, the files to move) or why it refuses.
   "Check card and unit" now names what makes a unit `UNKNOWN` (e.g. `carplaymaps without PMCP_VERSION (mathsls?)`).
 
-- **Wireless CarPlay bundle 202612210951.** Navigation prompts lower CarPlay music instead of pausing it (the car's own
-  sources are still muted for the prompt, as before); WL ships its flag list for "Flags and settings". The WL screen can switch ducking between soft,
-  factory (pause, as in 2.2.2) and off.
+- **Wireless CarPlay** (bundle `202612231936`):
+  - Navigation prompts lower CarPlay music instead of pausing it (confirmed with Waze and Apple Maps; Google Maps pauses the
+    music itself, by cable too). The car's own sources are still muted for the prompt, as before.
+  - The first wireless connection after a start works at the first try (seen in the car on every start tried).
+  - Every wireless session starts with the music paused: press play.
+  - Wireless CarPlay no longer stays off after the unit's Bluetooth chip was reset (not confirmed in a car).
+  - A phone that stops answering is noticed after 15 s and the broken session ends, never during a call (not confirmed in a car).
+  - The install removes once an old `DNSMASQ_AUTH_OFF` switch file, also one set by hand.
+  - WL works without any knowledge of this project; the installer writes the two files it reads (AID map size, rescue switch).
+- **Rescue card: make card 2 again from this release.** The new script also switches off a wireless CarPlay that was installed
+  on its own or stayed after a removal, and says `OK` only when the switch is really there.
 
 - **Short "Status".** The main-screen Status shows one line per part (`CP`, `WL`, `AA`, `Java`, `Bridge`,
   `Route guidance`) with its state, then `Problems: none` or one line per real problem (e.g. `rg: not this card's`,

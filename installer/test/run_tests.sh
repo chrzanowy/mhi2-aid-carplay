@@ -919,8 +919,8 @@ PY
     done
     v=$(sed -n 's/^PMCP_VERSION="\(.*\)"$/\1/p' "$SDB/pmcp/pmcp.sh")
     D12='[2-9][0-9][0-9][0-9][01][0-9][0-3][0-9][0-2][0-9][0-5][0-9]'   # A251: build time YYYYMMDDHHMM
-    case "$v" in pmcp-2.2.2-$VTAG-$D12) ok "version carries the build time: $v" ;;
-        pmcp-2.2.2-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
+    case "$v" in pmcp-2.2.3-$VTAG-$D12) ok "version carries the build time: $v" ;;
+        pmcp-2.2.3-exp-$VTAG-$D12) ok "experimental version carries the build time: $v" ;;
         *) bad "version $v" ;; esac
     aa=$(tr -d '\r' < "$SDB/esd/Launcher-sda0.esd" | sed -n '/^screen aa_advanced/,$p' | sed '/^screen experimental/,$d' | grep -o 'menu/[a-z0-9-]*\.sh' | tr '\n' ' ')
     case "$v" in
@@ -2872,7 +2872,7 @@ PMCP_AA_CAPTURE_S=60
     [ "$(h "$U/carplaymaps/aa/FLAGS")" = "$(msha AA_FLAGS)" ] && [ "$(msha AA_FLAGS)" = "$(h "$PROJ/aa/unit/FLAGS")" ] && ok "Install all: carplaymaps/aa/FLAGS = aa/unit/FLAGS" || bad "carplaymaps/aa/FLAGS"
     fl82 "installed, no flags set"
     expect_out "^CP:$" "CP header"
-    expect_out "^  version: pmcp-2.2.2-exp-" "CP version from its flag list"
+    expect_out "^  version: pmcp-2.2.3-exp-" "CP version from its flag list"
     expect_out "^  MAP_LAYOUT: $MAINV (default)$" "map layout = the default"
     expect_out "^  AID_MAP_OFF: off (default)$" "AID_MAP_OFF off"
     grep -A1 '^  AID_SCALE_AA: 100 (default)$' "$W/out" | grep -q '^  AA AID DPI 138$' && ok "AID_SCALE_AA 100, DPI 138" || bad "AID_SCALE_AA lines"
