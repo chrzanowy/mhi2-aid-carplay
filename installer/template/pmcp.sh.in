@@ -348,7 +348,8 @@ manifest_get() {
 
 # ---------------------------------------------------------------- wireless CarPlay (WL, docs 33)
 # A card with the WL bundle (manifest key WL_SH) carries WL's own sub-installer in payload/wlcp. pmcp never writes WL's
-# places itself (/mnt/app/wlcp, /mnt/persist/wlcp, the btstack wrapper; user rule 2026-12-09): it only runs WL's wlcp.sh,
+# places itself (/mnt/app/wlcp, /mnt/persist/wlcp, the btstack wrapper; user rule 2026-12-09) except the two files WL reads
+# from another project (wl_files_put below): it only runs WL's wlcp.sh,
 # after checking it against this card's manifest; wlcp.sh checks its own payload and the factory btstack. A WL failure
 # leaves CarPlay and Android Auto as they are.
 # The joint experimental card (user 2026-12-18) carries WL's card tree next to pmcp/ instead: WL_CARD_SH = "SHA256 SIZE
@@ -390,6 +391,64 @@ $_w_out
 WLEOF
     [ -n "$WL_RESULT" ] || WL_RESULT="WLCP_FAIL=NO_RESULT_LINE_rc_$_w_rc"
     return $_w_rc
+}
+
+# The generic WL (contract 2026-12-23) knows nothing of this project. Two files, written and removed only by us, tell it:
+#   ext-disabled.path   our rescue switch: WL stays off while the file named there exists
+#   second-screen.conf  the CarPlay map for the AID: what the phone is told about it and the ring it goes to. Without it
+#                       WL works, but there is no AID map over wireless
+# Both are there before every wl-install (also an update from a WL that did not read them; that one ignores them).
+WL_P="$MMX/mnt/persist/wlcp"
+WL_F_EXT='/mnt/persist/pmcp/DISABLED'
+WL_F_SECOND='# second CarPlay picture: the map in the instrument cluster
+alt_enable = yes
+alt_fps = 30
+alt_keyframe_frames = 10
+alt_safe_x = 240
+alt_safe_y = 60
+alt_safe_w = 320
+alt_safe_h = 340
+alt_scale_path = /mnt/persist/pmcp/AID_SCALE_CP
+cluster_src_dir = /ramdisk/most-src
+cluster_ring_path = /ramdisk/carplay-alt-ring.bin
+cluster_idr_path = /ramdisk/carplay-alt-force-idr.request'
+# wl_file_is FILE TEXT: a regular file with exactly TEXT and one line end
+wl_file_is() { [ -f "$1" ] && [ "`cat "$1" 2>/dev/null`" = "$2" ] && [ "`size_of "$1"`" = $((${#2} + 1)) ]; }
+wl_file_put() {
+    wl_file_is "$WL_P/$1" "$2" && return 0
+    rm -f "$WL_P/$1.pmcp-new" 2>/dev/null
+    echo "$2" > "$WL_P/$1.pmcp-new" 2>/dev/null && wl_file_is "$WL_P/$1.pmcp-new" "$2" \
+        && mv -f "$WL_P/$1.pmcp-new" "$WL_P/$1" 2>/dev/null && wl_file_is "$WL_P/$1" "$2" && return 0
+    rm -f "$WL_P/$1.pmcp-new" 2>/dev/null
+    WL_RESULT="WLCP_FAIL=PMCP_COULD_NOT_WRITE_$1"
+    say "  $WL_RESULT"
+    return 1
+}
+# wl_install: the two files, then WL's own installer; a file that cannot be written = no install (WL_RESULT says which)
+wl_install() {
+    WL_RESULT=""
+    [ -d "$WL_P" ] || mkdir -p "$WL_P" 2>/dev/null || { WL_RESULT="WLCP_FAIL=PMCP_COULD_NOT_MAKE_WL_SETTINGS_DIR"; say "  $WL_RESULT"; return 1; }
+    wl_file_put ext-disabled.path "$WL_F_EXT" || return 1
+    wl_file_put second-screen.conf "$WL_F_SECOND" || return 1
+    flush
+    wl_run wl-install
+}
+# our two files go with our install; the switch last, so that WL is never left without it while the rest is still there
+wl_files_rm() {
+    rm -f "$WL_P/second-screen.conf" "$WL_P/second-screen.conf.pmcp-new" "$WL_P/ext-disabled.path.pmcp-new" "$WL_P/ext-disabled.path" 2>/dev/null
+    [ ! -e "$WL_P/second-screen.conf" ] && [ ! -e "$WL_P/ext-disabled.path" ] \
+        || say "  note: our files in /mnt/persist/wlcp could not be removed"
+    return 0
+}
+# Status details: only when WL is installed
+wl_files_status() {
+    [ -d "$APP/wlcp/bt" ] || return 0
+    for _wf_n in second-screen.conf ext-disabled.path; do
+        case $_wf_n in second*) _wf_t=$WL_F_SECOND; _wf_l="WL AID map file" ;; *) _wf_t=$WL_F_EXT; _wf_l="WL rescue switch file" ;; esac
+        if wl_file_is "$WL_P/$_wf_n" "$_wf_t"; then say "$_wf_l: ok"
+        elif [ -e "$WL_P/$_wf_n" ]; then say "$_wf_l: not this card's"
+        else say "$_wf_l: missing"; fi
+    done
 }
 
 
@@ -540,7 +599,7 @@ pkg_single() {
     if [ "$_ps_k" = delegated ]; then
         wl_card || fail "PKG_${_ps_id}_NO_INSTALLER_ON_THIS_CARD"
         say "- wl-install"
-        wl_run wl-install </dev/null || { reg_put "$_ps_id" unsure "failed=$_ps_v"; fail "PKG_${_ps_id}_FAILED_${WL_RESULT#WLCP_FAIL=}"; }
+        wl_install </dev/null || { reg_put "$_ps_id" unsure "failed=$_ps_v"; fail "PKG_${_ps_id}_FAILED_${WL_RESULT#WLCP_FAIL=}"; }
         reg_put "$_ps_id" "$_ps_v"
         flush
         say "PMCP_PKG_OK id=$_ps_id version=$_ps_v (restart: $_ps_rs)"
@@ -2774,7 +2833,7 @@ do_install_all() {
             flush
             wl_card || fail "PKG_${_ia_id}_NO_INSTALLER_ON_THIS_CARD"
             say "- wl-install"
-            if wl_run wl-install </dev/null; then _ia_wl=ok; say "PMCP_WL_INSTALL_OK"; reg_put "$_ia_id" "$_ia_v"
+            if wl_install </dev/null; then _ia_wl=ok; say "PMCP_WL_INSTALL_OK"; reg_put "$_ia_id" "$_ia_v"
             else _ia_wl=failed; say "PMCP_WL_FAIL=${WL_RESULT#WLCP_FAIL=}"; reg_put "$_ia_id" unsure "failed=$_ia_v"; fi
             flush
             continue
@@ -3440,6 +3499,7 @@ do_restore() {
         say "Wireless CarPlay: taking it off first"
         wl_run wl-uninstall </dev/null || fail "WL_UNINSTALL_FAILED_${WL_RESULT#WLCP_FAIL=}_NOTHING_OF_CARPLAY_OR_ANDROID_AUTO_CHANGED"
         reg_put wl
+        wl_files_rm
         detect_state
         if [ "$STATE" = STOCK ]; then
             flush
@@ -3501,6 +3561,8 @@ do_restore() {
     rm -rf "$PERSIST" 2>/dev/null
     [ ! -e "$PERSIST" ] || fail "TRIAL_MARKERS_REMOVE_FAILED"
     remove_root || { stop_runtime; remove_root; } || fail "ROOT_REMOVE_FAILED"
+    # a WL that stays (this card has none of its own): no AID map any more, no switch of ours
+    [ -n "${PMCP_IN_INSTALL_ALL:-}" ] || wl_files_rm
     rm -rf "$OTA_P" 2>/dev/null   # A251: our logs on /mnt/ota (a leftover is harmless, the next restore tries again)
     remove_stale
     detect_state
@@ -3711,6 +3773,7 @@ do_status_details() {
     say "Android Auto: $AASYS${AAMODE:+ mode=$AAMODE}"
     aid_scale_line AID_SCALE_CP
     aid_scale_line AID_SCALE_AA
+    wl_files_status
     _st_dm=`dm_path_state`
     if [ "$_st_dm" != factory ]; then
         say "VW encoder MOST path: $_st_dm"

@@ -262,7 +262,10 @@ wl_join_tests() {
         run wl wl-logs-save; rc_is 1; expect_out "UNKNOWN_ACTION_wl" "exp: pmcp.sh wl is gone"
         ls "$W/sd/menu" | grep -q '^wl-dnsmasq' && bad "exp card: dnsmasq button" || ok "exp card: no WL dnsmasq button"
         run wl-dnsmasq-auth-off; rc_is 1; expect_out "UNKNOWN_ACTION_wl-dnsmasq-auth-off" "exp: wl-dnsmasq-auth-off is gone"
+        mkdir -p "$W/unit/mnt/persist/wlcp"; echo a > "$W/unit/mnt/persist/wlcp/second-screen.conf"; echo a > "$W/unit/mnt/persist/wlcp/ext-disabled.path"
+        wl_iall; rc_is 0; [ -e "$W/unit/mnt/persist/wlcp/second-screen.conf" ] && [ -e "$W/unit/mnt/persist/wlcp/ext-disabled.path" ] && ok "card without WL: Install all leaves the two files" || bad "Install all without WL removed WL's files"
         restore_exact "exp Remove everything: the exact factory tree of CarPlay and AA"
+        ls "$W/unit/mnt/persist/wlcp" | grep -q . && bad "our files left with a WL that stays" || ok "card without WL: Remove everything takes our two files"
         [ ! -e "$WLC" ] && ok "exp card: wlcp.sh never called (Install all, Status, log-clear, Remove everything)" || bad "calls: $(calls)"
         [ "$(cat "$W/unit/mnt/app/wlcp/bt/wlcpd" 2>/dev/null)" = keep ] && ok "exp card: WL's files untouched" || bad "exp card changed WL's files"
         unset PMCP_TEST_KSH
@@ -282,6 +285,40 @@ wl_join_tests() {
     [ "$(calls)" = "wl-install " ] && ok "factory unit: wlcp.sh called once, wl-install" || bad "calls: $(calls)"
     grep -q '^wl wlcp-[0-9]\{12\} card=' "$U/carplaymaps/INSTALLED" && ok "register: wl with WL's version" || bad "register wl: $(grep '^wl ' "$U/carplaymaps/INSTALLED")"
     [ -f "$W/unit/mnt/app/wlcp/bt/wlcpd" ] && ok "WL files there (by wlcp.sh)" || bad "WL not installed"
+    if [ "${PMCP_WL_PART:-all}" != rest ]; then   # PMCP_WL_PART=files | rest: the two halves side by side (same total)
+    # the two files the generic WL reads from us (contract 2026-12-23; the text agreed with WL is test/fixtures/second-screen.conf)
+    WLP="$W/unit/mnt/persist/wlcp"; WLF="$W/unit/ramdisk/wl-files.log"; _sum=$(cksum < "$T/fixtures/second-screen.conf")
+    wl_two() { cmp -s "$WLP/second-screen.conf" "$T/fixtures/second-screen.conf" && [ "$(od -An -c "$WLP/ext-disabled.path" | tr -d ' \n')" = '/mnt/persist/pmcp/DISABLED\n' ]; }
+    wl_atcall() { [ "$(tail -1 "$WLF")" = "wl-install $_sum /mnt/persist/pmcp/DISABLED" ]; }
+    wl_two && ok "WL's two files byte for byte" || bad "WL files: $(ls "$WLP")"
+    wl_atcall && ok "both were there before wl-install ran" || bad "at wl-install: $(cat "$WLF")"
+    ls "$WLP" | grep -q pmcp-new && bad "staging copies left" || ok "no staging copies left"
+    run status-details; rc_is 0; expect_out "^WL AID map file: ok$" "Status details: AID map file"; expect_out "^WL rescue switch file: ok$" "Status details: switch file"
+    # an update from a WL without them; damaged ones; the user's switches stay
+    rm -f "$WLP/second-screen.conf" "$WLP/ext-disabled.path"; echo keep > "$WLP/BT_CLIENT_ON"
+    run status-details; expect_out "^WL AID map file: missing$" "Status details: missing"
+    wl_iall; rc_is 0; wl_two && wl_atcall && [ "$(cat "$WLP/BT_CLIENT_ON")" = keep ] && ok "update from a WL without the files: both written first, switches kept" || bad "update: $(cat "$WLF")"
+    printf 'alt_enable = no\r\n' > "$WLP/second-screen.conf"; : > "$WLP/ext-disabled.path"
+    run status-details; expect_out "^WL AID map file: not this card's$" "Status details: damaged"
+    wl_again() { if [ $JOINT = yes ]; then run pkg-install wl; else wl_iall; fi; }   # release cards have no pkg-install
+    wl_again; rc_is 0; wl_two && wl_atcall && ok "WL install again: damaged files replaced first" || bad "WL install again: $(cat "$WLF")"
+    # a file that cannot be written (a directory in its place): no WL install, CarPlay stays installed
+    for _wn in second-screen.conf ext-disabled.path; do
+        rm -f "$WLP/$_wn"; mkdir "$WLP/$_wn"; : > "$WLP/$_wn/x"; rm -f "$WLC"; wl_iall; rc_is 0
+        expect_out "PMCP_WL_FAIL=PMCP_COULD_NOT_WRITE_$_wn" "$_wn not writable: says so"
+        [ -z "$(calls)" ] && [ -s "$U/carplaymaps/HMI_BOOT" ] && ok "$_wn not writable: wl-install not run, CarPlay installed" || bad "$_wn: calls $(calls)"
+        rm -rf "$WLP/$_wn"
+    done
+    wl_again; rc_is 0; wl_two && ok "both there again" || bad "not written again"
+    rm -f "$WLC"; fails wl-uninstall; run restore; rc_is 1; fails ""
+    wl_two && ok "WL uninstall failed: its two files stay" || bad "files gone though WL stays"
+    # the user's WL switch is the one file that stays: checked, then taken out of the comparison with the factory tree
+    run restore; rc_is 0; [ "$(cat "$WLP/BT_CLIENT_ON" 2>/dev/null)" = keep ] && ok "Remove everything: WL's own switch stays" || bad "WL switch gone"
+    [ ! -e "$WLP/second-screen.conf" ] && [ ! -e "$WLP/ext-disabled.path" ] && ok "Remove everything: our two files gone" || bad "left: $(ls "$WLP")"
+    rm -f "$WLP/BT_CLIENT_ON"; snapshot "$W/unit" | grep -v '/ramdisk/' > "$W/snap"; echo "$factory" | diff - "$W/snap" > "$W/snap.diff" && ok "after it: the exact factory tree" || bad "tree differs: $(head -5 "$W/snap.diff")"
+    if [ "${PMCP_WL_PART:-all}" = files ]; then unset PMCP_TEST_KSH; return 0; fi
+    start_unit; wl_iall; rc_is 0
+    fi
     rm -f "$WLC"
     wl_iall; rc_is 0
     [ "$(calls)" = "wl-install " ] && ok "Install all over an install: the inner restore leaves WL alone, then wl-install" || bad "calls: $(calls)"
