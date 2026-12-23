@@ -96,7 +96,7 @@ has_pmcp_block() {
 }
 
 state() {
-    for f in "$LSD" "$ROOT/rollback/lsd.sh" "$JARS/NavActiveIgnore.jar" "$JARS"/pmcp-*.jar "$PERSIST/DISABLED" "$PERSIST/last-boot" \
+    for f in "$LSD" "$ROOT/rollback/lsd.sh" "$JARS/NavActiveIgnore.jar" "$JARS"/pmcp-*.jar "$PERSIST/DISABLED" "$N/mnt/persist/wlcp/ext-disabled.path" "$PERSIST/last-boot" \
         "$DRV" "$ROOT/rollback/ipod-drvr-iap2.so" "$CFG" "$ROOT/rollback/iap2.cfg" "$ROOT/rg/SYSTEM_ON" \
         "$DMJ" "$ROOT/rollback/displaymanager.json"; do
         if [ -e "$f" ]; then log "  jest: $f (`size_of "$f"` B)"; else log "  brak: $f"; fi
@@ -115,6 +115,11 @@ restore_by_size() {
     fi
 }
 
+# The generic wireless package (WL) finds our switch only through this file, which "1. Install all" writes. A WL installed
+# with its own button or card has none: the rescue card writes it (temporary copy, then rename).
+WLP="$N/mnt/persist/wlcp"
+wl_path_ok() { _wp=; { read _wp < "$WLP/ext-disabled.path"; } 2>/dev/null; [ "$_wp" = /mnt/persist/pmcp/DISABLED ]; }
+
 # One attempt; no action is behind a redirect to the log.
 attempt() {
     [ -n "${PMCP_RESCUE_TEST_ROOT:-}" ] || mount -uw "$N/mnt/app" 2>/dev/null
@@ -127,6 +132,12 @@ attempt() {
         # the optional speed-limit output (v1.4.1, package sl) must not come back by itself after java-retry
         rm -f "$PERSIST/native-speedlimit-mode" 2>/dev/null
         rm -f "$ROOT/rg/SYSTEM_ON" 2>/dev/null
+        if [ -d "$APP/wlcp/bt" ] && ! wl_path_ok; then
+            mkdir -p "$WLP" 2>/dev/null
+            rm -f "$WLP/ext-disabled.path.pmcp-new" 2>/dev/null
+            echo /mnt/persist/pmcp/DISABLED > "$WLP/ext-disabled.path.pmcp-new"
+            mv -f "$WLP/ext-disabled.path.pmcp-new" "$WLP/ext-disabled.path" 2>/dev/null
+        fi
     fi
     # same file, factory copy by size: FILE COPY OUR_SIZE FACTORY_SIZE
     for _s in $OUR_DRV_SIZES; do restore_by_size "$DRV" "$ROOT/rollback/ipod-drvr-iap2.so" "$_s" "$FACTORY_DRV_SIZE" 755; done
@@ -159,6 +170,7 @@ done_ok() {
     [ -d "$JARS" ] || return 1
     # DISABLED is what keeps CarPlay's helpers and wireless CarPlay off: without it nothing is done yet
     if [ -d "$ROOT" ] || [ -d "$APP/wlcp/bt" ]; then [ -e "$PERSIST/DISABLED" ] || return 1; fi
+    [ ! -d "$APP/wlcp/bt" ] || wl_path_ok || return 1
     [ ! -e "$JARS/NavActiveIgnore.jar" ] || return 1
     for j in "$JARS"/pmcp-*.jar; do [ -e "$j" ] && return 1; done
     [ -s "$LSD" ] || return 1

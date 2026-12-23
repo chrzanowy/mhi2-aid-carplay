@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The joint installer with WL's REAL package on a fake MU1161 (our backup's factory files, also its btstack and
 # connectivity.json): pmcp.sh and wlcp.sh as they are on the cards; only pmcp.sh gets the stand-ins for printf, tr and cut.
-#   joint_real.sh PART SHELL NEW_CARD OLD_CARD [RESCUE_DIR]     PART: new | update | nowrite | switch | stays   (run them side by side)
+#   joint_real.sh PART SHELL NEW_CARD OLD_CARD [RESCUE_DIR]     PART: new | update | nowrite | switch | stays | direct   (run them side by side)
 #   NEW_CARD: a card with the generic WL; OLD_CARD: an earlier joint card (update, switch); RESCUE_DIR: holds pmcp-rescue.sh
 # The daemons and the guard are never started: the installed wrapper runs with a fake btstack and a fake guard.
 set -u
@@ -94,6 +94,17 @@ switch)
     # only WL left on the unit (Install all stopped after its removal step): the rescue card still works
     iall new; mkdir -p "$W/unit/mnt/persist/pmcp"; mv "$U/carplaymaps" "$W/away1"; mv "$W/unit/mnt/persist/pmcp" "$W/away2"; ck "only WL on the unit: still hooks btstack" "[ \"\$(start)\" = hook ]"; rescue
     ck "only WL on the unit: the rescue card stops it" "[ \"\$(start)\" = factory ]" ;;
+direct)    # WL's own install button (never ours) over the earlier WL, then the rescue card; then an earlier card's removal
+    iall old; installed old "earlier card"
+    WLCP_TEST_ROOT="$W/unit" $SH "$W/new/wlcp/wlcp.sh" wl-install > "$W/out" 2>&1 < /dev/null
+    ck "WL's own button: installed without our two files" "has '^WL_INSTALL_OK ' && [ \"\$(wlver)\" = \"\$(cardver new)\" ] && [ ! -e '$P/ext-disabled.path' ] && [ ! -e '$P/second-screen.conf' ]"
+    ck "a start: the wrapper hooks btstack" "[ \"\$(start)\" = hook ]"
+    rescue; ck "the rescue card writes the switch path: the next start is the factory btstack" "[ \"\$(cat '$P/ext-disabled.path')\" = /mnt/persist/pmcp/DISABLED ] && [ \"\$(start)\" = factory ]"
+    iall new; installed new "Install all"; ck "both files there, hooked again" "two && [ \"\$(start)\" = hook ]"
+    rm -f "${P:?}/ext-disabled.path"; mkdir -p "$W/unit/mnt/persist/pmcp"; mv "$U/carplaymaps" "$W/away1"; mv "$W/unit/mnt/persist/pmcp" "$W/away2"
+    ck "only WL, no switch path: hooked" "[ \"\$(start)\" = hook ]"; rescue; ck "  ... the rescue card stops it" "[ \"\$(start)\" = factory ]"
+    unit; iall new; run old restore; ck "earlier card: Remove everything over the generic WL" "has PMCP_RESTORE_OK && cmp -s '$BTS' '$A/eso/bin/apps/btstack'"
+    iall new; installed new "Install all after it"; ck "both files there, hooked" "two && [ \"\$(start)\" = hook ]" ;;
 stays)     # OLD_CARD here: a card without WL's installer. Its removal leaves WL on the unit, and the rescue card still reaches it
     iall new; installed new "install"; run old restore
     ck "Remove everything by a card without WL: WL and the switch file stay, the map file goes" "has PMCP_RESTORE_OK && [ \"\$(wlver)\" = \"\$(cardver new)\" ] && [ -s '$P/ext-disabled.path' ] && [ ! -e '$P/second-screen.conf' ]"
