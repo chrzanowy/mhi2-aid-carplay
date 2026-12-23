@@ -46,6 +46,7 @@ if [ -n "${PMCP_TEST_ONLY:-}" ]; then
               while (sp > 0) { x = stack[sp--]; if (x in seen) continue; seen[x] = 1
                   m = split(deps[x], b, " "); for (j = 1; j <= m; j++) stack[++sp] = b[j] }
               for (x in seen) printf " %s", x; print " " }' "$0")
+    case "$RUNSET" in *" 70 "*) [ "${PMCP_TEST_SCOPE:-all}" = wl ] || { echo "section [70] runs only with PMCP_TEST_SCOPE=wl on a tree of wl_card.sh"; exit 99; } ;; esac
     case "$RUNSET" in UNKNOWN:*) echo "PMCP_TEST_ONLY: no section [${RUNSET#UNKNOWN:}]"; exit 99 ;; esac
     echo "sections:$RUNSET"
 fi
@@ -264,8 +265,9 @@ wl_join_tests() {
         run wl-dnsmasq-auth-off; rc_is 1; expect_out "UNKNOWN_ACTION_wl-dnsmasq-auth-off" "exp: wl-dnsmasq-auth-off is gone"
         mkdir -p "$W/unit/mnt/persist/wlcp"; echo a > "$W/unit/mnt/persist/wlcp/second-screen.conf"; echo a > "$W/unit/mnt/persist/wlcp/ext-disabled.path"
         wl_iall; rc_is 0; [ -e "$W/unit/mnt/persist/wlcp/second-screen.conf" ] && [ -e "$W/unit/mnt/persist/wlcp/ext-disabled.path" ] && ok "card without WL: Install all leaves the two files" || bad "Install all without WL removed WL's files"
-        restore_exact "exp Remove everything: the exact factory tree of CarPlay and AA"
-        ls "$W/unit/mnt/persist/wlcp" | grep -q . && bad "our files left with a WL that stays" || ok "card without WL: Remove everything takes our two files"
+        run restore; rc_is 0; [ "$factory" = "$(snapshot "$W/unit" | grep -v '/ramdisk/\|/ext-disabled.path$')" ] && ok "exp Remove everything: the exact factory tree of CarPlay and AA" || bad "exp Remove everything: tree differs"
+        [ "$(ls "$W/unit/mnt/persist/wlcp")" = ext-disabled.path ] && ok "card without WL: Remove everything takes the AID map file, a WL that stays keeps the rescue switch" || bad "left with a WL that stays: $(ls "$W/unit/mnt/persist/wlcp")"
+        rm -f "$W/unit/mnt/persist/wlcp/ext-disabled.path"
         [ ! -e "$WLC" ] && ok "exp card: wlcp.sh never called (Install all, Status, log-clear, Remove everything)" || bad "calls: $(calls)"
         [ "$(cat "$W/unit/mnt/app/wlcp/bt/wlcpd" 2>/dev/null)" = keep ] && ok "exp card: WL's files untouched" || bad "exp card changed WL's files"
         unset PMCP_TEST_KSH
@@ -375,8 +377,10 @@ wl_join_tests() {
     restore_exact "Remove everything: WL off first, then the exact factory tree"
     [ "$(calls)" = "wl-uninstall " ] && [ ! -e "$W/unit/mnt/app/wlcp/bt/wlcpd" ] && ok "Remove everything: wlcp.sh wl-uninstall" || bad "calls: $(calls)"
     # a unit with WL only (CarPlay map not installed): Remove everything takes WL off and stops there
-    start_unit; run restore; rc_is 0
+    start_unit; mkdir -p "$W/unit/mnt/app/wlcp/bt" "$W/unit/mnt/persist/pmcp"; touch "$W/unit/mnt/persist/pmcp/DISABLED"   # after the rescue card
+    run restore; rc_is 0
     expect_out "PMCP_RESTORE_OK (wireless CarPlay removed" "WL only: Remove everything OK"
+    [ ! -e "$W/unit/mnt/persist/pmcp" ] && ok "WL only: the rescue card's DISABLED goes too" || bad "DISABLED left"
     # a changed wlcp.sh on the card: Install all stops at its payload check, nothing changed
     start_unit; echo "# changed" >> "$WLSH"
     wl_iall; rc_is 0
@@ -1018,6 +1022,8 @@ PY
     fresh_unit; factory=$(snapshot "$W/unit")
     rescue
     [ "$factory" = "$(snapshot "$W/unit")" ] && ok "healthy factory unit: nothing changed" || bad "rescue changed a factory unit"
+    mkdir -p "$W/unit/mnt/app/wlcp/bt"; rescue; [ -e "$W/unit/mnt/persist/pmcp/DISABLED" ] && ok "only WL on the unit: DISABLED written (WL stays off)" || bad "only WL: no DISABLED"
+    rm -rf "$W/unit/mnt/app/wlcp" "$W/unit/mnt/persist/pmcp"; rm -f "$W/med/PMCP_RESCUE_LOG.txt"; rescue
     grep -q "RESULT=OK" "$W/med/PMCP_RESCUE_LOG.txt" && tail -1 "$W/med/PMCP_RESCUE_LOG.txt" | grep -q "PMCP RESCUE end" \
         && ok "log on the card: RESULT=OK ... end" || bad "log missing or incomplete"
     [ -z "$(ls "$W/rr/net/rcc/dev/shmem")" ] && ok "RAM log moved and cleared" || bad "RAM log left"

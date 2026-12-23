@@ -412,13 +412,15 @@ alt_scale_path = /mnt/persist/pmcp/AID_SCALE_CP
 cluster_src_dir = /ramdisk/most-src
 cluster_ring_path = /ramdisk/carplay-alt-ring.bin
 cluster_idr_path = /ramdisk/carplay-alt-force-idr.request'
-# wl_file_is FILE TEXT: a regular file with exactly TEXT and one line end
-wl_file_is() { [ -f "$1" ] && [ "`cat "$1" 2>/dev/null`" = "$2" ] && [ "`size_of "$1"`" = $((${#2} + 1)) ]; }
+WL_F_EXT_SIZE=27
+WL_F_SECOND_SIZE=374
+# wl_file_is FILE TEXT SIZE: a regular file with exactly TEXT and one line end (SIZE bytes in all)
+wl_file_is() { [ -f "$1" ] && [ "`cat "$1" 2>/dev/null`" = "$2" ] && [ "`size_of "$1"`" = "$3" ]; }
 wl_file_put() {
-    wl_file_is "$WL_P/$1" "$2" && return 0
+    wl_file_is "$WL_P/$1" "$2" "$3" && return 0
     rm -f "$WL_P/$1.pmcp-new" 2>/dev/null
-    echo "$2" > "$WL_P/$1.pmcp-new" 2>/dev/null && wl_file_is "$WL_P/$1.pmcp-new" "$2" \
-        && mv -f "$WL_P/$1.pmcp-new" "$WL_P/$1" 2>/dev/null && wl_file_is "$WL_P/$1" "$2" && return 0
+    echo "$2" > "$WL_P/$1.pmcp-new" 2>/dev/null && wl_file_is "$WL_P/$1.pmcp-new" "$2" "$3" \
+        && { flush; mv -f "$WL_P/$1.pmcp-new" "$WL_P/$1" 2>/dev/null; } && wl_file_is "$WL_P/$1" "$2" "$3" && return 0
     rm -f "$WL_P/$1.pmcp-new" 2>/dev/null
     WL_RESULT="WLCP_FAIL=PMCP_COULD_NOT_WRITE_$1"
     say "  $WL_RESULT"
@@ -428,15 +430,17 @@ wl_file_put() {
 wl_install() {
     WL_RESULT=""
     [ -d "$WL_P" ] || mkdir -p "$WL_P" 2>/dev/null || { WL_RESULT="WLCP_FAIL=PMCP_COULD_NOT_MAKE_WL_SETTINGS_DIR"; say "  $WL_RESULT"; return 1; }
-    wl_file_put ext-disabled.path "$WL_F_EXT" || return 1
-    wl_file_put second-screen.conf "$WL_F_SECOND" || return 1
+    wl_file_put ext-disabled.path "$WL_F_EXT" $WL_F_EXT_SIZE || return 1
+    wl_file_put second-screen.conf "$WL_F_SECOND" $WL_F_SECOND_SIZE || return 1
     flush
     wl_run wl-install
 }
-# our two files go with our install; the switch last, so that WL is never left without it while the rest is still there
+# our two files go with our install. The switch only when WL is gone as well: a WL that stays (removal by a card without WL)
+# keeps listening to our rescue card, which writes DISABLED also on a unit with nothing but WL.
 wl_files_rm() {
-    rm -f "$WL_P/second-screen.conf" "$WL_P/second-screen.conf.pmcp-new" "$WL_P/ext-disabled.path.pmcp-new" "$WL_P/ext-disabled.path" 2>/dev/null
-    [ ! -e "$WL_P/second-screen.conf" ] && [ ! -e "$WL_P/ext-disabled.path" ] \
+    rm -f "$WL_P/second-screen.conf" "$WL_P/second-screen.conf.pmcp-new" "$WL_P/ext-disabled.path.pmcp-new" 2>/dev/null
+    [ -d "$APP/wlcp/bt" ] || rm -f "$WL_P/ext-disabled.path" 2>/dev/null
+    [ ! -e "$WL_P/second-screen.conf" ] && { [ -d "$APP/wlcp/bt" ] || [ ! -e "$WL_P/ext-disabled.path" ]; } \
         || say "  note: our files in /mnt/persist/wlcp could not be removed"
     return 0
 }
@@ -444,8 +448,8 @@ wl_files_rm() {
 wl_files_status() {
     [ -d "$APP/wlcp/bt" ] || return 0
     for _wf_n in second-screen.conf ext-disabled.path; do
-        case $_wf_n in second*) _wf_t=$WL_F_SECOND; _wf_l="WL AID map file" ;; *) _wf_t=$WL_F_EXT; _wf_l="WL rescue switch file" ;; esac
-        if wl_file_is "$WL_P/$_wf_n" "$_wf_t"; then say "$_wf_l: ok"
+        case $_wf_n in second*) _wf_t=$WL_F_SECOND; _wf_s=$WL_F_SECOND_SIZE; _wf_l="WL AID map file" ;; *) _wf_t=$WL_F_EXT; _wf_s=$WL_F_EXT_SIZE; _wf_l="WL rescue switch file" ;; esac
+        if wl_file_is "$WL_P/$_wf_n" "$_wf_t" "$_wf_s"; then say "$_wf_l: ok"
         elif [ -e "$WL_P/$_wf_n" ]; then say "$_wf_l: not this card's"
         else say "$_wf_l: missing"; fi
     done
@@ -3502,6 +3506,8 @@ do_restore() {
         wl_files_rm
         detect_state
         if [ "$STATE" = STOCK ]; then
+            rm -rf "$PERSIST" 2>/dev/null   # DISABLED of the rescue card on a unit with only WL
+            [ ! -e "$PERSIST" ] || fail "TRIAL_MARKERS_REMOVE_FAILED"
             flush
             say "PMCP_RESTORE_OK (wireless CarPlay removed; the CarPlay map and Android Auto were not installed)"
             say "A full unit reboot is required."
@@ -3560,9 +3566,9 @@ do_restore() {
     # trial/ok markers before carplaymaps: while carplaymaps exists, an interrupted restore can be run again
     rm -rf "$PERSIST" 2>/dev/null
     [ ! -e "$PERSIST" ] || fail "TRIAL_MARKERS_REMOVE_FAILED"
-    remove_root || { stop_runtime; remove_root; } || fail "ROOT_REMOVE_FAILED"
-    # a WL that stays (this card has none of its own): no AID map any more, no switch of ours
+    # a WL that stays (this card has none of its own): no AID map any more; while carplaymaps exists this can be run again
     [ -n "${PMCP_IN_INSTALL_ALL:-}" ] || wl_files_rm
+    remove_root || { stop_runtime; remove_root; } || fail "ROOT_REMOVE_FAILED"
     rm -rf "$OTA_P" 2>/dev/null   # A251: our logs on /mnt/ota (a leftover is harmless, the next restore tries again)
     remove_stale
     detect_state

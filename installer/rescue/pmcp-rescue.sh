@@ -118,7 +118,8 @@ restore_by_size() {
 # One attempt; no action is behind a redirect to the log.
 attempt() {
     [ -n "${PMCP_RESCUE_TEST_ROOT:-}" ] || mount -uw "$N/mnt/app" 2>/dev/null
-    if [ -d "$ROOT" ]; then
+    # also with only wireless CarPlay (WL) there: it stays off while DISABLED exists
+    if [ -d "$ROOT" ] || [ -d "$N/mnt/app/wlcp/bt" ]; then
         [ -n "${PMCP_RESCUE_TEST_ROOT:-}" ] || mount -uw "$N/mnt/persist" 2>/dev/null
         mkdir -p "$PERSIST" 2>/dev/null
         touch "$PERSIST/DISABLED" 2>/dev/null
